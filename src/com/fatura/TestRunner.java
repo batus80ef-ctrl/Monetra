@@ -147,7 +147,37 @@ public class TestRunner {
             assertTrue(uRepo.getBills().size() == beforeCount + 1 && uRepo.canUndo(), "Save must push undo snapshot");
             String undone = uRepo.undoLastBillAction();
             assertTrue(undone != null && uRepo.getBills().size() == beforeCount, "Ctrl+Z undo must restore exact bill count");
-            System.out.println("10c. Ctrl+Z Undo & Abonelik (" + uRepo.getSubscriptions().size() + " kayit): OK");
+            // Test wallet deduction + Ctrl+Z undo + FX conversion + Multi-line Smart Paste + AppConfig PIN/Bounds
+            com.fatura.model.WalletAccount bankAcc = uRepo.getDefaultBankAccount();
+            assertTrue(bankAcc != null, "Default bank account should exist");
+            double startBal = bankAcc.getBalance();
+            uRepo.saveBill(new Bill("WAL-1", Category.ELEKTRIK, "Wallet Deduct Test", 250.0, LocalDate.now(),
+                    Bill.STATUS_PAID, "wallet", Bill.PAYMENT_BANK, 0, "TRY", 250.0, bankAcc.getId(), ""));
+            assertTrue(Math.abs(uRepo.getAccountById(bankAcc.getId()).getBalance() - (startBal - 250.0)) < 0.01,
+                    "Paid bill must deduct from wallet balance");
+            uRepo.undoLastBillAction();
+            assertTrue(Math.abs(uRepo.getAccountById(bankAcc.getId()).getBalance() - startBal) < 0.01,
+                    "Ctrl+Z undo must restore wallet balance");
+
+            Bill usdBill = new Bill("USD-1", Category.DIGER, "Google AI Pro", 0.0, LocalDate.now(),
+                    Bill.STATUS_PENDING, "fx", Bill.PAYMENT_CARD, 0, "USD", 20.0, "", "");
+            uRepo.saveBill(usdBill);
+            assertTrue(usdBill.getAmount() > 500.0, "USD bill must convert to TRY via ExchangeRateService");
+
+            List<com.fatura.model.SmartBillParser.ParseResult> multi = com.fatura.model.SmartBillParser.parseMultiple(
+                    "İGDAŞ 2.350,00 TL 25.11.2026\nGoogle AI Pro $20 18.11.2026", uRepo.getBills(), uRepo.getExchangeRateService());
+            assertTrue(multi.size() == 2, "Multi-line Smart Paste must parse 2 lines");
+
+            uRepo.getConfig().setPin("2580");
+            assertTrue(uRepo.getConfig().hasPin() && uRepo.getConfig().verifyPin("2580") && !uRepo.getConfig().verifyPin("0000"),
+                    "Salted SHA-256 PIN verification failed");
+            uRepo.getConfig().saveWindowBounds(new java.awt.Rectangle(100, 90, 1366, 768));
+            com.fatura.storage.AppConfig reloadedCfg = new com.fatura.storage.AppConfig(undoDir);
+            assertTrue(reloadedCfg.getSavedWindowBounds() != null && reloadedCfg.getSavedWindowBounds().width == 1366,
+                    "Window bounds persistence failed");
+
+            System.out.println("10c. Ctrl+Z Undo, Cuzdan Bakiyesi, FX, Coklu SmartPaste, PIN Kilidi & Abonelik ("
+                    + uRepo.getSubscriptions().size() + " kayit): OK");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -185,6 +215,7 @@ public class TestRunner {
                         frame.validate();
                         frame.getContentPane().doLayout();
                     }
+                    resetAllVerticalScrollBars(frame.getContentPane());
                     if (captureScreenshots) {
                         try {
                             java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
@@ -211,6 +242,14 @@ public class TestRunner {
                 assertTrue(bld.isUndecorated(), "BudgetLimitDialog must be undecorated");
                 bld.dispose();
 
+                com.fatura.ui.dialog.WelcomeDialog wd = new com.fatura.ui.dialog.WelcomeDialog(frame, rootRepo);
+                assertTrue(wd.isUndecorated(), "WelcomeDialog must be undecorated");
+                wd.dispose();
+
+                com.fatura.ui.dialog.SettingsDialog setDlg = new com.fatura.ui.dialog.SettingsDialog(frame, rootRepo);
+                assertTrue(setDlg.isUndecorated(), "SettingsDialog must be undecorated");
+                setDlg.dispose();
+
                 com.fatura.ui.dialog.SpotlightDialog sd = new com.fatura.ui.dialog.SpotlightDialog(frame, rootRepo, new com.fatura.ui.dialog.SpotlightDialog.CommandHandler() {
                     @Override public void onNewBill() {}
                     @Override public void onNewIncome() {}
@@ -218,6 +257,7 @@ public class TestRunner {
                     @Override public void onImportCsv() {}
                     @Override public void onExportCsv() {}
                     @Override public void onExportHtmlStatement() {}
+                    @Override public void onOpenSettings() {}
                     @Override public void onNavigate(String viewKey) {}
                     @Override public void onOpenBill(String billId) {}
                 });
@@ -237,6 +277,20 @@ public class TestRunner {
         }
 
         System.out.println("=== TUM MONETRA v2.2 DOGRULAMA TESTLERI BASARIYLA GECTI ===");
+    }
+
+    private static void resetAllVerticalScrollBars(java.awt.Container root) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof javax.swing.JScrollPane) {
+                javax.swing.JScrollPane sp = (javax.swing.JScrollPane) c;
+                if (sp.getVerticalScrollBar() != null) {
+                    sp.getVerticalScrollBar().setValue(0);
+                }
+            }
+            if (c instanceof java.awt.Container) {
+                resetAllVerticalScrollBars((java.awt.Container) c);
+            }
+        }
     }
 
     private static void invalidateRecursive(java.awt.Container root) {

@@ -1,0 +1,4 @@
+﻿ID;HesapAdi;Tur;Bakiye;Limit
+HSP-MAAS;Maaş Hesabı (Vadesiz);Banka Hesabı;28500,00;0,00
+HSP-KART;Bonus / Kredi Kartı;Kredi Kartı;42500,00;50000,00
+HSP-NAKIT;Nakit & Birikim;Nakit / Birikim;15000,00;0,00

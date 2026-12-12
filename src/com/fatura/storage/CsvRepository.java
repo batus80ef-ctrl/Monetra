@@ -1,11 +1,8 @@
 package com.fatura.storage;
 
-import com.fatura.model.Bill;
-import com.fatura.model.BudgetLimit;
-import com.fatura.model.Category;
-import com.fatura.model.Income;
-import com.fatura.model.Subscription;
+import com.fatura.model.*;
 
+import java.awt.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -17,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CsvRepository {
@@ -24,26 +22,30 @@ public class CsvRepository {
     private static final String BUDGET_FILE_NAME = "butce_limitleri.csv";
     private static final String INCOME_FILE_NAME = "gelirler.csv";
     private static final String SUBSCRIPTION_FILE_NAME = "abonelikler.csv";
+    private static final String ACCOUNTS_FILE_NAME = "hesaplar.csv";
     private static final String BACKUP_DIR_NAME = "backups";
+    private static final String RECEIPTS_DIR_NAME = "dekontlar";
     private static final int MAX_BACKUPS_PER_TYPE = 5;
     private static final int MAX_UNDO_HISTORY = 25;
 
-    private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari";
+    private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu";
     private static final String BUDGET_HEADER = "Kategori;AylikLimit";
     private static final String INCOME_HEADER = "ID;Ay;Kaynak;Tutar;Durum";
-    private static final String SUBSCRIPTION_HEADER = "ID;Kategori;Baslik;Tutar;Gun;OdemeYontemi;Aktif;OdenenTaksit;ToplamTaksit";
+    private static final String SUBSCRIPTION_HEADER = "ID;Kategori;Baslik;Tutar;Gun;OdemeYontemi;Aktif;OdenenTaksit;ToplamTaksit;ParaBirimi";
+    private static final String ACCOUNTS_HEADER = "ID;HesapAdi;Tur;Bakiye;Limit";
     private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
 
     private static final class UndoSnapshot {
         final String actionDescription;
         final List<Bill> billsCopy;
+        final List<WalletAccount> accountsCopy;
 
-        UndoSnapshot(String actionDescription, List<Bill> source) {
+        UndoSnapshot(String actionDescription, List<Bill> srcBills, List<WalletAccount> srcAccounts) {
             this.actionDescription = actionDescription;
-            this.billsCopy = new ArrayList<>(source.size());
-            for (Bill b : source) {
-                this.billsCopy.add(b.copy());
-            }
+            this.billsCopy = new ArrayList<>(srcBills.size());
+            for (Bill b : srcBills) this.billsCopy.add(b.copy());
+            this.accountsCopy = new ArrayList<>(srcAccounts.size());
+            for (WalletAccount a : srcAccounts) this.accountsCopy.add(a.copy());
         }
     }
 
@@ -52,12 +54,18 @@ public class CsvRepository {
     private final File budgetFile;
     private final File incomeFile;
     private final File subscriptionFile;
+    private final File accountsFile;
     private final File backupDir;
+    private final File receiptsDir;
+
+    private final AppConfig config;
+    private final ExchangeRateService exchangeRates;
 
     private final List<Bill> bills = new ArrayList<>();
     private final Map<Category, BudgetLimit> budgetLimits = new EnumMap<>(Category.class);
     private final List<Income> incomes = new ArrayList<>();
     private final List<Subscription> subscriptions = new ArrayList<>();
+    private final List<WalletAccount> accounts = new ArrayList<>();
     private final Deque<UndoSnapshot> undoStack = new ArrayDeque<>();
     private final List<DataChangeListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -74,7 +82,12 @@ public class CsvRepository {
         this.budgetFile = new File(this.baseDir, BUDGET_FILE_NAME);
         this.incomeFile = new File(this.baseDir, INCOME_FILE_NAME);
         this.subscriptionFile = new File(this.baseDir, SUBSCRIPTION_FILE_NAME);
+        this.accountsFile = new File(this.baseDir, ACCOUNTS_FILE_NAME);
         this.backupDir = new File(this.baseDir, BACKUP_DIR_NAME);
+        this.receiptsDir = new File(this.baseDir, RECEIPTS_DIR_NAME);
+
+        this.config = new AppConfig(this.baseDir);
+        this.exchangeRates = new ExchangeRateService(this.config);
         initialize();
     }
 
@@ -100,7 +113,15 @@ public class CsvRepository {
             createDefaultSubscriptionsFile();
         }
         loadSubscriptions();
+
+        if (!accountsFile.exists()) {
+            createDefaultAccountsFile();
+        }
+        loadAccounts();
     }
+
+    public AppConfig getConfig() { return config; }
+    public ExchangeRateService getExchangeRateService() { return exchangeRates; }
 
     // --- BACKUP MANAGEMENT (Keep last 5 per file type) ---
 
@@ -143,12 +164,72 @@ public class CsvRepository {
         }
     }
 
-    public File getBackupDir() {
-        return backupDir;
+    public List<File> listBillBackupFiles() {
+        if (!backupDir.exists()) return Collections.emptyList();
+        File[] files = backupDir.listFiles((dir, name) -> name.startsWith("faturalar_") && name.endsWith(".csv"));
+        if (files == null || files.length == 0) return Collections.emptyList();
+        Arrays.sort(files, Comparator.comparing(File::getName).reversed());
+        return Arrays.asList(files);
     }
 
-    public File getBaseDir() {
-        return baseDir;
+    public synchronized boolean restoreBillsFromBackup(File backupFile) {
+        if (backupFile == null || !backupFile.exists()) return false;
+        try {
+            pushUndoSnapshot("Yedekten geri yükleme (" + backupFile.getName() + ") geri alındı");
+            Files.copy(backupFile.toPath(), billsFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            loadBills();
+            notifyListeners();
+            return true;
+        } catch (IOException e) {
+            System.err.println("Yedekten geri yükleme hatası: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public synchronized void clearWorkspaceForFreshStart() {
+        createStartupBackups();
+        pushUndoSnapshot("Çalışma alanı temizliği geri alındı");
+        bills.clear();
+        incomes.clear();
+        subscriptions.clear();
+        persistBills();
+        persistIncomes();
+        persistSubscriptions();
+        notifyListeners();
+    }
+
+    public File getBackupDir() { return backupDir; }
+    public File getBaseDir() { return baseDir; }
+    public File getReceiptsDir() { return receiptsDir; }
+
+    // --- RECEIPT ATTACHMENTS (dekontlar/) ---
+
+    public String copyReceiptFile(File sourceFile, String billIdHint) throws IOException {
+        if (sourceFile == null || !sourceFile.exists()) return "";
+        if (!receiptsDir.exists()) {
+            receiptsDir.mkdirs();
+        }
+        String safeHint = (billIdHint != null && !billIdHint.trim().isEmpty())
+                ? billIdHint.trim().replaceAll("[^a-zA-Z0-9_-]", "_")
+                : "FTR_" + System.currentTimeMillis();
+        String origName = sourceFile.getName().replaceAll("[^a-zA-Z0-9._-]", "_");
+        String targetName = safeHint + "_" + origName;
+        File dest = new File(receiptsDir, targetName);
+        Files.copy(sourceFile.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        return RECEIPTS_DIR_NAME + "/" + targetName;
+    }
+
+    public boolean openReceipt(String relativePath) {
+        if (relativePath == null || relativePath.trim().isEmpty()) return false;
+        File target = new File(baseDir, relativePath);
+        if (!target.exists() || GraphicsEnvironment.isHeadless()) return false;
+        try {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Desktop.getDesktop().open(target);
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
     }
 
     // --- LISTENERS ---
@@ -259,7 +340,7 @@ public class CsvRepository {
         if (undoStack.size() >= MAX_UNDO_HISTORY) {
             undoStack.removeLast();
         }
-        undoStack.push(new UndoSnapshot(description, bills));
+        undoStack.push(new UndoSnapshot(description, bills, accounts));
     }
 
     public synchronized boolean canUndo() {
@@ -272,15 +353,35 @@ public class CsvRepository {
         }
         UndoSnapshot snap = undoStack.pop();
         bills.clear();
-        for (Bill b : snap.billsCopy) {
-            bills.add(b.copy());
-        }
+        for (Bill b : snap.billsCopy) bills.add(b.copy());
+        accounts.clear();
+        for (WalletAccount a : snap.accountsCopy) accounts.add(a.copy());
         persistBills();
+        persistAccounts();
         notifyListeners();
         return snap.actionDescription;
     }
 
-    // --- BILLS OPERATIONS ---
+    // --- FX CONVERSION REFRESH ---
+
+    public synchronized void recalculateForeignCurrencyBills() {
+        boolean changed = false;
+        for (Bill b : bills) {
+            if (b.isForeignCurrency()) {
+                double tryVal = exchangeRates.convertToTry(b.getOriginalAmount(), b.getCurrency());
+                if (Math.abs(tryVal - b.getAmount()) >= 0.01) {
+                    b.setAmount(tryVal);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            persistBills();
+            notifyListeners();
+        }
+    }
+
+    // --- BILLS + WALLET BALANCE TRANSITIONS ---
 
     public synchronized List<Bill> getBills() {
         return new ArrayList<>(bills);
@@ -297,32 +398,77 @@ public class CsvRepository {
 
     public synchronized void saveBill(Bill bill) {
         if (bill == null) return;
+        if (bill.isForeignCurrency()) {
+            bill.setAmount(exchangeRates.convertToTry(bill.getOriginalAmount(), bill.getCurrency()));
+        } else {
+            bill.setOriginalAmount(bill.getAmount());
+        }
+
         int index = -1;
+        Bill oldBill = null;
         for (int i = 0; i < bills.size(); i++) {
             if (bills.get(i).getId().equals(bill.getId())) {
                 index = i;
+                oldBill = bills.get(i);
                 break;
             }
         }
+
         pushUndoSnapshot(index >= 0
                 ? "'" + bill.getTitle() + "' güncellemesi geri alındı"
                 : "'" + bill.getTitle() + "' eklemesi geri alındı");
+
+        boolean accountsChanged = applyWalletBalanceTransition(oldBill, bill);
+
         if (index >= 0) {
             bills.set(index, bill);
         } else {
             bills.add(0, bill);
         }
         persistBills();
+        if (accountsChanged) {
+            persistAccounts();
+        }
         notifyListeners();
+    }
+
+    private boolean applyWalletBalanceTransition(Bill oldBill, Bill newBill) {
+        boolean changed = false;
+        // Refund old payment if oldBill was paid from a linked account
+        if (oldBill != null && oldBill.isPaid() && !oldBill.getAccountId().isEmpty()) {
+            WalletAccount oldAcc = getAccountById(oldBill.getAccountId());
+            if (oldAcc != null) {
+                oldAcc.setBalance(oldAcc.getBalance() + oldBill.getAmount());
+                changed = true;
+            }
+        }
+        // Deduct new payment if newBill is paid from a linked account
+        if (newBill != null && newBill.isPaid() && !newBill.getAccountId().isEmpty()) {
+            WalletAccount newAcc = getAccountById(newBill.getAccountId());
+            if (newAcc != null) {
+                newAcc.setBalance(newAcc.getBalance() - newBill.getAmount());
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     public synchronized boolean deleteBill(String id) {
         Bill existing = getBillById(id);
         if (existing == null) return false;
         pushUndoSnapshot("'" + existing.getTitle() + "' silme işlemi geri alındı");
+        boolean accChanged = false;
+        if (existing.isPaid() && !existing.getAccountId().isEmpty()) {
+            WalletAccount acc = getAccountById(existing.getAccountId());
+            if (acc != null) {
+                acc.setBalance(acc.getBalance() + existing.getAmount());
+                accChanged = true;
+            }
+        }
         boolean removed = bills.removeIf(b -> b.getId().equals(id));
         if (removed) {
             persistBills();
+            if (accChanged) persistAccounts();
             notifyListeners();
         }
         return removed;
@@ -428,7 +574,11 @@ public class CsvRepository {
                     Bill.STATUS_PENDING,
                     monthName + " dönemi (sabit fatura kopyası)",
                     template.getPaymentMethod(),
-                    template.getConsumptionAmount()
+                    template.getConsumptionAmount(),
+                    template.getCurrency(),
+                    template.getOriginalAmount(),
+                    template.getAccountId(),
+                    ""
             );
             newCopies.add(copy);
         }
@@ -475,6 +625,9 @@ public class CsvRepository {
                 }
                 Bill bill = Bill.fromCsvLine(line);
                 if (bill != null) {
+                    if (bill.isForeignCurrency()) {
+                        bill.setAmount(exchangeRates.convertToTry(bill.getOriginalAmount(), bill.getCurrency()));
+                    }
                     bills.add(bill);
                 }
             }
@@ -509,11 +662,11 @@ public class CsvRepository {
         YearMonth ymPrev3 = ymCurr.minusMonths(3);
         YearMonth ymPrev4 = ymCurr.minusMonths(4);
 
-        String c0 = String.format("%04d%02d", ymCurr.getYear(), ymCurr.getMonthValue());
-        String c1 = String.format("%04d%02d", ymPrev1.getYear(), ymPrev1.getMonthValue());
-        String c2 = String.format("%04d%02d", ymPrev2.getYear(), ymPrev2.getMonthValue());
-        String c3 = String.format("%04d%02d", ymPrev3.getYear(), ymPrev3.getMonthValue());
-        String c4 = String.format("%04d%02d", ymPrev4.getYear(), ymPrev4.getMonthValue());
+        String c0 = fmtYm(ymCurr);
+        String c1 = fmtYm(ymPrev1);
+        String c2 = fmtYm(ymPrev2);
+        String c3 = fmtYm(ymPrev3);
+        String c4 = fmtYm(ymPrev4);
 
         bills.add(new Bill("CK-" + c0, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 1450.00, ymCurr.atDay(15), Bill.STATUS_PENDING, "Yüksek klima ve ısıtıcı kullanımı", Bill.PAYMENT_CARD, 460));
         bills.add(new Bill("CK-" + c1, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 920.00, ymPrev1.atDay(16), Bill.STATUS_PAID, "Geçmiş dönem elektrik faturası", Bill.PAYMENT_AUTO, 320));
@@ -771,6 +924,7 @@ public class CsvRepository {
                 subUpdated = true;
             }
 
+            double tryAmount = sub.getTryAmount(exchangeRates);
             String desc = sub.getTotalInstallments() > 0
                     ? String.format("Abonelik / Taksit (%s)", sub.getInstallmentLabel())
                     : "Otomatik düzenli abonelik";
@@ -778,12 +932,16 @@ public class CsvRepository {
                     newId,
                     sub.getCategory(),
                     sub.getTitle(),
-                    sub.getAmount(),
+                    tryAmount,
                     dueDate,
                     Bill.STATUS_PENDING,
                     desc,
                     sub.getPaymentMethod(),
-                    0.0
+                    0.0,
+                    sub.getCurrency(),
+                    sub.getAmount(),
+                    "",
+                    ""
             ));
         }
 
@@ -824,11 +982,90 @@ public class CsvRepository {
 
     private void createDefaultSubscriptionsFile() {
         subscriptions.clear();
-        subscriptions.add(new Subscription("ABN-KIRA", Category.KIRA, "Konut Kirası", 18500.00, 1, Bill.PAYMENT_BANK, true, 0, 0));
-        subscriptions.add(new Subscription("ABN-TNET", Category.INTERNET, "TurkNet GigaFiber 1000", 599.90, 5, Bill.PAYMENT_AUTO, true, 0, 0));
-        subscriptions.add(new Subscription("ABN-TCEL", Category.TELEFON, "Turkcell Platinum 30GB", 480.00, 8, Bill.PAYMENT_AUTO, true, 0, 0));
-        subscriptions.add(new Subscription("ABN-AIDAT", Category.DIGER, "Site Yönetim Aidatı", 1250.00, 3, Bill.PAYMENT_AUTO, true, 0, 0));
-        subscriptions.add(new Subscription("ABN-CIHAZ", Category.TELEFON, "Akıllı Saat Taksidi", 950.00, 12, Bill.PAYMENT_CARD, true, 3, 6));
+        subscriptions.add(new Subscription("ABN-KIRA", Category.KIRA, "Konut Kirası", 18500.00, 1, Bill.PAYMENT_BANK, true, 0, 0, ExchangeRateService.CURRENCY_TRY));
+        subscriptions.add(new Subscription("ABN-TNET", Category.INTERNET, "TurkNet GigaFiber 1000", 599.90, 5, Bill.PAYMENT_AUTO, true, 0, 0, ExchangeRateService.CURRENCY_TRY));
+        subscriptions.add(new Subscription("ABN-TCEL", Category.TELEFON, "Turkcell Platinum 30GB", 480.00, 8, Bill.PAYMENT_AUTO, true, 0, 0, ExchangeRateService.CURRENCY_TRY));
+        subscriptions.add(new Subscription("ABN-AIDAT", Category.DIGER, "Site Yönetim Aidatı", 1250.00, 3, Bill.PAYMENT_AUTO, true, 0, 0, ExchangeRateService.CURRENCY_TRY));
+        subscriptions.add(new Subscription("ABN-CIHAZ", Category.TELEFON, "Akıllı Saat Taksidi", 950.00, 12, Bill.PAYMENT_CARD, true, 3, 6, ExchangeRateService.CURRENCY_TRY));
+        subscriptions.add(new Subscription("ABN-GAI", Category.DIGER, "Google AI Pro", 20.00, 18, Bill.PAYMENT_CARD, true, 0, 0, ExchangeRateService.CURRENCY_USD));
         persistSubscriptions();
+    }
+
+    // --- MULTI-ACCOUNT WALLET OPERATIONS (hesaplar.csv) ---
+
+    public synchronized List<WalletAccount> getAccounts() {
+        return new ArrayList<>(accounts);
+    }
+
+    public synchronized WalletAccount getAccountById(String id) {
+        if (id == null || id.trim().isEmpty()) return null;
+        for (WalletAccount acc : accounts) {
+            if (acc.getId().equals(id)) return acc;
+        }
+        return null;
+    }
+
+    public synchronized WalletAccount getDefaultBankAccount() {
+        for (WalletAccount acc : accounts) {
+            if (!acc.isCreditCard()) return acc;
+        }
+        return accounts.isEmpty() ? null : accounts.get(0);
+    }
+
+    public synchronized void saveAccount(WalletAccount account) {
+        if (account == null) return;
+        int idx = -1;
+        for (int i = 0; i < accounts.size(); i++) {
+            if (accounts.get(i).getId().equals(account.getId())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) accounts.set(idx, account);
+        else accounts.add(account);
+        persistAccounts();
+        notifyListeners();
+    }
+
+    public synchronized boolean deleteAccount(String id) {
+        boolean removed = accounts.removeIf(a -> a.getId().equals(id));
+        if (removed) {
+            persistAccounts();
+            notifyListeners();
+        }
+        return removed;
+    }
+
+    public synchronized void loadAccounts() {
+        accounts.clear();
+        if (!accountsFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(accountsFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("HesapAdi") && line.contains("Bakiye"))) continue;
+                WalletAccount acc = WalletAccount.fromCsvLine(line);
+                if (acc != null) accounts.add(acc);
+            }
+        } catch (IOException e) {
+            System.err.println("Hesaplar yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistAccounts() {
+        List<String> lines = new ArrayList<>(accounts.size());
+        for (WalletAccount acc : accounts) lines.add(acc.toCsvLine());
+        try {
+            writeLinesAtomically(accountsFile, ACCOUNTS_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Hesaplar kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultAccountsFile() {
+        accounts.clear();
+        accounts.add(new WalletAccount("HSP-MAAS", "Maaş Hesabı (Vadesiz)", WalletAccount.TYPE_BANK, 28500.00, 0.00));
+        accounts.add(new WalletAccount("HSP-KART", "Bonus / Kredi Kartı", WalletAccount.TYPE_CARD, 42500.00, 50000.00));
+        accounts.add(new WalletAccount("HSP-NAKIT", "Nakit & Birikim", WalletAccount.TYPE_CASH, 15000.00, 0.00));
+        persistAccounts();
     }
 }

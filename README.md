@@ -25,7 +25,9 @@
 - **Fatura Yönetimi, Ödeme Takvimi & Abonelikler (`abonelikler.csv`):** `Tablo Görünümü | Ödeme Takvimi` geçişi, 7 sütunlu `Graphics2D` vade takvimi, `Otomatik Talimat` rozeti, taksit sayaçlı (`3/6`) Abonelik & Sabit Ödeme Yöneticisi, SMS/E-Fatura metninden **Smart Paste** otomatik doldurma, `Ctrl+Z` geri al, `CSV İçe/Dışa Aktar` ve yazdırılabilir **Aylık Ekstre (PDF / HTML)**.
 - **Akıllı Analiz, Birim Tüketim & Tasarruf Simülatörü:** Kategori tabanlı gerçekçi ay sonu projeksiyonu şeridi, 0–100 **Finansal Sağlık Skoru** kadranı, `kWh`/`m³` tüketim vs. tarife zammı ayrıştırması ve `MacSliderUI` canlı **Aylık & 12 Aylık Tasarruf Simülatörü**.
 - **Bütçe Limitleri & Uyarılar:** 2 sütunlu kompakt kategori kartları, sabit/değişken gider ayrımına duyarlı akıllı uyarı eşikleri ve aşım yüzdesine göre öncelik sıralaması.
-- **Konsolsuz Native Başlatıcı (`Monetra.exe`):** Windows görev çubuğunda arka plan komut istemi (`>_`) açmadan doğrudan macOS squircle ikonuyla `Monetra.jar` uygulamasını başlatır.
+- **Çoklu Hesap / Cüzdan (`hesaplar.csv`) & Canlı Döviz Kuru:** Banka hesabı, kredi kartı ve nakit cüzdan bakiyelerini takip eder; ödendi işaretlenen faturaları ilgili hesaptan düşer (`Ctrl+Z` ile geri alınabilir) ve arka planda **USD/TRY & EUR/TRY** kurlarını (`TRY ₺ / USD $ / EUR €`) önbellekli olarak günceller.
+- **Gerçek Başlangıç Sihirbazı, Yedek Merkezi & PIN Kilidi:** İlk açılışta *"Kendi Gerçek Bütçemle Başla"* kurulum sihirbazı, **Ayarlar & Veri Merkezi** üzerinden 1 tıkla `backups/` yedeğine dönme, `config.properties` pencere konumu/boyut kalıcılığı ve tuzlanmış SHA-256 **macOS PIN Kilidi** sunar.
+- **Dekont Ekleme (`dekontlar/`) & Çoklu Akıllı Ayrıştırıcı:** Faturalara gerçek `PDF / JPG / PNG` dekont dosyaları bağlar; çok satırlı SMS/banka ekstresi yapıştırıldığında mükerrer kayıtları yakalayıp otomatik ayrıştırır.
 
 ### Ekran Görüntüleri
 

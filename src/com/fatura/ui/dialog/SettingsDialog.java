@@ -1,0 +1,419 @@
+package com.fatura.ui.dialog;
+
+import com.fatura.model.Bill;
+import com.fatura.model.WalletAccount;
+import com.fatura.storage.AppConfig;
+import com.fatura.storage.CsvRepository;
+import com.fatura.storage.ExchangeRateService;
+import com.fatura.ui.Theme;
+import com.fatura.ui.components.*;
+
+import javax.swing.*;
+import java.awt.*;
+import java.io.File;
+import java.util.List;
+
+/**
+ * Settings & Data Management Center Modal:
+ * 1. Hesaplar & Cüzdan (hesaplar.csv)
+ * 2. Yedekleme & Veri Sıfırlama (backups/ restore & clean workspace)
+ * 3. Güvenlik (4-6 haneli macOS PIN Kilidi)
+ * 4. Canlı Döviz Kuru (USD / EUR)
+ */
+public class SettingsDialog extends JDialog {
+    private final CsvRepository repository;
+    private final CardLayout tabLayout = new CardLayout();
+    private final JPanel tabHost = new JPanel(tabLayout);
+
+    private JPanel accountsListPanel;
+    private ModernTextField txtAccName;
+    private ModernComboBox<String> cmbAccType;
+    private ModernTextField txtAccBalance;
+    private ModernTextField txtAccLimit;
+
+    private JPanel backupsListPanel;
+    private JLabel lblPinStatus;
+    private JPasswordField txtPinInput;
+    private JLabel lblFxStatus;
+
+    public SettingsDialog(Frame owner, CsvRepository repository) {
+        super(owner, "Ayarlar & Veri Yönetimi Merkezi", true);
+        this.repository = repository;
+
+        setUndecorated(true);
+        setBackground(new Color(0, 0, 0, 0));
+        setLayout(new BorderLayout());
+
+        ModernCard shell = new ModernCard(22);
+        shell.setCornerRadius(16);
+        shell.setCardBackground(Theme.MODAL_BG);
+        shell.setCardBorderColor(Theme.GLASS_BORDER);
+        shell.setBorderWidth(1);
+        shell.setLayout(new BorderLayout(0, 12));
+
+        // Header
+        JPanel header = new JPanel(new BorderLayout(0, 8));
+        header.setOpaque(false);
+        JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        titleRow.setOpaque(false);
+        titleRow.add(new VectorIcon(VectorIcon.Type.BUDGET, 22, Theme.PRIMARY_BLUE));
+        JLabel title = new JLabel("Ayarlar & Veri Merkezi");
+        title.setFont(Theme.FONT_TITLE);
+        title.setForeground(Theme.TEXT_PRIMARY);
+        titleRow.add(title);
+        header.add(titleRow, BorderLayout.NORTH);
+
+        JPanel navTabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        navTabs.setOpaque(false);
+        ModernButton tAcc = new ModernButton("Hesaplar & Cüzdan", ModernButton.Style.SECONDARY, VectorIcon.Type.WALLET);
+        ModernButton tBkp = new ModernButton("Yedek & Sıfırlama", ModernButton.Style.GHOST, VectorIcon.Type.COPY);
+        ModernButton tPin = new ModernButton("PIN Kilidi", ModernButton.Style.GHOST, VectorIcon.Type.HEALTH);
+        ModernButton tFx = new ModernButton("Döviz Kuru", ModernButton.Style.GHOST, VectorIcon.Type.ANALYTICS);
+
+        tAcc.addActionListener(e -> switchTab("ACCOUNTS", tAcc, tAcc, tBkp, tPin, tFx));
+        tBkp.addActionListener(e -> { refreshBackups(); switchTab("BACKUPS", tBkp, tAcc, tBkp, tPin, tFx); });
+        tPin.addActionListener(e -> switchTab("PIN", tPin, tAcc, tBkp, tPin, tFx));
+        tFx.addActionListener(e -> switchTab("FX", tFx, tAcc, tBkp, tPin, tFx));
+
+        navTabs.add(tAcc);
+        navTabs.add(tBkp);
+        navTabs.add(tPin);
+        navTabs.add(tFx);
+        header.add(navTabs, BorderLayout.SOUTH);
+        shell.add(header, BorderLayout.NORTH);
+
+        tabHost.setOpaque(false);
+        tabHost.add(buildAccountsTab(), "ACCOUNTS");
+        tabHost.add(buildBackupsTab(), "BACKUPS");
+        tabHost.add(buildPinTab(), "PIN");
+        tabHost.add(buildFxTab(), "FX");
+        tabLayout.show(tabHost, "ACCOUNTS");
+        shell.add(tabHost, BorderLayout.CENTER);
+
+        // Footer
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setOpaque(false);
+        JLabel escHint = new JLabel("ESC ile kapat");
+        escHint.setFont(Theme.FONT_SMALL);
+        escHint.setForeground(Theme.TEXT_MUTED);
+        ModernButton btnClose = new ModernButton("Kapat", ModernButton.Style.PRIMARY);
+        btnClose.addActionListener(e -> dispose());
+        footer.add(escHint, BorderLayout.WEST);
+        footer.add(btnClose, BorderLayout.EAST);
+        shell.add(footer, BorderLayout.SOUTH);
+
+        add(shell);
+        setSize(720, 520);
+        setLocationRelativeTo(owner);
+
+        ModalSheetHelper.installEscapeClose(this, this::dispose);
+    }
+
+    private void switchTab(String key, ModernButton activeBtn, ModernButton... all) {
+        tabLayout.show(tabHost, key);
+        for (ModernButton b : all) {
+            b.setForeground(b == activeBtn ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
+        }
+    }
+
+    private JPanel buildAccountsTab() {
+        JPanel panel = new JPanel(new BorderLayout(0, 10));
+        panel.setOpaque(false);
+
+        GlassCard addCard = new GlassCard(10);
+        addCard.setCornerRadius(12);
+        addCard.setCardBackground(new Color(0x0B, 0x13, 0x24));
+        addCard.setLayout(new GridBagLayout());
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(3, 4, 3, 4);
+        g.fill = GridBagConstraints.HORIZONTAL;
+
+        txtAccName = new ModernTextField("Hesap Adı");
+        cmbAccType = new ModernComboBox<>(WalletAccount.ACCOUNT_TYPES);
+        txtAccBalance = new ModernTextField("Bakiye (₺)");
+        txtAccLimit = new ModernTextField("Limit (Kart ise)");
+        txtAccLimit.setText("0");
+        ModernButton btnAdd = new ModernButton("Hesap Ekle", ModernButton.Style.SUCCESS, VectorIcon.Type.ADD);
+        btnAdd.addActionListener(e -> onAddAccount());
+
+        g.gridx = 0; g.gridy = 0; g.weightx = 0.28; addCard.add(txtAccName, g);
+        g.gridx = 1; g.weightx = 0.22; addCard.add(cmbAccType, g);
+        g.gridx = 2; g.weightx = 0.18; addCard.add(txtAccBalance, g);
+        g.gridx = 3; g.weightx = 0.18; addCard.add(txtAccLimit, g);
+        g.gridx = 4; g.weightx = 0.0;  addCard.add(btnAdd, g);
+        panel.add(addCard, BorderLayout.NORTH);
+
+        accountsListPanel = new JPanel();
+        accountsListPanel.setOpaque(false);
+        accountsListPanel.setLayout(new BoxLayout(accountsListPanel, BoxLayout.Y_AXIS));
+        JScrollPane scroll = new JScrollPane(accountsListPanel);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setBorder(null);
+        scroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        panel.add(scroll, BorderLayout.CENTER);
+
+        refreshAccounts();
+        return panel;
+    }
+
+    private void onAddAccount() {
+        String name = txtAccName.getText().trim();
+        if (name.isEmpty()) return;
+        try {
+            double bal = Bill.parseFlexibleAmount(txtAccBalance.getText());
+            double lim = txtAccLimit.getText().trim().isEmpty() ? 0.0 : Bill.parseFlexibleAmount(txtAccLimit.getText());
+            repository.saveAccount(new WalletAccount(null, name, (String) cmbAccType.getSelectedItem(), bal, lim));
+            txtAccName.setText("");
+            txtAccBalance.setText("");
+            txtAccLimit.setText("0");
+            refreshAccounts();
+            if (getOwner() != null) ToastManager.show(getOwner(), "Hesap Eklendi", name + " kaydedildi.", ToastManager.ToastType.SUCCESS);
+        } catch (Exception ex) {
+            ModernMessageDialog.show((Frame) getOwner(), "Hatalı Değer", "Bakiye ve limit geçerli sayı olmalıdır.", ModernMessageDialog.Type.WARNING);
+        }
+    }
+
+    private void refreshAccounts() {
+        accountsListPanel.removeAll();
+        for (WalletAccount acc : repository.getAccounts()) {
+            GlassCard row = new GlassCard(10);
+            row.setCornerRadius(12);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+            row.setLayout(new BorderLayout(10, 0));
+
+            JLabel lLeft = new JLabel(acc.getName() + "  •  " + acc.getType()
+                    + (acc.isCreditCard() ? " (Kullanım: " + Theme.formatCurrency(acc.getCardUsedAmount()) + " / " + Theme.formatCurrency(acc.getLimit()) + ")" : ""));
+            lLeft.setFont(Theme.FONT_BODY_BOLD);
+            lLeft.setForeground(Theme.TEXT_PRIMARY);
+
+            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+            right.setOpaque(false);
+            JLabel lBal = new JLabel(Theme.formatCurrency(acc.getBalance()));
+            lBal.setFont(Theme.FONT_HEADER);
+            lBal.setForeground(acc.getBalance() >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+
+            ModernButton btnDel = new ModernButton("Sil", ModernButton.Style.GHOST, VectorIcon.Type.TRASH);
+            btnDel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+            btnDel.addActionListener(e -> {
+                repository.deleteAccount(acc.getId());
+                refreshAccounts();
+            });
+            right.add(lBal);
+            right.add(btnDel);
+
+            row.add(lLeft, BorderLayout.WEST);
+            row.add(right, BorderLayout.EAST);
+            accountsListPanel.add(row);
+            accountsListPanel.add(Box.createVerticalStrut(6));
+        }
+        accountsListPanel.revalidate();
+        accountsListPanel.repaint();
+    }
+
+    private JPanel buildBackupsTab() {
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setOpaque(false);
+
+        GlassCard dangerCard = new GlassCard(12);
+        dangerCard.setCornerRadius(12);
+        dangerCard.setCardBackground(new Color(0x2B, 0x12, 0x16));
+        dangerCard.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_DANGER, 130));
+        dangerCard.setLayout(new BorderLayout(10, 0));
+
+        JLabel lWarn = new JLabel("Tüm örnek faturaları arşivleyip tertemiz sıfır çalışma alanı başlatabilirsiniz.");
+        lWarn.setFont(Theme.FONT_BODY);
+        lWarn.setForeground(Theme.TEXT_PRIMARY);
+        ModernButton btnReset = new ModernButton("Örnek Verileri Temizle / Sıfırla", ModernButton.Style.DANGER, VectorIcon.Type.TRASH);
+        btnReset.addActionListener(e -> {
+            if (ModernConfirmDialog.show((Frame) getOwner(), "Çalışma Alanını Sıfırla",
+                    "Mevcut tüm faturalar, gelirler ve abonelikler temizlenmeden önce backups/ klasörüne yedeklenecek. Devam edilsin mi?",
+                    "Evet, Sıfırla", ModernButton.Style.DANGER)) {
+                repository.clearWorkspaceForFreshStart();
+                refreshBackups();
+                if (getOwner() != null) ToastManager.show(getOwner(), "Veriler Temizlendi", "Tüm kayıtlar yedeklenip sıfırlandı.", ToastManager.ToastType.INFO);
+            }
+        });
+        dangerCard.add(lWarn, BorderLayout.CENTER);
+        dangerCard.add(btnReset, BorderLayout.EAST);
+        panel.add(dangerCard, BorderLayout.NORTH);
+
+        backupsListPanel = new JPanel();
+        backupsListPanel.setOpaque(false);
+        backupsListPanel.setLayout(new BoxLayout(backupsListPanel, BoxLayout.Y_AXIS));
+        JScrollPane scroll = new JScrollPane(backupsListPanel);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setBorder(null);
+        scroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        panel.add(scroll, BorderLayout.CENTER);
+
+        refreshBackups();
+        return panel;
+    }
+
+    private void refreshBackups() {
+        backupsListPanel.removeAll();
+        List<File> backups = repository.listBillBackupFiles();
+        if (backups.isEmpty()) {
+            JLabel empty = new JLabel("backups/ klasöründe henüz yedek bulunmuyor.");
+            empty.setFont(Theme.FONT_SMALL);
+            empty.setForeground(Theme.TEXT_MUTED);
+            backupsListPanel.add(empty);
+        } else {
+            for (File f : backups) {
+                GlassCard row = new GlassCard(10);
+                row.setCornerRadius(12);
+                row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
+                row.setLayout(new BorderLayout(10, 0));
+
+                JLabel lName = new JLabel(f.getName() + " (" + (f.length() / 1024 + 1) + " KB)");
+                lName.setFont(Theme.FONT_BODY_BOLD);
+                lName.setForeground(Theme.TEXT_PRIMARY);
+
+                ModernButton btnRestore = new ModernButton("Geri Yükle", ModernButton.Style.SECONDARY, VectorIcon.Type.IMPORT);
+                btnRestore.setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
+                btnRestore.addActionListener(e -> {
+                    if (repository.restoreBillsFromBackup(f)) {
+                        if (getOwner() != null) ToastManager.show(getOwner(), "Yedek Yüklendi", f.getName() + " geri yüklendi.", ToastManager.ToastType.SUCCESS);
+                    }
+                });
+                row.add(lName, BorderLayout.WEST);
+                row.add(btnRestore, BorderLayout.EAST);
+                backupsListPanel.add(row);
+                backupsListPanel.add(Box.createVerticalStrut(6));
+            }
+        }
+        backupsListPanel.revalidate();
+        backupsListPanel.repaint();
+    }
+
+    private JPanel buildPinTab() {
+        JPanel p = new JPanel(new BorderLayout(0, 12));
+        p.setOpaque(false);
+
+        GlassCard card = new GlassCard(18);
+        card.setCornerRadius(14);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+
+        AppConfig cfg = repository.getConfig();
+        lblPinStatus = new JLabel(cfg.hasPin() ? "Durum: PIN Kilidi Aktif (SHA-256 Korumalı)" : "Durum: PIN Kilidi Devre Dışı");
+        lblPinStatus.setFont(Theme.FONT_SUBTITLE);
+        lblPinStatus.setForeground(cfg.hasPin() ? Theme.ACCENT_GREEN : Theme.TEXT_SECONDARY);
+        lblPinStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel lblHint = new JLabel("Açılışta verilerinizi gizleyen macOS PIN kilidi için 4–6 haneli sayısal kod belirleyin:");
+        lblHint.setFont(Theme.FONT_SMALL);
+        lblHint.setForeground(Theme.TEXT_MUTED);
+        lblHint.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        txtPinInput = new JPasswordField();
+        txtPinInput.setMaximumSize(new Dimension(240, 38));
+        txtPinInput.setPreferredSize(new Dimension(240, 38));
+        txtPinInput.setBackground(Theme.INPUT_BG);
+        txtPinInput.setForeground(Theme.TEXT_PRIMARY);
+        txtPinInput.setCaretColor(Theme.PRIMARY_BLUE);
+        txtPinInput.setFont(Theme.FONT_HEADER);
+        txtPinInput.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.INPUT_BORDER, 1),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)
+        ));
+        txtPinInput.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        btnRow.setOpaque(false);
+        btnRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        ModernButton btnSavePin = new ModernButton("PIN Kaydet / Etkinleştir", ModernButton.Style.PRIMARY, VectorIcon.Type.CHECK);
+        btnSavePin.addActionListener(e -> {
+            String pin = new String(txtPinInput.getPassword()).trim();
+            if (!pin.matches("\\d{4,6}")) {
+                ModernMessageDialog.show((Frame) getOwner(), "Geçersiz PIN", "PIN kodu 4 ile 6 hane arasında rakamlardan oluşmalıdır.", ModernMessageDialog.Type.WARNING);
+                return;
+            }
+            cfg.setPin(pin);
+            txtPinInput.setText("");
+            lblPinStatus.setText("Durum: PIN Kilidi Aktif (SHA-256 Korumalı)");
+            lblPinStatus.setForeground(Theme.ACCENT_GREEN);
+            if (getOwner() != null) ToastManager.show(getOwner(), "PIN Etkinleştirildi", "Sonraki açılışta kilit ekranı gösterilecek.", ToastManager.ToastType.SUCCESS);
+        });
+
+        ModernButton btnDisablePin = new ModernButton("Kilidi Kaldır", ModernButton.Style.DANGER);
+        btnDisablePin.addActionListener(e -> {
+            cfg.setPin(null);
+            txtPinInput.setText("");
+            lblPinStatus.setText("Durum: PIN Kilidi Devre Dışı");
+            lblPinStatus.setForeground(Theme.TEXT_SECONDARY);
+            if (getOwner() != null) ToastManager.show(getOwner(), "PIN Kaldırıldı", "Uygulama açılış kilidi devre dışı bırakıldı.", ToastManager.ToastType.INFO);
+        });
+
+        btnRow.add(btnSavePin);
+        btnRow.add(btnDisablePin);
+
+        card.add(lblPinStatus);
+        card.add(Box.createVerticalStrut(6));
+        card.add(lblHint);
+        card.add(Box.createVerticalStrut(12));
+        card.add(txtPinInput);
+        card.add(Box.createVerticalStrut(14));
+        card.add(btnRow);
+
+        p.add(card, BorderLayout.NORTH);
+        return p;
+    }
+
+    private JPanel buildFxTab() {
+        JPanel p = new JPanel(new BorderLayout());
+        p.setOpaque(false);
+
+        GlassCard card = new GlassCard(18);
+        card.setCornerRadius(14);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+
+        ExchangeRateService fx = repository.getExchangeRateService();
+        lblFxStatus = new JLabel(String.format(Theme.TR_LOCALE,
+                "USD/TRY: %.2f ₺  •  EUR/TRY: %.2f ₺  (%s)", fx.getUsdToTry(), fx.getEurToTry(), fx.getStatusLabel()));
+        lblFxStatus.setFont(Theme.FONT_SUBTITLE);
+        lblFxStatus.setForeground(Theme.PRIMARY_BLUE);
+        lblFxStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel info = new JLabel("İnternet erişimi olduğunda açık API üzerinden güncel kurlar çekilir; yoksa son önbellek kuru kullanılır.");
+        info.setFont(Theme.FONT_SMALL);
+        info.setForeground(Theme.TEXT_MUTED);
+        info.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        ModernButton btnRefresh = new ModernButton("Kurları Şimdi Güncelle", ModernButton.Style.PRIMARY, VectorIcon.Type.ANALYTICS);
+        btnRefresh.setAlignmentX(Component.LEFT_ALIGNMENT);
+        btnRefresh.addActionListener(e -> {
+            btnRefresh.setText("Bağlanılıyor...");
+            fx.refreshAsync(() -> {
+                repository.recalculateForeignCurrencyBills();
+                btnRefresh.setText("Kurları Şimdi Güncelle");
+                lblFxStatus.setText(String.format(Theme.TR_LOCALE,
+                        "USD/TRY: %.2f ₺  •  EUR/TRY: %.2f ₺  (%s)", fx.getUsdToTry(), fx.getEurToTry(), fx.getStatusLabel()));
+                if (getOwner() != null) ToastManager.show(getOwner(), "Döviz Kurları Güncellendi", fx.getStatusLabel(), ToastManager.ToastType.SUCCESS);
+            }).thenAccept(ok -> {
+                if (!ok) {
+                    SwingUtilities.invokeLater(() -> {
+                        btnRefresh.setText("Kurları Şimdi Güncelle");
+                        lblFxStatus.setText(String.format(Theme.TR_LOCALE,
+                                "USD/TRY: %.2f ₺  •  EUR/TRY: %.2f ₺  (%s)", fx.getUsdToTry(), fx.getEurToTry(), fx.getStatusLabel()));
+                    });
+                }
+            });
+        });
+
+        card.add(lblFxStatus);
+        card.add(Box.createVerticalStrut(6));
+        card.add(info);
+        card.add(Box.createVerticalStrut(14));
+        card.add(btnRefresh);
+
+        p.add(card, BorderLayout.NORTH);
+        return p;
+    }
+
+    public void showModal() {
+        ModalSheetHelper.showDimmed(getOwner(), this);
+    }
+}

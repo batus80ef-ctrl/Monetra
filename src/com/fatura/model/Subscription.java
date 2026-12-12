@@ -1,5 +1,7 @@
 package com.fatura.model;
 
+import com.fatura.storage.ExchangeRateService;
+
 import java.util.Locale;
 import java.util.UUID;
 
@@ -12,15 +14,21 @@ public class Subscription {
     private String id;
     private Category category;
     private String title;
-    private double amount;
+    private double amount;          // Native currency amount
     private int dayOfMonth;
     private String paymentMethod;
     private boolean active;
     private int paidInstallments;
     private int totalInstallments; // 0 = ongoing subscription
+    private String currency;       // TRY, USD, EUR
 
     public Subscription(String id, Category category, String title, double amount, int dayOfMonth,
                         String paymentMethod, boolean active, int paidInstallments, int totalInstallments) {
+        this(id, category, title, amount, dayOfMonth, paymentMethod, active, paidInstallments, totalInstallments, ExchangeRateService.CURRENCY_TRY);
+    }
+
+    public Subscription(String id, Category category, String title, double amount, int dayOfMonth,
+                        String paymentMethod, boolean active, int paidInstallments, int totalInstallments, String currency) {
         this.id = (id == null || id.trim().isEmpty())
                 ? "ABN-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT)
                 : id.trim();
@@ -34,6 +42,7 @@ public class Subscription {
         this.paidInstallments = (this.totalInstallments > 0)
                 ? Math.max(0, Math.min(this.totalInstallments, paidInstallments))
                 : 0;
+        this.currency = ExchangeRateService.normalizeCurrency(currency);
     }
 
     public String getId() { return id; }
@@ -49,6 +58,11 @@ public class Subscription {
         this.paidInstallments = (totalInstallments > 0) ? Math.max(0, Math.min(totalInstallments, paid)) : 0;
     }
     public int getTotalInstallments() { return totalInstallments; }
+    public String getCurrency() { return currency; }
+
+    public double getTryAmount(ExchangeRateService fx) {
+        return (fx != null) ? fx.convertToTry(amount, currency) : amount;
+    }
 
     public boolean isInstallmentFinished() {
         return totalInstallments > 0 && paidInstallments >= totalInstallments;
@@ -69,7 +83,8 @@ public class Subscription {
                 CsvCodec.escape(paymentMethod),
                 active ? "Aktif" : "Pasif",
                 String.valueOf(paidInstallments),
-                String.valueOf(totalInstallments)
+                String.valueOf(totalInstallments),
+                CsvCodec.escape(currency)
         );
     }
 
@@ -87,7 +102,8 @@ public class Subscription {
             boolean active = parts.length <= 6 || !parts[6].trim().equalsIgnoreCase("Pasif");
             int paid = parts.length > 7 ? Integer.parseInt(parts[7].trim()) : 0;
             int total = parts.length > 8 ? Integer.parseInt(parts[8].trim()) : 0;
-            return new Subscription(id, cat, title, amt, day, pm, active, paid, total);
+            String curr = parts.length > 9 ? ExchangeRateService.normalizeCurrency(parts[9]) : ExchangeRateService.CURRENCY_TRY;
+            return new Subscription(id, cat, title, amt, day, pm, active, paid, total, curr);
         } catch (Exception e) {
             return null;
         }

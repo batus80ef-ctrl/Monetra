@@ -1,5 +1,5 @@
 ﻿ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari
-CK-202611;Elektrik;CK Boğaziçi Elektrik;1450,00;2026-11-15;Bekliyor;Kasım ayı elektrik faturası (Klima ve ısıtıcı kullanımı yüksek);Kredi Kartı;460
+CK-202611;Elektrik;CK Boğaziçi Elektrik;1450,00;2026-11-15;Ödendi;Kasım ayı elektrik faturası (Klima ve ısıtıcı kullanımı yüksek);Kredi Kartı;460
 CK-202610;Elektrik;CK Boğaziçi Elektrik;920,00;2026-10-16;Ödendi;Ekim ayı elektrik faturası;Otomatik Talimat;320
 CK-202609;Elektrik;CK Boğaziçi Elektrik;880,00;2026-09-15;Ödendi;Eylül ayı faturası;Otomatik Talimat;310
 CK-202608;Elektrik;CK Boğaziçi Elektrik;960,00;2026-08-15;Ödendi;Ağustos ayı yaz klima tüketimi;Otomatik Talimat;340

@@ -26,6 +26,9 @@ public class WrappedTextArea extends JTextArea {
         setOpaque(false);
         setFocusable(false);
         setBorder(BorderFactory.createEmptyBorder());
+        if (getCaret() instanceof javax.swing.text.DefaultCaret) {
+            ((javax.swing.text.DefaultCaret) getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+        }
     }
 
     public void setDefaultWrapWidth(int defaultWrapWidth) {

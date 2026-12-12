@@ -32,6 +32,7 @@ public class BudgetPanel extends JPanel {
 
     private final ViewportWidthPanel cardsGrid;
     private JLabel lblTotalSummary;
+    private Runnable onNavigateToInsights;
 
     public BudgetPanel(SmartAnalyzer analyzer, CsvRepository repository, Frame ownerFrame) {
         this.analyzer = analyzer;
@@ -200,8 +201,91 @@ public class BudgetPanel extends JPanel {
             cardsGrid.add(createCompactBudgetCard(st));
         }
 
+        // 8th slot -> Symmetric 4x2 macOS Bento Summary Card: Bütçe & Nakit Koruma Özeti
+        cardsGrid.add(createCashProtectionSummaryCard(statuses, totalBudget));
+
         cardsGrid.revalidate();
         cardsGrid.repaint();
+    }
+
+    public void setOnNavigateToInsights(Runnable onNavigateToInsights) {
+        this.onNavigateToInsights = onNavigateToInsights;
+    }
+
+    private ModernCard createCashProtectionSummaryCard(List<CategoryBudgetStatus> statuses, double totalBudget) {
+        ModernCard card = new ModernCard(12);
+        card.setCornerRadius(16);
+        card.setHoverEnabled(true);
+        card.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 125));
+        card.setPreferredSize(new Dimension(0, 96));
+        card.setMinimumSize(new Dimension(0, 92));
+        card.setLayout(new BorderLayout(0, 5));
+
+        double totalIncome = analyzer.getIncomeForPeriod(selectedPeriod);
+        double unallocatedCash = totalIncome - totalBudget;
+
+        JPanel topRow = new JPanel(new BorderLayout(6, 0));
+        topRow.setOpaque(false);
+
+        JPanel leftTitle = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+        leftTitle.setOpaque(false);
+        leftTitle.add(VectorIcons.createAccentBadge(VectorIcon.Type.WALLET, Theme.PRIMARY_BLUE, 26));
+        JLabel lblTitle = new JLabel("Bütçe & Nakit Koruma Özeti");
+        lblTitle.setFont(Theme.FONT_HEADER);
+        lblTitle.setForeground(Theme.TEXT_PRIMARY);
+        leftTitle.add(lblTitle);
+        topRow.add(leftTitle, BorderLayout.WEST);
+
+        ModernButton btnDetails = new ModernButton("Akıllı Analiz", ModernButton.Style.GHOST, VectorIcon.Type.ANALYTICS);
+        btnDetails.setFont(Theme.FONT_SMALL_BOLD);
+        btnDetails.setForeground(Theme.PRIMARY_BLUE);
+        btnDetails.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        btnDetails.addActionListener(e -> {
+            if (onNavigateToInsights != null) onNavigateToInsights.run();
+        });
+        topRow.add(btnDetails, BorderLayout.EAST);
+        card.add(topRow, BorderLayout.NORTH);
+
+        JPanel midGrid = new JPanel(new GridLayout(1, 3, 8, 0));
+        midGrid.setOpaque(false);
+        midGrid.add(buildCompactStat("Toplam Gelir", Theme.formatCurrency(totalIncome), Theme.PRIMARY_BLUE));
+        midGrid.add(buildCompactStat("Bütçe Tavanı", Theme.formatCurrency(totalBudget), Theme.TEXT_PRIMARY));
+        midGrid.add(buildCompactStat("Bütçe Dışı Kalan Pay", Theme.formatCurrency(unallocatedCash),
+                unallocatedCash >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER));
+        card.add(midGrid, BorderLayout.CENTER);
+
+        StringBuilder critText = new StringBuilder("Kritik Takip: ");
+        int shown = 0;
+        for (CategoryBudgetStatus st : statuses) {
+            if (st.getLevel() == CategoryBudgetStatus.Level.DANGER || st.getLevel() == CategoryBudgetStatus.Level.WARNING) {
+                if (shown > 0) critText.append(" • ");
+                critText.append(st.getCategory().getDisplayName())
+                        .append(" (").append(Theme.formatPercent(st.getPercentage())).append(")");
+                shown++;
+                if (shown >= 2) break;
+            }
+        }
+        if (shown == 0) critText.append("Tüm kategoriler güvenli bölgede");
+
+        JLabel lblCrit = new JLabel(critText.toString());
+        lblCrit.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        lblCrit.setForeground(shown > 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
+        card.add(lblCrit, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private JPanel buildCompactStat(String title, String val, Color color) {
+        JPanel p = new JPanel(new GridLayout(2, 1, 0, 1));
+        p.setOpaque(false);
+        JLabel l1 = new JLabel(title);
+        l1.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 10));
+        l1.setForeground(Theme.TEXT_MUTED);
+        JLabel l2 = new JLabel(val);
+        l2.setFont(Theme.FONT_SMALL_BOLD);
+        l2.setForeground(color);
+        p.add(l1);
+        p.add(l2);
+        return p;
     }
 
     private ModernCard createCompactBudgetCard(CategoryBudgetStatus st) {

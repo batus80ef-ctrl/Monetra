@@ -3,55 +3,77 @@ package com.fatura.ui.dialog;
 import com.fatura.model.Bill;
 import com.fatura.model.Category;
 import com.fatura.model.SmartBillParser;
+import com.fatura.model.WalletAccount;
+import com.fatura.storage.CsvRepository;
+import com.fatura.storage.ExchangeRateService;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
 import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.text.DefaultCaret;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * macOS-styled undecorated Modal Sheet for adding/editing bills:
- * - Smart Paste: regex auto-extraction from Turkish bank / utility SMS or e-invoice text
+ * - Multi-line duplicate-guarded Smart Paste (SMS / bank statement / e-invoice)
  * - Quick vendor chips & date shortcuts
- * - Payment method selector (Otomatik Talimat / Kredi Kartı / Banka Havalesi / Nakit)
- * - Conditional kWh / m3 consumption input for Elektrik, Doğalgaz, Su
+ * - Multi-currency (TRY, USD, EUR) live conversion via ExchangeRateService
+ * - Linked WalletAccount selector (hesaplar.csv)
+ * - Receipt attachment (dekontlar/) supporting PDF, JPG, PNG
  */
 public class BillDialog extends JDialog {
-    private final ModernTextField txtSmartPaste;
+    private final CsvRepository repository;
+
+    private final JTextArea txtSmartPaste;
     private final JLabel lblParseStatus;
 
     private final ModernComboBox<Category> cmbCategory;
     private final ModernTextField txtTitle;
     private final ModernTextField txtAmount;
+    private final ModernComboBox<String> cmbCurrency;
     private final ModernTextField txtDueDate;
     private final ModernComboBox<String> cmbStatus;
     private final ModernComboBox<String> cmbPaymentMethod;
+    private final ModernComboBox<String> cmbAccount;
+    private final List<WalletAccount> accountChoices = new ArrayList<>();
     private final JLabel lblConsumption;
     private final ModernTextField txtConsumption;
+    private final JLabel lblReceiptFile;
+    private String currentReceiptPath = "";
     private final ModernTextField txtDescription;
 
     private boolean confirmed = false;
     private Bill resultBill;
 
     public BillDialog(Frame owner, Bill existingBill) {
+        this(owner, existingBill, null);
+    }
+
+    public BillDialog(Frame owner, Bill existingBill, CsvRepository repository) {
         super(owner, existingBill == null ? "Yeni Fatura Ekle" : "Fatura Bilgilerini Düzenle", true);
+        this.repository = repository;
+
         setUndecorated(true);
         setBackground(new Color(0, 0, 0, 0));
         setLayout(new BorderLayout());
 
-        ModernCard card = new ModernCard(22);
+        ModernCard card = new ModernCard(20);
         card.setCornerRadius(16);
         card.setCardBackground(Theme.MODAL_BG);
         card.setCardBorderColor(Theme.GLASS_BORDER);
         card.setBorderWidth(1);
-        card.setLayout(new BorderLayout(0, 12));
+        card.setLayout(new BorderLayout(0, 10));
 
         // Header
-        JPanel headerPanel = new JPanel(new BorderLayout(0, 3));
+        JPanel headerPanel = new JPanel(new BorderLayout(0, 2));
         headerPanel.setOpaque(false);
 
         JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
@@ -63,7 +85,7 @@ public class BillDialog extends JDialog {
         titleLabel.setForeground(Theme.TEXT_PRIMARY);
         titleRow.add(titleLabel);
 
-        JLabel subtitleLabel = new JLabel("SMS/E-Fatura metni yapıştırın, hazır kurum çipi seçin veya bilgileri elle doldurun.");
+        JLabel subtitleLabel = new JLabel("Tek veya çok satırlı SMS/ekstre yapıştırın, hesap ve dekont (PDF/JPG/PNG) ekleyin.");
         subtitleLabel.setFont(Theme.FONT_SMALL);
         subtitleLabel.setForeground(Theme.TEXT_MUTED);
 
@@ -76,17 +98,17 @@ public class BillDialog extends JDialog {
         centerStack.setOpaque(false);
         centerStack.setLayout(new BoxLayout(centerStack, BoxLayout.Y_AXIS));
 
-        // 1. Smart Paste Bar
+        // 1. Multi-line Smart Paste Bar
         GlassCard pasteBox = new GlassCard(10);
         pasteBox.setCornerRadius(12);
         pasteBox.setCardBackground(new Color(0x0B, 0x13, 0x24));
-        pasteBox.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 90));
+        pasteBox.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 95));
         pasteBox.setAlignmentX(Component.LEFT_ALIGNMENT);
         pasteBox.setLayout(new BorderLayout(8, 4));
 
         JPanel pasteTop = new JPanel(new BorderLayout(8, 0));
         pasteTop.setOpaque(false);
-        JLabel lblPasteHeader = new JLabel("SMS / E-Fatura Metninden Otomatik Doldur (Smart Paste)");
+        JLabel lblPasteHeader = new JLabel("Çoklu SMS / Ekstre Ayrıştırıcı (Tekrar Korumalı Smart Paste)");
         lblPasteHeader.setFont(Theme.FONT_SMALL_BOLD);
         lblPasteHeader.setForeground(Theme.PRIMARY_BLUE);
 
@@ -99,21 +121,38 @@ public class BillDialog extends JDialog {
 
         JPanel pasteRow = new JPanel(new BorderLayout(8, 0));
         pasteRow.setOpaque(false);
-        txtSmartPaste = new ModernTextField("Örn: İGDAŞ 2.350,00 TL son ödeme 25.11.2026 (275 m3)");
-        txtSmartPaste.setPreferredSize(new Dimension(0, 34));
+        txtSmartPaste = new JTextArea(2, 30);
+        txtSmartPaste.setFont(Theme.FONT_SMALL);
+        txtSmartPaste.setForeground(Theme.TEXT_PRIMARY);
+        txtSmartPaste.setCaretColor(Theme.PRIMARY_BLUE);
+        txtSmartPaste.setBackground(Theme.INPUT_BG);
+        txtSmartPaste.setLineWrap(true);
+        txtSmartPaste.setWrapStyleWord(true);
+        txtSmartPaste.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Theme.INPUT_BORDER, 1),
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)
+        ));
+        if (txtSmartPaste.getCaret() instanceof DefaultCaret) {
+            ((DefaultCaret) txtSmartPaste.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        }
+
+        JScrollPane pasteScroll = new JScrollPane(txtSmartPaste);
+        pasteScroll.setBorder(null);
+        pasteScroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        pasteScroll.setPreferredSize(new Dimension(0, 48));
 
         ModernButton btnParse = new ModernButton("Metni Ayrıştır", ModernButton.Style.SECONDARY, VectorIcon.Type.ANALYTICS);
         btnParse.addActionListener(e -> parseSmartText());
 
-        pasteRow.add(txtSmartPaste, BorderLayout.CENTER);
+        pasteRow.add(pasteScroll, BorderLayout.CENTER);
         pasteRow.add(btnParse, BorderLayout.EAST);
         pasteBox.add(pasteRow, BorderLayout.CENTER);
 
         centerStack.add(pasteBox);
-        centerStack.add(Box.createVerticalStrut(8));
+        centerStack.add(Box.createVerticalStrut(6));
 
         // 2. Quick Vendor Chips
-        JPanel chipsContainer = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 3));
+        JPanel chipsContainer = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
         chipsContainer.setOpaque(false);
         chipsContainer.setAlignmentX(Component.LEFT_ALIGNMENT);
         chipsContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
@@ -122,14 +161,31 @@ public class BillDialog extends JDialog {
         cmbCategory = new ModernComboBox<>(Category.values());
         txtTitle = new ModernTextField("Örn: CK Boğaziçi Elektrik");
         txtAmount = new ModernTextField("Örn: 1250,50");
+        cmbCurrency = new ModernComboBox<>(ExchangeRateService.SUPPORTED_CURRENCIES);
+        cmbCurrency.setPreferredSize(new Dimension(88, 36));
         txtDueDate = new ModernTextField("Örn: " + LocalDate.now().format(Bill.DATE_FORMATTER));
         cmbStatus = new ModernComboBox<>(new String[]{Bill.STATUS_PENDING, Bill.STATUS_PAID});
         cmbPaymentMethod = new ModernComboBox<>(Bill.PAYMENT_METHODS);
+
+        cmbAccount = new ModernComboBox<>();
+        accountChoices.add(null);
+        cmbAccount.addItem("Otomatik / Seçilmedi");
+        if (repository != null) {
+            for (WalletAccount acc : repository.getAccounts()) {
+                accountChoices.add(acc);
+                cmbAccount.addItem(acc.getName() + " (" + Theme.formatCurrency(acc.getBalance()) + ")");
+            }
+        }
+
         lblConsumption = new JLabel("Tüketim Miktarı (kWh):");
         lblConsumption.setFont(Theme.FONT_BODY_BOLD);
         lblConsumption.setForeground(Theme.TEXT_SECONDARY);
         txtConsumption = new ModernTextField("Örn: 320");
         txtDescription = new ModernTextField("Örn: Kasım ayı klima tüketimi");
+
+        lblReceiptFile = new JLabel("Ekli dosya yok");
+        lblReceiptFile.setFont(Theme.FONT_SMALL);
+        lblReceiptFile.setForeground(Theme.TEXT_MUTED);
 
         chipsContainer.add(createVendorChip("CK Boğaziçi Elektrik", Category.ELEKTRIK));
         chipsContainer.add(createVendorChip("İSKİ", Category.SU));
@@ -152,9 +208,15 @@ public class BillDialog extends JDialog {
 
         addFormRow(formGrid, gbc, 0, "Kategori:", cmbCategory);
         addFormRow(formGrid, gbc, 1, "Fatura Başlığı / Kurum:", txtTitle);
-        addFormRow(formGrid, gbc, 2, "Fatura Tutarı (₺):", txtAmount);
 
-        JPanel dateCol = new JPanel(new BorderLayout(0, 5));
+        // Amount + Currency split row
+        JPanel amountRow = new JPanel(new BorderLayout(8, 0));
+        amountRow.setOpaque(false);
+        amountRow.add(txtAmount, BorderLayout.CENTER);
+        amountRow.add(cmbCurrency, BorderLayout.EAST);
+        addFormRow(formGrid, gbc, 2, "Tutar & Para Birimi:", amountRow);
+
+        JPanel dateCol = new JPanel(new BorderLayout(0, 4));
         dateCol.setOpaque(false);
         dateCol.add(txtDueDate, BorderLayout.CENTER);
 
@@ -168,20 +230,32 @@ public class BillDialog extends JDialog {
         dateShortcuts.add(createDateShortcutChip("Ay Sonu", () -> YearMonth.now().atEndOfMonth()));
         dateCol.add(dateShortcuts, BorderLayout.SOUTH);
 
-        addFormRow(formGrid, gbc, 3, "Son Ödeme Tarihi (YYYY-AA-GG):", dateCol);
+        addFormRow(formGrid, gbc, 3, "Son Ödeme Tarihi:", dateCol);
         addFormRow(formGrid, gbc, 4, "Ödeme Durumu:", cmbStatus);
         addFormRow(formGrid, gbc, 5, "Ödeme Yöntemi:", cmbPaymentMethod);
+        addFormRow(formGrid, gbc, 6, "Hesap / Kart Seçimi:", cmbAccount);
 
-        // Conditional Consumption Row (Row 6)
-        gbc.gridy = 6;
+        // Conditional Consumption Row (Row 7)
+        gbc.gridy = 7;
         gbc.gridx = 0;
-        gbc.weightx = 0.42;
+        gbc.weightx = 0.40;
         formGrid.add(lblConsumption, gbc);
         gbc.gridx = 1;
-        gbc.weightx = 0.58;
+        gbc.weightx = 0.60;
         formGrid.add(txtConsumption, gbc);
 
-        addFormRow(formGrid, gbc, 7, "Açıklama / Not:", txtDescription);
+        // Receipt attachment row (Row 8)
+        JPanel receiptRow = new JPanel(new BorderLayout(8, 0));
+        receiptRow.setOpaque(false);
+        ModernButton btnAttach = new ModernButton("Dekont Ekle (PDF/JPG/PNG)", ModernButton.Style.SECONDARY, VectorIcon.Type.IMPORT);
+        btnAttach.setFont(Theme.FONT_SMALL_BOLD);
+        btnAttach.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        btnAttach.addActionListener(e -> onAttachReceipt(existingBill));
+        receiptRow.add(btnAttach, BorderLayout.WEST);
+        receiptRow.add(lblReceiptFile, BorderLayout.CENTER);
+        addFormRow(formGrid, gbc, 8, "Fatura / Dekont Belgesi:", receiptRow);
+
+        addFormRow(formGrid, gbc, 9, "Açıklama / Not:", txtDescription);
 
         cmbCategory.addActionListener(e -> updateConsumptionFieldVisibility());
 
@@ -216,19 +290,34 @@ public class BillDialog extends JDialog {
 
         add(card);
         pack();
-        setSize(620, 625);
+        setSize(660, 700);
         setLocationRelativeTo(owner);
 
         // Fill existing data if editing
         if (existingBill != null) {
             cmbCategory.setSelectedItem(existingBill.getCategory());
             txtTitle.setText(existingBill.getTitle());
-            txtAmount.setText(String.format(Theme.TR_LOCALE, "%.2f", existingBill.getAmount()));
+            cmbCurrency.setSelectedItem(existingBill.getCurrency());
+            double dispAmt = existingBill.getOriginalAmount() > 0 ? existingBill.getOriginalAmount() : existingBill.getAmount();
+            txtAmount.setText(String.format(Theme.TR_LOCALE, "%.2f", dispAmt));
             txtDueDate.setText(existingBill.getFormattedDueDate());
             cmbStatus.setSelectedItem(existingBill.getStatus());
             cmbPaymentMethod.setSelectedItem(existingBill.getPaymentMethod());
+            if (!existingBill.getAccountId().isEmpty()) {
+                for (int i = 1; i < accountChoices.size(); i++) {
+                    if (accountChoices.get(i).getId().equals(existingBill.getAccountId())) {
+                        cmbAccount.setSelectedIndex(i);
+                        break;
+                    }
+                }
+            }
             if (existingBill.getConsumptionAmount() > 0) {
                 txtConsumption.setText(String.format(Theme.TR_LOCALE, "%.1f", existingBill.getConsumptionAmount()).replace(",0", ""));
+            }
+            if (existingBill.hasReceipt()) {
+                currentReceiptPath = existingBill.getReceiptPath();
+                lblReceiptFile.setText(new File(currentReceiptPath).getName());
+                lblReceiptFile.setForeground(Theme.ACCENT_GREEN);
             }
             txtDescription.setText(existingBill.getDescription());
         } else {
@@ -241,6 +330,28 @@ public class BillDialog extends JDialog {
             confirmed = false;
             dispose();
         });
+    }
+
+    private void onAttachReceipt(Bill existingBill) {
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("Dekont veya Fatura Dosyası Seçin");
+        fc.setFileFilter(new FileNameExtensionFilter("Belgeler (PDF, JPG, PNG)", "pdf", "jpg", "jpeg", "png"));
+        if (fc.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            File src = fc.getSelectedFile();
+            if (repository != null) {
+                try {
+                    String hint = existingBill != null ? existingBill.getId() : "FTR_" + System.currentTimeMillis();
+                    currentReceiptPath = repository.copyReceiptFile(src, hint);
+                    lblReceiptFile.setText(src.getName() + " (Eklendi)");
+                    lblReceiptFile.setForeground(Theme.ACCENT_GREEN);
+                } catch (Exception ex) {
+                    showError("Dosya kopyalanamadı: " + ex.getMessage());
+                }
+            } else {
+                currentReceiptPath = src.getName();
+                lblReceiptFile.setText(src.getName());
+            }
+        }
     }
 
     private void updateConsumptionFieldVisibility() {
@@ -263,37 +374,73 @@ public class BillDialog extends JDialog {
             lblParseStatus.setText("Lütfen metin yapıştırın");
             return;
         }
-        SmartBillParser.ParseResult res = SmartBillParser.parse(raw);
+
+        List<Bill> existing = (repository != null) ? repository.getBills() : null;
+        ExchangeRateService fx = (repository != null) ? repository.getExchangeRateService() : null;
+        List<SmartBillParser.ParseResult> items = SmartBillParser.parseMultiple(raw, existing, fx);
+
+        if (items.size() > 1 && repository != null) {
+            int added = 0;
+            int skippedDup = 0;
+            for (SmartBillParser.ParseResult res : items) {
+                if (res.duplicateDetected) {
+                    skippedDup++;
+                    continue;
+                }
+                double tryAmt = fx != null ? fx.convertToTry(res.amount, res.currency) : res.amount;
+                Bill b = new Bill(null, res.category, res.title, tryAmt, res.dueDate,
+                        Bill.STATUS_PENDING, res.note,
+                        res.paymentMethod != null ? res.paymentMethod : Bill.PAYMENT_CARD,
+                        res.consumption != null ? res.consumption : 0.0,
+                        res.currency, res.amount, "", "");
+                repository.saveBill(b);
+                added++;
+            }
+            String summary = String.format("%d fatura eklendi%s", added,
+                    skippedDup > 0 ? ", " + skippedDup + " mükerrer atlandı" : "");
+            lblParseStatus.setForeground(added > 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_WARNING);
+            lblParseStatus.setText(summary);
+            if (getOwner() != null) {
+                ToastManager.show(getOwner(), "Çoklu Ekstre Ayrıştırıldı", summary,
+                        added > 0 ? ToastManager.ToastType.SUCCESS : ToastManager.ToastType.WARNING);
+            }
+            if (added > 0) {
+                confirmed = false;
+                dispose();
+            }
+            return;
+        }
+
+        SmartBillParser.ParseResult res = items.isEmpty() ? SmartBillParser.parse(raw) : items.get(0);
         if (!res.hasAnyMatch()) {
             lblParseStatus.setForeground(Theme.ACCENT_WARNING);
             lblParseStatus.setText("Tutar veya tarih bulunamadı");
             return;
         }
-        if (res.category != null) {
-            cmbCategory.setSelectedItem(res.category);
+        if (res.duplicateDetected) {
+            lblParseStatus.setForeground(Theme.ACCENT_WARNING);
+            lblParseStatus.setText("Uyarı: Benzer kayıt zaten mevcut!");
+        } else {
+            lblParseStatus.setForeground(Theme.ACCENT_GREEN);
+            lblParseStatus.setText("Alanlar otomatik dolduruldu");
         }
-        if (res.title != null && !res.title.isEmpty()) {
-            txtTitle.setText(res.title);
-        }
-        if (res.amount != null) {
-            txtAmount.setText(String.format(Theme.TR_LOCALE, "%.2f", res.amount));
-        }
-        if (res.dueDate != null) {
-            txtDueDate.setText(res.dueDate.format(Bill.DATE_FORMATTER));
-        }
-        if (res.paymentMethod != null) {
-            cmbPaymentMethod.setSelectedItem(res.paymentMethod);
-        }
+        if (res.category != null) cmbCategory.setSelectedItem(res.category);
+        if (res.title != null && !res.title.isEmpty()) txtTitle.setText(res.title);
+        if (res.currency != null) cmbCurrency.setSelectedItem(res.currency);
+        if (res.amount != null) txtAmount.setText(String.format(Theme.TR_LOCALE, "%.2f", res.amount));
+        if (res.dueDate != null) txtDueDate.setText(res.dueDate.format(Bill.DATE_FORMATTER));
+        if (res.paymentMethod != null) cmbPaymentMethod.setSelectedItem(res.paymentMethod);
         if (res.consumption != null) {
             txtConsumption.setText(String.format(Theme.TR_LOCALE, "%.1f", res.consumption).replace(",0", ""));
         }
         if (txtDescription.getText().trim().isEmpty()) {
             txtDescription.setText(res.note);
         }
-        lblParseStatus.setForeground(Theme.ACCENT_GREEN);
-        lblParseStatus.setText("Alanlar otomatik dolduruldu");
         if (getOwner() != null) {
-            ToastManager.show(getOwner(), "Metin Ayrıştırıldı", "Fatura alanları SMS/E-Fatura metninden dolduruldu.", ToastManager.ToastType.INFO);
+            ToastManager.show(getOwner(),
+                    res.duplicateDetected ? "Mükerrer Kayıt Uyarısı" : "Metin Ayrıştırıldı",
+                    res.duplicateDetected ? "Aynı tarih/tutarlı kayıt zaten mevcut." : "Fatura alanları dolduruldu.",
+                    res.duplicateDetected ? ToastManager.ToastType.WARNING : ToastManager.ToastType.INFO);
         }
     }
 
@@ -304,14 +451,14 @@ public class BillDialog extends JDialog {
     private void addFormRow(JPanel grid, GridBagConstraints gbc, int row, String labelText, JComponent field) {
         gbc.gridy = row;
         gbc.gridx = 0;
-        gbc.weightx = 0.42;
+        gbc.weightx = 0.40;
         JLabel label = new JLabel(labelText);
         label.setFont(Theme.FONT_BODY_BOLD);
         label.setForeground(Theme.TEXT_SECONDARY);
         grid.add(label, gbc);
 
         gbc.gridx = 1;
-        gbc.weightx = 0.58;
+        gbc.weightx = 0.60;
         grid.add(field, gbc);
     }
 
@@ -384,10 +531,10 @@ public class BillDialog extends JDialog {
             return;
         }
 
-        double amount;
+        double rawAmount;
         try {
-            amount = Bill.parseFlexibleAmount(txtAmount.getText());
-            if (amount <= 0) {
+            rawAmount = Bill.parseFlexibleAmount(txtAmount.getText());
+            if (rawAmount <= 0) {
                 showError("Fatura tutarı sıfırdan büyük olmalıdır.");
                 txtAmount.requestFocus();
                 return;
@@ -409,9 +556,20 @@ public class BillDialog extends JDialog {
         }
 
         Category category = (Category) cmbCategory.getSelectedItem();
+        String currency = (String) cmbCurrency.getSelectedItem();
+        double tryAmount = (repository != null && repository.getExchangeRateService() != null)
+                ? repository.getExchangeRateService().convertToTry(rawAmount, currency)
+                : rawAmount;
+
         String status = (String) cmbStatus.getSelectedItem();
         String paymentMethod = (String) cmbPaymentMethod.getSelectedItem();
         String desc = txtDescription.getText().trim();
+
+        String accountId = "";
+        int accIdx = cmbAccount.getSelectedIndex();
+        if (accIdx > 0 && accIdx < accountChoices.size() && accountChoices.get(accIdx) != null) {
+            accountId = accountChoices.get(accIdx).getId();
+        }
 
         double consumption = 0.0;
         if (Bill.supportsConsumption(category) && !txtConsumption.getText().trim().isEmpty()) {
@@ -430,7 +588,8 @@ public class BillDialog extends JDialog {
         }
 
         String id = (existingBill != null) ? existingBill.getId() : null;
-        resultBill = new Bill(id, category, title, amount, dueDate, status, desc, paymentMethod, consumption);
+        resultBill = new Bill(id, category, title, tryAmount, dueDate, status, desc,
+                paymentMethod, consumption, currency, rawAmount, accountId, currentReceiptPath);
         confirmed = true;
         dispose();
     }

@@ -161,11 +161,15 @@ public class ModernTable extends JTable {
         public final String title;
         public final boolean automaticPayment;
         public final String paymentMethod;
+        public final boolean hasReceipt;
+        public final String foreignTag;
 
-        public BillTitleItem(String title, boolean automaticPayment, String paymentMethod) {
+        public BillTitleItem(String title, boolean automaticPayment, String paymentMethod, boolean hasReceipt, String foreignTag) {
             this.title = title != null ? title : "";
             this.automaticPayment = automaticPayment;
             this.paymentMethod = paymentMethod != null ? paymentMethod : "";
+            this.hasReceipt = hasReceipt;
+            this.foreignTag = foreignTag != null ? foreignTag : "";
         }
 
         @Override
@@ -182,40 +186,52 @@ public class ModernTable extends JTable {
             panel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 8));
 
             String titleText = (value != null) ? value.toString() : "";
-            boolean isAuto = (value instanceof BillTitleItem) && ((BillTitleItem) value).automaticPayment;
+            BillTitleItem item = (value instanceof BillTitleItem) ? (BillTitleItem) value : null;
 
             JLabel lbl = new JLabel(titleText);
             lbl.setFont(Theme.FONT_BODY);
             lbl.setForeground(Theme.TEXT_PRIMARY);
             panel.add(lbl, BorderLayout.CENTER);
 
-            if (isAuto) {
-                JLabel autoPill = new JLabel("Otomatik Talimat") {
-                    @Override
-                    protected void paintComponent(Graphics g) {
-                        Graphics2D g2 = (Graphics2D) g.create();
-                        VisualKit.applyQualityHints(g2);
-                        g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 28));
-                        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
-                        g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 105));
-                        g2.setStroke(new BasicStroke(1.0f));
-                        g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                        g2.dispose();
-                        super.paintComponent(g);
-                    }
-                };
-                autoPill.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
-                autoPill.setForeground(Theme.PRIMARY_BLUE);
-                autoPill.setOpaque(false);
-                autoPill.setBorder(BorderFactory.createEmptyBorder(2, 7, 2, 7));
+            if (item != null && (item.automaticPayment || item.hasReceipt || !item.foreignTag.isEmpty())) {
+                JPanel pills = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 12));
+                pills.setOpaque(false);
 
-                JPanel wrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 12));
-                wrap.setOpaque(false);
-                wrap.add(autoPill);
-                panel.add(wrap, BorderLayout.EAST);
+                if (item.hasReceipt) {
+                    pills.add(createMiniPill("Dekont", Theme.ACCENT_GREEN));
+                }
+                if (!item.foreignTag.isEmpty()) {
+                    pills.add(createMiniPill(item.foreignTag, Theme.ACCENT_WARNING));
+                }
+                if (item.automaticPayment) {
+                    pills.add(createMiniPill("Otomatik Talimat", Theme.PRIMARY_BLUE));
+                }
+                panel.add(pills, BorderLayout.EAST);
             }
 
             return panel;
+        }
+
+        private JLabel createMiniPill(String text, Color color) {
+            JLabel pill = new JLabel(text) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    g2.setColor(VisualKit.withAlpha(color, 28));
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                    g2.setColor(VisualKit.withAlpha(color, 110));
+                    g2.setStroke(new BasicStroke(1.0f));
+                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                    g2.dispose();
+                    super.paintComponent(g);
+                }
+            };
+            pill.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+            pill.setForeground(color);
+            pill.setOpaque(false);
+            pill.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+            return pill;
         }
     }
 

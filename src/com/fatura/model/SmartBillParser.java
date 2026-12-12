@@ -1,12 +1,17 @@
 package com.fatura.model;
 
+import com.fatura.storage.ExchangeRateService;
+
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Regex-based Smart Paste parser for Turkish bank / utility SMS & e-invoice texts.
+ * Multi-line & single-line Smart Paste parser for Turkish bank / utility SMS & e-invoice texts,
+ * with currency detection (TRY/USD/EUR) and duplicate detection against existing bills.
  */
 public final class SmartBillParser {
     private static final Locale TR_LOCALE = Locale.forLanguageTag("tr-TR");
@@ -15,10 +20,12 @@ public final class SmartBillParser {
         public Category category;
         public String title;
         public Double amount;
+        public String currency = ExchangeRateService.CURRENCY_TRY;
         public LocalDate dueDate;
         public Double consumption;
         public String paymentMethod;
         public String note;
+        public boolean duplicateDetected = false;
 
         public boolean hasAnyMatch() {
             return amount != null || dueDate != null || (title != null && !title.isEmpty()) || consumption != null;
@@ -26,6 +33,43 @@ public final class SmartBillParser {
     }
 
     private SmartBillParser() {}
+
+    public static List<ParseResult> parseMultiple(String rawText, List<Bill> existingBills, ExchangeRateService fx) {
+        List<ParseResult> results = new ArrayList<>();
+        if (rawText == null || rawText.trim().isEmpty()) return results;
+
+        String[] lines = rawText.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            ParseResult item = parse(trimmed);
+            if (item.hasAnyMatch() && item.amount != null) {
+                if (item.category == null) item.category = Category.DIGER;
+                if (item.title == null || item.title.isEmpty()) item.title = item.category.getDisplayName();
+                if (item.dueDate == null) item.dueDate = LocalDate.now();
+                double amtTry = (fx != null) ? fx.convertToTry(item.amount, item.currency) : item.amount;
+                item.duplicateDetected = isDuplicate(item.dueDate, item.title, amtTry, item.amount, existingBills);
+                results.add(item);
+            }
+        }
+        return results;
+    }
+
+    public static boolean isDuplicate(LocalDate date, String title, double amountTry, double rawAmount, List<Bill> existingBills) {
+        if (existingBills == null || date == null || title == null) return false;
+        String normTitle = title.trim().toLowerCase(TR_LOCALE);
+        for (Bill b : existingBills) {
+            if (!date.equals(b.getDueDate())) continue;
+            String bTitle = b.getTitle().trim().toLowerCase(TR_LOCALE);
+            boolean sameTitle = bTitle.equals(normTitle) || bTitle.contains(normTitle) || normTitle.contains(bTitle);
+            boolean sameAmt = Math.abs(b.getAmount() - amountTry) < 0.05
+                    || Math.abs(b.getOriginalAmount() - rawAmount) < 0.05;
+            if (sameTitle && sameAmt) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static ParseResult parse(String rawText) {
         ParseResult res = new ParseResult();
@@ -36,24 +80,47 @@ public final class SmartBillParser {
         String text = rawText.trim();
         String lower = text.toLowerCase(TR_LOCALE);
 
-        // 1. Extract Amount (e.g. "1.450,75 TL", "599,90₺", "Tutar: 2350 TL")
-        Pattern pCurrency = Pattern.compile("(?i)(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s*(?:TL|₺)");
-        Matcher mCur = pCurrency.matcher(text);
-        if (mCur.find()) {
+        // 1. Extract Amount & Currency ($20, 10 EUR, 1.450,75 TL, 599,90₺)
+        Pattern pDollarPrefix = Pattern.compile("\\$\\s*(\\d+(?:[.,]\\d{1,2})?)");
+        Matcher mDollar = pDollarPrefix.matcher(text);
+        if (mDollar.find()) {
             try {
-                res.amount = Bill.parseFlexibleAmount(mCur.group(1));
+                res.amount = Bill.parseFlexibleAmount(mDollar.group(1));
+                res.currency = ExchangeRateService.CURRENCY_USD;
             } catch (Exception ignored) {}
-        } else {
-            Pattern pLabelAmt = Pattern.compile("(?i)(?:tutar[ıi]?|bedel[i]?|ödenecek|fatura)\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)*)");
-            Matcher mLab = pLabelAmt.matcher(text);
-            if (mLab.find()) {
+        }
+
+        if (res.amount == null) {
+            Pattern pEuroPrefix = Pattern.compile("€\\s*(\\d+(?:[.,]\\d{1,2})?)");
+            Matcher mEuro = pEuroPrefix.matcher(text);
+            if (mEuro.find()) {
                 try {
-                    res.amount = Bill.parseFlexibleAmount(mLab.group(1));
+                    res.amount = Bill.parseFlexibleAmount(mEuro.group(1));
+                    res.currency = ExchangeRateService.CURRENCY_EUR;
                 } catch (Exception ignored) {}
             }
         }
 
-        // 2. Extract Due Date (dd.MM.yyyy, dd/MM/yyyy, yyyy-MM-dd)
+        if (res.amount == null) {
+            Pattern pCurrency = Pattern.compile("(?i)(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s*(TL|₺|USD|\\$|EUR|€)");
+            Matcher mCur = pCurrency.matcher(text);
+            if (mCur.find()) {
+                try {
+                    res.amount = Bill.parseFlexibleAmount(mCur.group(1));
+                    res.currency = ExchangeRateService.normalizeCurrency(mCur.group(2));
+                } catch (Exception ignored) {}
+            } else {
+                Pattern pLabelAmt = Pattern.compile("(?i)(?:tutar[ıi]?|bedel[i]?|ödenecek|fatura)\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)*)");
+                Matcher mLab = pLabelAmt.matcher(text);
+                if (mLab.find()) {
+                    try {
+                        res.amount = Bill.parseFlexibleAmount(mLab.group(1));
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        // 2. Extract Due Date (yyyy-MM-dd, dd.MM.yyyy, dd/MM/yyyy)
         Pattern pIsoDate = Pattern.compile("\\b(\\d{4}-\\d{1,2}-\\d{1,2})\\b");
         Matcher mIso = pIsoDate.matcher(text);
         if (mIso.find()) {
@@ -124,6 +191,9 @@ public final class SmartBillParser {
         } else if (lower.contains("aidat") || lower.contains("site yönetim")) {
             res.category = Category.DIGER;
             res.title = "Site Yönetim Aidatı";
+        } else if (lower.contains("google") || lower.contains("chatgpt") || lower.contains("openai") || lower.contains("spotify") || lower.contains("netflix")) {
+            res.category = Category.DIGER;
+            res.title = extractShortVendor(text);
         }
 
         // 5. Payment method hint
@@ -137,5 +207,16 @@ public final class SmartBillParser {
 
         res.note = "SMS/E-Fatura metninden otomatik ayrıştırıldı";
         return res;
+    }
+
+    private static String extractShortVendor(String raw) {
+        String[] words = raw.split("\\s+");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(3, words.length); i++) {
+            if (words[i].matches(".*\\d.*")) break;
+            if (sb.length() > 0) sb.append(" ");
+            sb.append(words[i]);
+        }
+        return sb.length() > 0 ? sb.toString() : "Dijital Abonelik";
     }
 }

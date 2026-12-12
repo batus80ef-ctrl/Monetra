@@ -32,7 +32,9 @@ public class DashboardPanel extends JPanel {
 
     private JLabel lblMonthlyIncomeVal;
     private JLabel lblNetCashVal;
-    private JLabel lblSavingsRateVal;
+    private JLabel lblTotalAssetsVal;
+    private JLabel lblCardUsageVal;
+    private ModernButton btnFxRates;
     private Runnable onNavigateToInsights;
 
     private CustomChartPanel chartPanel;
@@ -94,13 +96,29 @@ public class DashboardPanel extends JPanel {
         cmbPeriod.addActionListener(e -> onPeriodSelected());
         actionBox.add(cmbPeriod);
 
+        btnFxRates = new ModernButton("USD ₺34,80 • EUR ₺37,40", ModernButton.Style.GHOST);
+        btnFxRates.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        btnFxRates.setForeground(Theme.TEXT_SECONDARY);
+        btnFxRates.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        btnFxRates.addActionListener(e -> {
+            btnFxRates.setText("Kur Güncelleniyor...");
+            repository.getExchangeRateService().refreshAsync(() -> {
+                repository.recalculateForeignCurrencyBills();
+                refresh();
+                ToastManager.show(this, "Kurlar Güncellendi",
+                        repository.getExchangeRateService().getStatusLabel(),
+                        ToastManager.ToastType.INFO);
+            });
+        });
+        actionBox.add(btnFxRates);
+
         ModernButton btnAddIncome = new ModernButton("Gelir Ekle", ModernButton.Style.SECONDARY, VectorIcon.Type.WALLET);
         btnAddIncome.addActionListener(e -> openIncomeDialog());
         actionBox.add(btnAddIncome);
 
         ModernButton btnQuickAdd = new ModernButton("Yeni Fatura Ekle", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnQuickAdd.addActionListener(e -> {
-            BillDialog dialog = new BillDialog(ownerFrame, null);
+            BillDialog dialog = new BillDialog(ownerFrame, null, repository);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
                 repository.saveBill(dialog.getResultBill());
@@ -138,22 +156,24 @@ public class DashboardPanel extends JPanel {
         contentContainer.add(kpiRow);
         contentContainer.add(Box.createVerticalStrut(8));
 
-        // 1b. Income, Net Cash Flow & Savings Rate Glass Strip
+        // 1b. Income, Net Cash Flow, Wallet Assets & Credit Card Usage Glass Strip
         GlassCard cashflowStrip = new GlassCard(8);
         cashflowStrip.setCornerRadius(14);
         cashflowStrip.setHoverEnabled(true);
         cashflowStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        cashflowStrip.setPreferredSize(new Dimension(0, 44));
-        cashflowStrip.setLayout(new GridLayout(1, 3, 14, 0));
+        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+        cashflowStrip.setPreferredSize(new Dimension(0, 46));
+        cashflowStrip.setLayout(new GridLayout(1, 4, 12, 0));
 
         lblMonthlyIncomeVal = new JLabel(Theme.formatCurrency(0.0));
         lblNetCashVal = new JLabel(Theme.formatCurrency(0.0));
-        lblSavingsRateVal = new JLabel(Theme.formatPercent(0.0));
+        lblTotalAssetsVal = new JLabel(Theme.formatCurrency(0.0));
+        lblCardUsageVal = new JLabel(Theme.formatCurrency(0.0));
 
         cashflowStrip.add(buildCashflowCell("Aylık Gelir", lblMonthlyIncomeVal, Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET));
-        cashflowStrip.add(buildCashflowCell("Net Kalan Nakit (Gelir - Gider)", lblNetCashVal, Theme.ACCENT_GREEN, VectorIcon.Type.SAVINGS));
-        cashflowStrip.add(buildCashflowCell("Tasarruf Oranı", lblSavingsRateVal, Theme.ACCENT_GREEN, VectorIcon.Type.FORECAST));
+        cashflowStrip.add(buildCashflowCell("Net Kalan (%0,0)", lblNetCashVal, Theme.ACCENT_GREEN, VectorIcon.Type.SAVINGS));
+        cashflowStrip.add(buildCashflowCell("Hesap Varlığı", lblTotalAssetsVal, Theme.ACCENT_GREEN, VectorIcon.Type.FORECAST));
+        cashflowStrip.add(buildCashflowCell("Kart Kullanımı", lblCardUsageVal, Theme.ACCENT_WARNING, VectorIcon.Type.BUDGET));
 
         contentContainer.add(cashflowStrip);
         contentContainer.add(Box.createVerticalStrut(8));
@@ -292,19 +312,35 @@ public class DashboardPanel extends JPanel {
         }
         kpiPendingBills.setSparkline(pendingSeries, Theme.ACCENT_WARNING);
 
-        // 5. Update Income / Net Cash Flow / Savings Strip
+        // 5. Update Income / Net Cash Flow / Wallet Assets / Credit Card Strip & FX Capsule
         double income = analyzer.getIncomeForPeriod(selectedPeriod);
         double netCash = analyzer.getNetCashFlowForPeriod(selectedPeriod);
         double savingsRate = analyzer.getSavingsRateForPeriod(selectedPeriod);
+        double bankAssets = analyzer.getTotalBankAndCashBalance();
+        double cardUsed = analyzer.getTotalCreditCardUsed();
+        double cardLimit = analyzer.getTotalCreditCardLimit();
 
         lblMonthlyIncomeVal.setText(Theme.formatCurrency(income));
         lblMonthlyIncomeVal.setForeground(Theme.PRIMARY_BLUE);
 
         lblNetCashVal.setText((netCash >= 0 ? "+" : "") + Theme.formatCurrency(netCash));
         lblNetCashVal.setForeground(netCash >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+        updateCashflowCellTitle(lblNetCashVal, "Net Kalan (" + Theme.formatPercent(savingsRate) + ")");
 
-        lblSavingsRateVal.setText(Theme.formatPercent(savingsRate));
-        lblSavingsRateVal.setForeground(savingsRate >= 20 ? Theme.ACCENT_GREEN : (savingsRate >= 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER));
+        lblTotalAssetsVal.setText(Theme.formatCurrency(bankAssets));
+        lblTotalAssetsVal.setForeground(bankAssets >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+
+        lblCardUsageVal.setText(Theme.formatCurrency(cardUsed));
+        lblCardUsageVal.setForeground(analyzer.getCreditCardUsagePercent() >= 80 ? Theme.ACCENT_DANGER : Theme.ACCENT_WARNING);
+        if (cardLimit > 0) {
+            updateCashflowCellTitle(lblCardUsageVal, "Kart (" + Theme.formatPercent(analyzer.getCreditCardUsagePercent()) + ")");
+        }
+
+        if (btnFxRates != null && repository.getExchangeRateService() != null) {
+            com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
+            btnFxRates.setText(String.format(Theme.TR_LOCALE, "USD ₺%.2f • EUR ₺%.2f", fx.getUsdToTry(), fx.getEurToTry()));
+            btnFxRates.setToolTipText("Kur durumu: " + fx.getStatusLabel() + " (Yenilemek için tıklayın)");
+        }
 
         // 6. Update Charts
         chartPanel.refreshForPeriod(selectedPeriod);
@@ -322,17 +358,24 @@ public class DashboardPanel extends JPanel {
         dlg.showModal();
     }
 
-    private JPanel buildCashflowCell(String title, JLabel valLabel, Color accent, VectorIcon.Type iconType) {
-        JPanel cell = new JPanel(new BorderLayout(10, 0));
-        cell.setOpaque(false);
-        cell.add(VectorIcons.createAccentBadge(iconType, accent, 26), BorderLayout.WEST);
+    private void updateCashflowCellTitle(JLabel valLabel, String newTitle) {
+        Container p = valLabel.getParent();
+        if (p != null && p.getComponentCount() > 0 && p.getComponent(0) instanceof JLabel) {
+            ((JLabel) p.getComponent(0)).setText(newTitle);
+        }
+    }
 
-        JPanel mid = new JPanel(new BorderLayout(8, 0));
+    private JPanel buildCashflowCell(String title, JLabel valLabel, Color accent, VectorIcon.Type iconType) {
+        JPanel cell = new JPanel(new BorderLayout(8, 0));
+        cell.setOpaque(false);
+        cell.add(VectorIcons.createAccentBadge(iconType, accent, 24), BorderLayout.WEST);
+
+        JPanel mid = new JPanel(new BorderLayout(4, 0));
         mid.setOpaque(false);
         JLabel lblTitle = new JLabel(title);
-        lblTitle.setFont(Theme.FONT_SMALL_BOLD);
+        lblTitle.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
-        valLabel.setFont(Theme.FONT_HEADER);
+        valLabel.setFont(Theme.FONT_BODY_BOLD);
         valLabel.setHorizontalAlignment(SwingConstants.RIGHT);
         mid.add(lblTitle, BorderLayout.WEST);
         mid.add(valLabel, BorderLayout.EAST);

@@ -4,6 +4,7 @@ import com.fatura.model.Bill;
 import com.fatura.model.Category;
 import com.fatura.model.Subscription;
 import com.fatura.storage.CsvRepository;
+import com.fatura.storage.ExchangeRateService;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
@@ -13,8 +14,8 @@ import java.time.YearMonth;
 import java.util.List;
 
 /**
- * macOS Modal Sheet for managing recurring subscriptions & installment trackers (3/6),
- * replacing the basic fixed-bill copy prompt.
+ * macOS Modal Sheet for managing recurring subscriptions & installment trackers (3/6)
+ * with multi-currency (TRY / USD / EUR) support.
  */
 public class SubscriptionManagerDialog extends JDialog {
     private final CsvRepository repository;
@@ -24,6 +25,7 @@ public class SubscriptionManagerDialog extends JDialog {
     private final ModernComboBox<Category> cmbCat;
     private final ModernTextField txtTitle;
     private final ModernTextField txtAmount;
+    private final ModernComboBox<String> cmbCurrency;
     private final ModernTextField txtDay;
     private final ModernTextField txtInstallments;
 
@@ -55,7 +57,7 @@ public class SubscriptionManagerDialog extends JDialog {
         lblTitle.setForeground(Theme.TEXT_PRIMARY);
         titleRow.add(lblTitle);
 
-        JLabel lblSub = new JLabel("Düzenli abonelikleri ve taksit sayaçlarını (Örn: 3/6) yönetin, tek tıkla hedef aya aktarın.");
+        JLabel lblSub = new JLabel("TL / USD / EUR abonelikleri ve taksit sayaçlarını (Örn: 3/6) yönetin, hedef aya aktarın.");
         lblSub.setFont(Theme.FONT_SMALL);
         lblSub.setForeground(Theme.TEXT_MUTED);
         header.add(titleRow, BorderLayout.NORTH);
@@ -76,26 +78,28 @@ public class SubscriptionManagerDialog extends JDialog {
         g.fill = GridBagConstraints.HORIZONTAL;
 
         cmbCat = new ModernComboBox<>(Category.values());
-        cmbCat.setPreferredSize(new Dimension(115, 32));
-        txtTitle = new ModernTextField("Abonelik / Taksit Adı");
-        txtAmount = new ModernTextField("Tutar (₺)");
-        txtDay = new ModernTextField("Gün (1-28)");
+        cmbCat.setPreferredSize(new Dimension(108, 32));
+        txtTitle = new ModernTextField("Abonelik Adı");
+        txtAmount = new ModernTextField("Tutar");
+        cmbCurrency = new ModernComboBox<>(ExchangeRateService.SUPPORTED_CURRENCIES);
+        cmbCurrency.setPreferredSize(new Dimension(76, 32));
+        txtDay = new ModernTextField("Gün");
         txtDay.setText("15");
-        txtInstallments = new ModernTextField("Taksit (0=Süresiz)");
+        txtInstallments = new ModernTextField("Taksit (0)");
         txtInstallments.setText("0");
         ModernButton btnAddSub = new ModernButton("Ekle", ModernButton.Style.SECONDARY, VectorIcon.Type.ADD);
         btnAddSub.addActionListener(e -> onAddSubscription());
 
-        g.gridx = 0; g.gridy = 0; g.weightx = 0.20; addStrip.add(cmbCat, g);
-        g.gridx = 1; g.weightx = 0.34; addStrip.add(txtTitle, g);
-        g.gridx = 2; g.weightx = 0.18; addStrip.add(txtAmount, g);
-        g.gridx = 3; g.weightx = 0.12; addStrip.add(txtDay, g);
-        g.gridx = 4; g.weightx = 0.16; addStrip.add(txtInstallments, g);
-        g.gridx = 5; g.weightx = 0.0; addStrip.add(btnAddSub, g);
+        g.gridx = 0; g.gridy = 0; g.weightx = 0.16; addStrip.add(cmbCat, g);
+        g.gridx = 1; g.weightx = 0.28; addStrip.add(txtTitle, g);
+        g.gridx = 2; g.weightx = 0.14; addStrip.add(txtAmount, g);
+        g.gridx = 3; g.weightx = 0.10; addStrip.add(cmbCurrency, g);
+        g.gridx = 4; g.weightx = 0.09; addStrip.add(txtDay, g);
+        g.gridx = 5; g.weightx = 0.13; addStrip.add(txtInstallments, g);
+        g.gridx = 6; g.weightx = 0.0;  addStrip.add(btnAddSub, g);
 
         center.add(addStrip, BorderLayout.NORTH);
 
-        // Subscriptions List
         subListPanel = new JPanel();
         subListPanel.setOpaque(false);
         subListPanel.setLayout(new BoxLayout(subListPanel, BoxLayout.Y_AXIS));
@@ -141,7 +145,7 @@ public class SubscriptionManagerDialog extends JDialog {
         card.add(footer, BorderLayout.SOUTH);
 
         add(card);
-        setSize(720, 510);
+        setSize(760, 520);
         setLocationRelativeTo(owner);
 
         refreshList();
@@ -167,7 +171,8 @@ public class SubscriptionManagerDialog extends JDialog {
             return;
         }
 
-        Subscription sub = new Subscription(null, (Category) cmbCat.getSelectedItem(), title, amt, day, Bill.PAYMENT_AUTO, true, 0, totalInst);
+        String curr = (String) cmbCurrency.getSelectedItem();
+        Subscription sub = new Subscription(null, (Category) cmbCat.getSelectedItem(), title, amt, day, Bill.PAYMENT_AUTO, true, 0, totalInst, curr);
         repository.saveSubscription(sub);
         txtTitle.setText("");
         txtAmount.setText("");
@@ -204,10 +209,11 @@ public class SubscriptionManagerDialog extends JDialog {
     private void refreshList() {
         subListPanel.removeAll();
         List<Subscription> subs = repository.getSubscriptions();
+        ExchangeRateService fx = repository.getExchangeRateService();
         for (Subscription sub : subs) {
             GlassCard rowCard = new GlassCard(10);
             rowCard.setCornerRadius(12);
-            rowCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 54));
+            rowCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
             rowCard.setLayout(new BorderLayout(10, 0));
 
             JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
@@ -231,7 +237,12 @@ public class SubscriptionManagerDialog extends JDialog {
             JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
             right.setOpaque(false);
 
-            JLabel lAmt = new JLabel(Theme.formatCurrency(sub.getAmount()));
+            String amtText = ExchangeRateService.CURRENCY_TRY.equals(sub.getCurrency())
+                    ? Theme.formatCurrency(sub.getAmount())
+                    : String.format(Theme.TR_LOCALE, "%s%.2f (%s)",
+                    ExchangeRateService.getSymbol(sub.getCurrency()), sub.getAmount(),
+                    Theme.formatCurrency(sub.getTryAmount(fx)));
+            JLabel lAmt = new JLabel(amtText);
             lAmt.setFont(Theme.FONT_BODY_BOLD);
             lAmt.setForeground(Theme.PRIMARY_BLUE);
 

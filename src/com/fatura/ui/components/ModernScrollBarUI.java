@@ -8,13 +8,13 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
 
 /**
- * macOS-inspired 7px dark capsule scrollbar with clear #334155 / #475569 visibility.
+ * macOS-inspired 8px dark capsule scrollbar with clear #475569 / #64748B visibility on #0F172A track.
  */
 public class ModernScrollBarUI extends BasicScrollBarUI {
-    private static final int THUMB_WIDTH = 7;
-    private static final Color THUMB_NORMAL = new Color(0x33, 0x41, 0x55);
-    private static final Color THUMB_HOVER = new Color(0x47, 0x55, 0x69);
-    private static final Color THUMB_DRAG = new Color(0x64, 0x74, 0x8B);
+    private static final int THUMB_WIDTH = 8;
+    private static final Color THUMB_NORMAL = new Color(0x47, 0x55, 0x69);
+    private static final Color THUMB_HOVER = new Color(0x64, 0x74, 0x8B);
+    private static final Color THUMB_DRAG = new Color(0x94, 0xA3, 0xB8);
 
     public static ComponentUI createUI(JComponent c) {
         return new ModernScrollBarUI();
@@ -48,10 +48,8 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
 
     @Override
     protected void paintTrack(Graphics g, JComponent c, Rectangle trackBounds) {
-        if (c != null && c.isOpaque()) {
-            g.setColor(Theme.BG_DARK);
-            g.fillRect(trackBounds.x, trackBounds.y, trackBounds.width, trackBounds.height);
-        }
+        g.setColor(Theme.BG_DARK);
+        g.fillRect(trackBounds.x, trackBounds.y, trackBounds.width, trackBounds.height);
     }
 
     @Override
@@ -70,12 +68,12 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
             int x = thumbBounds.x + Math.max(0, (thumbBounds.width - THUMB_WIDTH) / 2);
             int y = thumbBounds.y + 2;
             int w = THUMB_WIDTH;
-            int h = Math.max(thumbBounds.height - 4, 22);
+            int h = Math.max(thumbBounds.height - 4, 24);
             g2.fillRoundRect(x, y, w, h, THUMB_WIDTH, THUMB_WIDTH);
         } else {
             int x = thumbBounds.x + 2;
             int y = thumbBounds.y + Math.max(0, (thumbBounds.height - THUMB_WIDTH) / 2);
-            int w = Math.max(thumbBounds.width - 4, 22);
+            int w = Math.max(thumbBounds.width - 4, 24);
             int h = THUMB_WIDTH;
             g2.fillRoundRect(x, y, w, h, THUMB_WIDTH, THUMB_WIDTH);
         }
@@ -85,7 +83,7 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
     @Override
     public Dimension getPreferredSize(JComponent c) {
         return (scrollbar.getOrientation() == Adjustable.VERTICAL)
-                ? new Dimension(11, super.getPreferredSize(c).height)
-                : new Dimension(super.getPreferredSize(c).width, 11);
+                ? new Dimension(12, super.getPreferredSize(c).height)
+                : new Dimension(super.getPreferredSize(c).width, 12);
     }
 }

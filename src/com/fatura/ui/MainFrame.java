@@ -1,20 +1,21 @@
 package com.fatura.ui;
 
 import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.storage.AppConfig;
 import com.fatura.storage.CsvRepository;
 import com.fatura.ui.components.AppIconFactory;
 import com.fatura.ui.components.CustomWindowChrome;
 import com.fatura.ui.components.ToastManager;
 import com.fatura.ui.components.VisualKit;
 import com.fatura.ui.dialog.DimmingGlassPane;
+import com.fatura.ui.dialog.PinLockOverlay;
+import com.fatura.ui.dialog.SettingsDialog;
 import com.fatura.ui.dialog.SpotlightDialog;
+import com.fatura.ui.dialog.WelcomeDialog;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 
 public class MainFrame extends JFrame {
     private final CsvRepository repository;
@@ -30,6 +31,8 @@ public class MainFrame extends JFrame {
     private SmartInsightsPanel smartInsightsPanel;
     private BudgetPanel budgetPanel;
     private TrayIcon activeTrayIcon;
+    private PinLockOverlay pinLockOverlay;
+    private boolean startupDialogsChecked = false;
 
     public MainFrame() {
         super("Monetra — Kişisel Finans & Fatura İstihbaratı");
@@ -50,14 +53,28 @@ public class MainFrame extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         Rectangle maxBounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        int targetW = Math.min(1366, maxBounds.width);
-        int targetH = Math.min(768, maxBounds.height);
+        Rectangle saved = repository.getConfig().getSavedWindowBounds();
+        int targetW = (saved != null) ? Math.min(saved.width, maxBounds.width) : Math.min(1366, maxBounds.width);
+        int targetH = (saved != null) ? Math.min(saved.height, maxBounds.height) : Math.min(768, maxBounds.height);
         setSize(targetW, targetH);
         setMinimumSize(new Dimension(1080, 680));
-        setLocation(
-                maxBounds.x + (maxBounds.width - targetW) / 2,
-                maxBounds.y + (maxBounds.height - targetH) / 2
-        );
+        if (saved != null) {
+            int sx = Math.max(maxBounds.x, Math.min(saved.x, maxBounds.x + maxBounds.width - targetW));
+            int sy = Math.max(maxBounds.y, Math.min(saved.y, maxBounds.y + maxBounds.height - targetH));
+            setLocation(sx, sy);
+        } else {
+            setLocation(
+                    maxBounds.x + (maxBounds.width - targetW) / 2,
+                    maxBounds.y + (maxBounds.height - targetH) / 2
+            );
+        }
+
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                persistWindowBounds();
+            }
+        });
 
         getContentPane().setBackground(Theme.BG_DARK);
         setIconImages(AppIconFactory.createWindowIcons());
@@ -82,6 +99,7 @@ public class MainFrame extends JFrame {
         bodyPanel.setOpaque(false);
 
         sidebarPanel = new SidebarPanel(this::navigateToView);
+        sidebarPanel.setOnOpenSettings(this::openSettings);
         bodyPanel.add(sidebarPanel, BorderLayout.WEST);
 
         cardLayout = new CardLayout();
@@ -102,6 +120,7 @@ public class MainFrame extends JFrame {
         billTablePanel = new BillTablePanel(repository, this);
         smartInsightsPanel = new SmartInsightsPanel(analyzer);
         budgetPanel = new BudgetPanel(analyzer, repository, this);
+        budgetPanel.setOnNavigateToInsights(() -> navigateToView(SidebarPanel.VIEW_INSIGHTS));
 
         mainContentPanel.add(dashboardPanel, SidebarPanel.VIEW_DASHBOARD);
         mainContentPanel.add(billTablePanel, SidebarPanel.VIEW_TABLE);
@@ -149,13 +168,69 @@ public class MainFrame extends JFrame {
     @Override
     public void setVisible(boolean b) {
         super.setVisible(b);
-        if (b && activeTrayIcon == null && !Boolean.getBoolean("monetra.testMode")) {
-            installStartupTrayAlert();
+        if (b && !Boolean.getBoolean("monetra.testMode")) {
+            if (activeTrayIcon == null) {
+                installStartupTrayAlert();
+            }
+            if (!startupDialogsChecked) {
+                startupDialogsChecked = true;
+                // Background FX rate refresh
+                repository.getExchangeRateService().refreshAsync(() -> {
+                    repository.recalculateForeignCurrencyBills();
+                    if (dashboardPanel != null) dashboardPanel.refresh();
+                });
+
+                AppConfig cfg = repository.getConfig();
+                if (cfg.hasPin()) {
+                    showPinLock(() -> checkOnboardingAfterUnlock());
+                } else {
+                    SwingUtilities.invokeLater(this::checkOnboardingAfterUnlock);
+                }
+            }
         }
+    }
+
+    private void checkOnboardingAfterUnlock() {
+        AppConfig cfg = repository.getConfig();
+        if (!cfg.isOnboardingDone()) {
+            WelcomeDialog welcome = new WelcomeDialog(this, repository);
+            welcome.showModal();
+        }
+    }
+
+    private void showPinLock(Runnable onUnlocked) {
+        if (pinLockOverlay != null) return;
+        pinLockOverlay = new PinLockOverlay(repository.getConfig(), () -> {
+            pinLockOverlay = null;
+            if (onUnlocked != null) onUnlocked.run();
+        });
+        pinLockOverlay.setBounds(0, 38, getWidth(), Math.max(200, getHeight() - 38));
+        getLayeredPane().add(pinLockOverlay, JLayeredPane.DRAG_LAYER);
+        pinLockOverlay.focusPinInput();
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                if (pinLockOverlay != null) {
+                    pinLockOverlay.setBounds(0, 38, getWidth(), Math.max(200, getHeight() - 38));
+                }
+            }
+        });
+    }
+
+    private void persistWindowBounds() {
+        if (windowChrome == null || !windowChrome.isMaximized()) {
+            repository.getConfig().saveWindowBounds(getBounds());
+        }
+    }
+
+    public void openSettings() {
+        SettingsDialog dlg = new SettingsDialog(this, repository);
+        dlg.showModal();
     }
 
     @Override
     public void dispose() {
+        persistWindowBounds();
         removeTrayIcon();
         super.dispose();
     }
@@ -242,6 +317,11 @@ public class MainFrame extends JFrame {
             }
 
             @Override
+            public void onOpenSettings() {
+                openSettings();
+            }
+
+            @Override
             public void onNavigate(String viewKey) {
                 navigateToView(viewKey);
             }
@@ -258,6 +338,9 @@ public class MainFrame extends JFrame {
     public void navigateToView(String viewKey) {
         sidebarPanel.setActiveView(viewKey);
         cardLayout.show(mainContentPanel, viewKey);
+        if (SidebarPanel.VIEW_INSIGHTS.equals(viewKey) && smartInsightsPanel != null) {
+            smartInsightsPanel.scrollToTop();
+        }
     }
 
     private void onDataChanged() {

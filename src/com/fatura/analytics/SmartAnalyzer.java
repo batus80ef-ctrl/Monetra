@@ -246,6 +246,44 @@ public class SmartAnalyzer {
         return ((income - getSpendingForPeriod(period)) / income) * 100.0;
     }
 
+    // --- MULTI-ACCOUNT WALLET & CREDIT CARD METRICS ---
+
+    public double getTotalBankAndCashBalance() {
+        double sum = 0.0;
+        for (com.fatura.model.WalletAccount acc : repository.getAccounts()) {
+            if (!acc.isCreditCard()) {
+                sum += acc.getBalance();
+            }
+        }
+        return sum;
+    }
+
+    public double getTotalCreditCardUsed() {
+        double used = 0.0;
+        for (com.fatura.model.WalletAccount acc : repository.getAccounts()) {
+            if (acc.isCreditCard()) {
+                used += acc.getCardUsedAmount();
+            }
+        }
+        return used;
+    }
+
+    public double getTotalCreditCardLimit() {
+        double lim = 0.0;
+        for (com.fatura.model.WalletAccount acc : repository.getAccounts()) {
+            if (acc.isCreditCard()) {
+                lim += acc.getLimit();
+            }
+        }
+        return lim;
+    }
+
+    public double getCreditCardUsagePercent() {
+        double lim = getTotalCreditCardLimit();
+        if (lim <= 0) return 0.0;
+        return (getTotalCreditCardUsed() / lim) * 100.0;
+    }
+
     // --- CATEGORY BUDGET STATUSES FOR PERIOD (Sorted by percentage descending) ---
 
     public List<CategoryBudgetStatus> getCategoryBudgetStatusesForPeriod(YearMonth period) {

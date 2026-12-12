@@ -20,6 +20,7 @@ public class SidebarPanel extends JPanel {
     public static final String VIEW_BUDGET = "BUDGET";
 
     private final Consumer<String> onNavigate;
+    private Runnable onOpenSettings;
     private String activeView = VIEW_DASHBOARD;
     private final List<NavButton> navButtons = new ArrayList<>();
 
@@ -32,6 +33,10 @@ public class SidebarPanel extends JPanel {
         setLayout(new BorderLayout());
 
         initUI();
+    }
+
+    public void setOnOpenSettings(Runnable onOpenSettings) {
+        this.onOpenSettings = onOpenSettings;
     }
 
     private void initUI() {
@@ -88,18 +93,35 @@ public class SidebarPanel extends JPanel {
 
         add(menuPanel, BorderLayout.CENTER);
 
-        // BOTTOM: System & Storage Status
+        // BOTTOM: Ayarlar & Veri Merkezi + System Status
+        JPanel bottomWrapper = new JPanel(new BorderLayout(0, 10));
+        bottomWrapper.setOpaque(false);
+
+        JPanel settingsBox = new JPanel(new BorderLayout());
+        settingsBox.setOpaque(false);
+        settingsBox.setBorder(BorderFactory.createEmptyBorder(0, 16, 4, 16));
+        com.fatura.ui.components.ModernButton btnSettings = new com.fatura.ui.components.ModernButton(
+                "Ayarlar & Veri Merkezi",
+                com.fatura.ui.components.ModernButton.Style.GHOST,
+                VectorIcon.Type.WALLET
+        );
+        btnSettings.setHorizontalAlignment(SwingConstants.LEFT);
+        btnSettings.addActionListener(e -> {
+            if (onOpenSettings != null) onOpenSettings.run();
+        });
+        settingsBox.add(btnSettings, BorderLayout.CENTER);
+        bottomWrapper.add(settingsBox, BorderLayout.NORTH);
+
         JPanel bottomPanel = new JPanel(new BorderLayout());
         bottomPanel.setOpaque(false);
         bottomPanel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.CARD_BORDER),
-                BorderFactory.createEmptyBorder(18, 20, 20, 20)
+                BorderFactory.createEmptyBorder(14, 20, 18, 20)
         ));
 
         JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         statusRow.setOpaque(false);
 
-        // Status green dot
         JPanel statusDot = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
@@ -129,7 +151,8 @@ public class SidebarPanel extends JPanel {
         statusRow.add(statusText);
 
         bottomPanel.add(statusRow, BorderLayout.CENTER);
-        add(bottomPanel, BorderLayout.SOUTH);
+        bottomWrapper.add(bottomPanel, BorderLayout.CENTER);
+        add(bottomWrapper, BorderLayout.SOUTH);
     }
 
     private void addNavButton(JPanel container, String text, VectorIcon.Type iconType, String viewKey) {

@@ -277,16 +277,19 @@ public class BillTablePanel extends JPanel {
         table.getColumnModel().getColumn(3).setCellRenderer(new ModernTable.AmountCellRenderer());
         table.getColumnModel().getColumn(5).setCellRenderer(new ModernTable.StatusBadgeRenderer());
 
-        table.getColumnModel().getColumn(0).setPreferredWidth(110);
-        table.getColumnModel().getColumn(0).setMinWidth(95);
-        table.getColumnModel().getColumn(1).setPreferredWidth(115);
-        table.getColumnModel().getColumn(2).setPreferredWidth(255);
-        table.getColumnModel().getColumn(2).setMinWidth(210);
-        table.getColumnModel().getColumn(3).setPreferredWidth(108);
-        table.getColumnModel().getColumn(4).setPreferredWidth(145);
-        table.getColumnModel().getColumn(4).setMinWidth(135);
-        table.getColumnModel().getColumn(5).setPreferredWidth(110);
-        table.getColumnModel().getColumn(6).setPreferredWidth(200);
+        table.getColumnModel().getColumn(0).setPreferredWidth(115);
+        table.getColumnModel().getColumn(0).setMinWidth(112);
+        table.getColumnModel().getColumn(1).setPreferredWidth(118);
+        table.getColumnModel().getColumn(1).setMinWidth(110);
+        table.getColumnModel().getColumn(2).setPreferredWidth(270);
+        table.getColumnModel().getColumn(2).setMinWidth(245);
+        table.getColumnModel().getColumn(3).setPreferredWidth(105);
+        table.getColumnModel().getColumn(3).setMinWidth(98);
+        table.getColumnModel().getColumn(4).setPreferredWidth(164);
+        table.getColumnModel().getColumn(4).setMinWidth(158);
+        table.getColumnModel().getColumn(5).setPreferredWidth(108);
+        table.getColumnModel().getColumn(5).setMinWidth(100);
+        table.getColumnModel().getColumn(6).setPreferredWidth(175);
 
         // Styled macOS Right-Click Context Menu
         JPopupMenu popupMenu = createStyledPopupMenu();
@@ -403,6 +406,9 @@ public class BillTablePanel extends JPanel {
         JMenuItem miPay = createStyledMenuItem("Ödendi İşaretle / Durum Değiştir", Theme.TEXT_PRIMARY, Theme.FONT_BODY_BOLD);
         miPay.addActionListener(e -> onMarkAsPaid());
 
+        JMenuItem miReceipt = createStyledMenuItem("Dekontu Aç", Theme.ACCENT_GREEN, Theme.FONT_BODY_BOLD);
+        miReceipt.addActionListener(e -> onOpenReceipt());
+
         JMenuItem miEdit = createStyledMenuItem("Faturayı Düzenle...", Theme.TEXT_PRIMARY, Theme.FONT_BODY);
         miEdit.addActionListener(e -> onEditBill());
 
@@ -410,6 +416,7 @@ public class BillTablePanel extends JPanel {
         miDelete.addActionListener(e -> onDeleteBill());
 
         popupMenu.add(miPay);
+        popupMenu.add(miReceipt);
         popupMenu.addSeparator();
         popupMenu.add(miEdit);
         popupMenu.add(miDelete);
@@ -463,6 +470,9 @@ public class BillTablePanel extends JPanel {
             if (preferredSelection != null && periodList.contains(preferredSelection)) {
                 cmbPeriodFilter.setSelectedIndex(periodList.indexOf(preferredSelection));
                 selectedPeriod = preferredSelection;
+            } else if (periodList.size() > 1) {
+                cmbPeriodFilter.setSelectedIndex(1);
+                selectedPeriod = periodList.get(1);
             } else {
                 cmbPeriodFilter.setSelectedIndex(0);
                 selectedPeriod = null;
@@ -500,10 +510,14 @@ public class BillTablePanel extends JPanel {
         List<Bill> bills = repository.getBills();
 
         for (Bill b : bills) {
+            String fTag = b.isForeignCurrency()
+                    ? String.format(Theme.TR_LOCALE, "%s%.2f",
+                    com.fatura.storage.ExchangeRateService.getSymbol(b.getCurrency()), b.getOriginalAmount())
+                    : "";
             tableModel.addRow(new Object[]{
                     b.getId(),
                     b.getCategory(),
-                    new ModernTable.BillTitleItem(b.getTitle(), b.isAutomaticPayment(), b.getPaymentMethod()),
+                    new ModernTable.BillTitleItem(b.getTitle(), b.isAutomaticPayment(), b.getPaymentMethod(), b.hasReceipt(), fTag),
                     b.getAmount(),
                     b.getFormattedDueDate(),
                     b.getEffectiveStatus(),
@@ -698,7 +712,7 @@ public class BillTablePanel extends JPanel {
     }
 
     public void openNewBillDialog() {
-        BillDialog dialog = new BillDialog(ownerFrame, null);
+        BillDialog dialog = new BillDialog(ownerFrame, null, repository);
         dialog.showModal();
         if (dialog.isConfirmed() && dialog.getResultBill() != null) {
             repository.saveBill(dialog.getResultBill());
@@ -726,7 +740,7 @@ public class BillTablePanel extends JPanel {
         }
         Bill bill = repository.getBillById(billId);
         if (bill != null) {
-            BillDialog dialog = new BillDialog(ownerFrame, bill);
+            BillDialog dialog = new BillDialog(ownerFrame, bill, repository);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
                 repository.saveBill(dialog.getResultBill());
@@ -745,7 +759,7 @@ public class BillTablePanel extends JPanel {
         String id = (String) tableModel.getValueAt(modelRow, 0);
         Bill bill = repository.getBillById(id);
         if (bill != null) {
-            BillDialog dialog = new BillDialog(ownerFrame, bill);
+            BillDialog dialog = new BillDialog(ownerFrame, bill, repository);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
                 repository.saveBill(dialog.getResultBill());
@@ -753,6 +767,22 @@ public class BillTablePanel extends JPanel {
                         "'" + dialog.getResultBill().getTitle() + "' değişiklikleri kaydedildi.",
                         ToastManager.ToastType.SUCCESS);
             }
+        }
+    }
+
+    private void onOpenReceipt() {
+        int row = table.getSelectedRow();
+        if (row < 0) return;
+        int modelRow = table.convertRowIndexToModel(row);
+        String id = (String) tableModel.getValueAt(modelRow, 0);
+        Bill bill = repository.getBillById(id);
+        if (bill == null) return;
+        if (!bill.hasReceipt()) {
+            ToastManager.show(this, "Dekont Bulunamadı", "Bu faturaya henüz dekont dosyası eklenmemiş.", ToastManager.ToastType.WARNING);
+            return;
+        }
+        if (!repository.openReceipt(bill.getReceiptPath())) {
+            ToastManager.show(this, "Dosya Açılamadı", "Dekont dosyası bulunamadı: " + bill.getReceiptPath(), ToastManager.ToastType.ERROR);
         }
     }
 
@@ -765,10 +795,16 @@ public class BillTablePanel extends JPanel {
         Bill bill = repository.getBillById(id);
         if (bill != null) {
             if (!bill.isPaid()) {
+                if (bill.getAccountId().isEmpty()) {
+                    com.fatura.model.WalletAccount defAcc = repository.getDefaultBankAccount();
+                    if (defAcc != null) bill.setAccountId(defAcc.getId());
+                }
                 bill.setStatus(Bill.STATUS_PAID);
                 repository.saveBill(bill);
+                com.fatura.model.WalletAccount linked = repository.getAccountById(bill.getAccountId());
+                String accNote = (linked != null) ? " (" + linked.getName() + " bakiyesinden düşüldü)" : "";
                 ToastManager.show(this, "Ödeme Kaydedildi",
-                        "'" + bill.getTitle() + "' ödendi olarak işaretlendi.",
+                        "'" + bill.getTitle() + "' ödendi işaretlendi" + accNote + ".",
                         ToastManager.ToastType.SUCCESS);
             } else {
                 bill.setStatus(Bill.STATUS_PENDING);
