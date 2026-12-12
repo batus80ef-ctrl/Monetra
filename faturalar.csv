@@ -1,0 +1,12 @@
+﻿ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama
+CK-202611;Elektrik;CK Boğaziçi Elektrik;1450,00;2026-11-15;Bekliyor;Kasım ayı elektrik faturası (Klima ve ısıtıcı kullanımı yüksek)
+CK-202610;Elektrik;CK Boğaziçi Elektrik;920,00;2026-10-16;Ödendi;Ekim ayı elektrik faturası
+CK-202609;Elektrik;CK Boğaziçi Elektrik;880,00;2026-09-15;Ödendi;Eylül ayı faturası
+ISKI-202611;Su;İSKİ Su Faturası;420,00;2026-11-20;Bekliyor;Kasım ayı su kullanımı
+ISKI-202610;Su;İSKİ Su Faturası;390,00;2026-10-19;Ödendi;Ekim ayı su kullanımı
+IGDAS-202611;Doğalgaz;İGDAŞ Doğalgaz;2350,00;2026-11-25;Bekliyor;Kış başlangıcı kombi tüketimi
+IGDAS-202610;Doğalgaz;İGDAŞ Doğalgaz;750,00;2026-10-24;Ödendi;Ekim ayı sıcak su ve ocak
+TNET-202611;İnternet;TurkNet GigaFiber 1000;599,90;2026-11-05;Ödendi;Sabit ev interneti
+TCEL-202611;Telefon;Turkcell Platinum 30GB;480,00;2026-11-08;Ödendi;Mobil hat faturası
+KIRA-202611;Kira;Konut Kirası;18500,00;2026-11-01;Ödendi;Banka havalesi ile ödendi
+AIDAT-202611;Diğer;Site Yönetim Aidatı;1250,00;2026-11-03;Ödendi;Site aidatı ve güvenlik

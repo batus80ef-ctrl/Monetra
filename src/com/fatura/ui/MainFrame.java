@@ -1,0 +1,251 @@
+package com.fatura.ui;
+
+import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.storage.CsvRepository;
+import com.fatura.ui.components.AppIconFactory;
+import com.fatura.ui.components.CustomWindowChrome;
+import com.fatura.ui.dialog.DimmingGlassPane;
+import com.fatura.ui.dialog.SpotlightDialog;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+
+public class MainFrame extends JFrame {
+    private final CsvRepository repository;
+    private final SmartAnalyzer analyzer;
+
+    private CustomWindowChrome windowChrome;
+    private SidebarPanel sidebarPanel;
+    private JPanel mainContentPanel;
+    private CardLayout cardLayout;
+
+    private DashboardPanel dashboardPanel;
+    private BillTablePanel billTablePanel;
+    private SmartInsightsPanel smartInsightsPanel;
+    private BudgetPanel budgetPanel;
+
+    public MainFrame() {
+        super("Monetra — Kişisel Finans & Fatura İstihbaratı");
+
+        this.repository = new CsvRepository();
+        this.analyzer = new SmartAnalyzer(repository);
+
+        initWindow();
+        initUI();
+        initGlobalShortcuts();
+        installEdgeResizer();
+
+        this.repository.addListener(this::onDataChanged);
+    }
+
+    private void initWindow() {
+        setUndecorated(true);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        Rectangle maxBounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        int targetW = Math.min(1366, maxBounds.width);
+        int targetH = Math.min(768, maxBounds.height);
+        setSize(targetW, targetH);
+        setMinimumSize(new Dimension(1080, 680));
+        setLocation(
+                maxBounds.x + (maxBounds.width - targetW) / 2,
+                maxBounds.y + (maxBounds.height - targetH) / 2
+        );
+
+        getContentPane().setBackground(Theme.BG_DARK);
+        setIconImages(AppIconFactory.createWindowIcons());
+        setGlassPane(new DimmingGlassPane());
+    }
+
+    private void initUI() {
+        JPanel rootFrameWrapper = new JPanel(new BorderLayout());
+        rootFrameWrapper.setBackground(Theme.BG_DARK);
+        rootFrameWrapper.setBorder(BorderFactory.createLineBorder(new Color(0x1F, 0x29, 0x37), 1));
+
+        // 38px macOS Custom Window Chrome
+        windowChrome = new CustomWindowChrome(
+                this,
+                "Monetra — Kişisel Finans & Fatura İstihbaratı",
+                this::openSpotlight
+        );
+        rootFrameWrapper.add(windowChrome, BorderLayout.NORTH);
+
+        // Body: Sidebar + Main Content
+        JPanel bodyPanel = new JPanel(new BorderLayout());
+        bodyPanel.setOpaque(false);
+
+        sidebarPanel = new SidebarPanel(this::navigateToView);
+        bodyPanel.add(sidebarPanel, BorderLayout.WEST);
+
+        cardLayout = new CardLayout();
+        mainContentPanel = new JPanel(cardLayout);
+        mainContentPanel.setOpaque(false);
+
+        dashboardPanel = new DashboardPanel(analyzer, repository, this);
+        billTablePanel = new BillTablePanel(repository, this);
+        smartInsightsPanel = new SmartInsightsPanel(analyzer);
+        budgetPanel = new BudgetPanel(analyzer, repository, this);
+
+        mainContentPanel.add(dashboardPanel, SidebarPanel.VIEW_DASHBOARD);
+        mainContentPanel.add(billTablePanel, SidebarPanel.VIEW_TABLE);
+        mainContentPanel.add(smartInsightsPanel, SidebarPanel.VIEW_INSIGHTS);
+        mainContentPanel.add(budgetPanel, SidebarPanel.VIEW_BUDGET);
+
+        bodyPanel.add(mainContentPanel, BorderLayout.CENTER);
+        rootFrameWrapper.add(bodyPanel, BorderLayout.CENTER);
+
+        setContentPane(rootFrameWrapper);
+        cardLayout.show(mainContentPanel, SidebarPanel.VIEW_DASHBOARD);
+    }
+
+    private void initGlobalShortcuts() {
+        JRootPane root = getRootPane();
+        InputMap im = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        ActionMap am = root.getActionMap();
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.CTRL_DOWN_MASK), "openSpotlight");
+        am.put("openSpotlight", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openSpotlight();
+            }
+        });
+    }
+
+    public void openSpotlight() {
+        SpotlightDialog dlg = new SpotlightDialog(this, repository, new SpotlightDialog.CommandHandler() {
+            @Override
+            public void onNewBill() {
+                billTablePanel.openNewBillDialog();
+            }
+
+            @Override
+            public void onCopyFixedBills() {
+                navigateToView(SidebarPanel.VIEW_TABLE);
+                billTablePanel.triggerCopyFixedBills();
+            }
+
+            @Override
+            public void onImportCsv() {
+                navigateToView(SidebarPanel.VIEW_TABLE);
+                billTablePanel.triggerImportCsv();
+            }
+
+            @Override
+            public void onExportCsv() {
+                billTablePanel.triggerExportReport();
+            }
+
+            @Override
+            public void onNavigate(String viewKey) {
+                navigateToView(viewKey);
+            }
+
+            @Override
+            public void onOpenBill(String billId) {
+                navigateToView(SidebarPanel.VIEW_TABLE);
+                billTablePanel.selectAndOpenBill(billId);
+            }
+        });
+        dlg.showModal();
+    }
+
+    public void navigateToView(String viewKey) {
+        sidebarPanel.setActiveView(viewKey);
+        cardLayout.show(mainContentPanel, viewKey);
+    }
+
+    private void onDataChanged() {
+        SwingUtilities.invokeLater(() -> {
+            if (dashboardPanel != null) dashboardPanel.refresh();
+            if (billTablePanel != null) billTablePanel.refresh();
+            if (smartInsightsPanel != null) smartInsightsPanel.refresh();
+            if (budgetPanel != null) budgetPanel.refresh();
+        });
+    }
+
+    private int activeResizeDir = Cursor.DEFAULT_CURSOR;
+    private Point resizeStartScreen = null;
+    private Rectangle resizeStartBounds = null;
+
+    private void installEdgeResizer() {
+        final int BORDER_DRAG = 6;
+        Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+            if (!(event instanceof MouseEvent)) return;
+            MouseEvent me = (MouseEvent) event;
+            if (!isVisible() || (windowChrome != null && windowChrome.isMaximized())) return;
+
+            Window win = SwingUtilities.windowForComponent(me.getComponent());
+            if (win != MainFrame.this) return;
+
+            Point screenPt = me.getLocationOnScreen();
+            Rectangle bounds = getBounds();
+            int relX = screenPt.x - bounds.x;
+            int relY = screenPt.y - bounds.y;
+
+            if (me.getID() == MouseEvent.MOUSE_MOVED) {
+                int cursor = resolveResizeCursor(relX, relY, bounds.width, bounds.height, BORDER_DRAG);
+                setCursor(Cursor.getPredefinedCursor(cursor));
+            } else if (me.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(me)) {
+                int dir = resolveResizeCursor(relX, relY, bounds.width, bounds.height, BORDER_DRAG);
+                if (dir != Cursor.DEFAULT_CURSOR) {
+                    activeResizeDir = dir;
+                    resizeStartScreen = screenPt;
+                    resizeStartBounds = bounds;
+                }
+            } else if (me.getID() == MouseEvent.MOUSE_RELEASED) {
+                activeResizeDir = Cursor.DEFAULT_CURSOR;
+                resizeStartScreen = null;
+                resizeStartBounds = null;
+            } else if (me.getID() == MouseEvent.MOUSE_DRAGGED && activeResizeDir != Cursor.DEFAULT_CURSOR && resizeStartScreen != null && resizeStartBounds != null) {
+                int dx = screenPt.x - resizeStartScreen.x;
+                int dy = screenPt.y - resizeStartScreen.y;
+
+                Dimension min = getMinimumSize();
+                int x = resizeStartBounds.x;
+                int y = resizeStartBounds.y;
+                int w = resizeStartBounds.width;
+                int h = resizeStartBounds.height;
+
+                if (activeResizeDir == Cursor.E_RESIZE_CURSOR || activeResizeDir == Cursor.NE_RESIZE_CURSOR || activeResizeDir == Cursor.SE_RESIZE_CURSOR) {
+                    w = Math.max(min.width, resizeStartBounds.width + dx);
+                }
+                if (activeResizeDir == Cursor.S_RESIZE_CURSOR || activeResizeDir == Cursor.SE_RESIZE_CURSOR || activeResizeDir == Cursor.SW_RESIZE_CURSOR) {
+                    h = Math.max(min.height, resizeStartBounds.height + dy);
+                }
+                if (activeResizeDir == Cursor.W_RESIZE_CURSOR || activeResizeDir == Cursor.NW_RESIZE_CURSOR || activeResizeDir == Cursor.SW_RESIZE_CURSOR) {
+                    int newW = Math.max(min.width, resizeStartBounds.width - dx);
+                    x = resizeStartBounds.x + (resizeStartBounds.width - newW);
+                    w = newW;
+                }
+                if (activeResizeDir == Cursor.N_RESIZE_CURSOR || activeResizeDir == Cursor.NE_RESIZE_CURSOR || activeResizeDir == Cursor.NW_RESIZE_CURSOR) {
+                    int newH = Math.max(min.height, resizeStartBounds.height - dy);
+                    y = resizeStartBounds.y + (resizeStartBounds.height - newH);
+                    h = newH;
+                }
+                setBounds(x, y, w, h);
+            }
+        }, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+    }
+
+    private int resolveResizeCursor(int x, int y, int w, int h, int margin) {
+        boolean left = x >= 0 && x < margin;
+        boolean right = x <= w && x > w - margin;
+        boolean top = y >= 0 && y < margin;
+        boolean bottom = y <= h && y > h - margin;
+
+        if (top && left) return Cursor.NW_RESIZE_CURSOR;
+        if (top && right) return Cursor.NE_RESIZE_CURSOR;
+        if (bottom && left) return Cursor.SW_RESIZE_CURSOR;
+        if (bottom && right) return Cursor.SE_RESIZE_CURSOR;
+        if (left) return Cursor.W_RESIZE_CURSOR;
+        if (right) return Cursor.E_RESIZE_CURSOR;
+        if (top) return Cursor.N_RESIZE_CURSOR;
+        if (bottom) return Cursor.S_RESIZE_CURSOR;
+        return Cursor.DEFAULT_CURSOR;
+    }
+}

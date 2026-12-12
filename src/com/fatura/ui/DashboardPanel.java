@@ -1,0 +1,300 @@
+package com.fatura.ui;
+
+import com.fatura.analytics.Insight;
+import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.model.Category;
+import com.fatura.storage.CsvRepository;
+import com.fatura.ui.components.*;
+import com.fatura.ui.dialog.BillDialog;
+
+import javax.swing.*;
+import java.awt.*;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class DashboardPanel extends JPanel {
+    private final SmartAnalyzer analyzer;
+    private final CsvRepository repository;
+    private final Frame ownerFrame;
+
+    private ModernComboBox<String> cmbPeriod;
+    private final List<YearMonth> periodList = new ArrayList<>();
+    private YearMonth selectedPeriod = null;
+    private boolean updatingPeriods = false;
+
+    private KpiCard kpiTotalSpent;
+    private KpiCard kpiHighestCategory;
+    private KpiCard kpiBudgetUsage;
+    private KpiCard kpiPendingBills;
+
+    private CustomChartPanel chartPanel;
+    private JPanel alertBannerPanel;
+
+    public DashboardPanel(SmartAnalyzer analyzer, CsvRepository repository, Frame ownerFrame) {
+        this.analyzer = analyzer;
+        this.repository = repository;
+        this.ownerFrame = ownerFrame;
+
+        setOpaque(false);
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+
+        initUI();
+        initPeriods(null);
+        refresh();
+    }
+
+    private void initUI() {
+        // TOP: Header with Title, Period Selector, and Quick Add Button
+        JPanel headerPanel = new JPanel(new BorderLayout(12, 0));
+        headerPanel.setOpaque(false);
+
+        JPanel titleBlock = new JPanel(new GridLayout(2, 1, 0, 2));
+        titleBlock.setOpaque(false);
+
+        JLabel lblTitle = new JLabel("Genel Bakış & Finansal Özet");
+        lblTitle.setFont(Theme.FONT_TITLE);
+        lblTitle.setForeground(Theme.TEXT_PRIMARY);
+
+        JLabel lblSub = new JLabel("Aylık harcama grafikleri, KPI metrikleri ve anlık bütçe performansı.");
+        lblSub.setFont(Theme.FONT_SMALL);
+        lblSub.setForeground(Theme.TEXT_MUTED);
+
+        titleBlock.add(lblTitle);
+        titleBlock.add(lblSub);
+        headerPanel.add(titleBlock, BorderLayout.WEST);
+
+        JPanel actionBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actionBox.setOpaque(false);
+
+        JLabel lblPeriodIcon = new JLabel();
+        lblPeriodIcon.setIcon(new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                VectorIcon.paintIcon((Graphics2D) g, VectorIcon.Type.CALENDAR, 16, 16, Theme.PRIMARY_BLUE);
+            }
+            @Override
+            public int getIconWidth() { return 16; }
+            @Override
+            public int getIconHeight() { return 16; }
+        });
+        actionBox.add(lblPeriodIcon);
+
+        cmbPeriod = new ModernComboBox<>();
+        cmbPeriod.setPreferredSize(new Dimension(170, 36));
+        cmbPeriod.setMinimumSize(new Dimension(165, 36));
+        cmbPeriod.addActionListener(e -> onPeriodSelected());
+        actionBox.add(cmbPeriod);
+
+        ModernButton btnQuickAdd = new ModernButton("+ Yeni Fatura Ekle", ModernButton.Style.PRIMARY);
+        btnQuickAdd.addActionListener(e -> {
+            BillDialog dialog = new BillDialog(ownerFrame, null);
+            dialog.showModal();
+            if (dialog.isConfirmed() && dialog.getResultBill() != null) {
+                repository.saveBill(dialog.getResultBill());
+            }
+        });
+        actionBox.add(btnQuickAdd);
+
+        headerPanel.add(actionBox, BorderLayout.EAST);
+        add(headerPanel, BorderLayout.NORTH);
+
+        // CENTER: ViewportWidthPanel guarantees zero horizontal overflow at any resolution
+        ViewportWidthPanel contentContainer = new ViewportWidthPanel();
+        contentContainer.setLayout(new BoxLayout(contentContainer, BoxLayout.Y_AXIS));
+
+        // 1. KPI Cards Row (4 equal columns constrained to viewport width)
+        JPanel kpiRow = new JPanel(new GridLayout(1, 4, 12, 0));
+        kpiRow.setOpaque(false);
+        kpiRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
+        kpiRow.setPreferredSize(new Dimension(0, 120));
+
+        kpiTotalSpent = new KpiCard("Toplam Harcama", Theme.formatCurrency(0.0), "Seçili dönem toplamı", Theme.PRIMARY_BLUE);
+        kpiHighestCategory = new KpiCard("En Yüksek Kategori", "-", "En fazla harcanan kalem", Theme.ACCENT_PURPLE);
+        kpiBudgetUsage = new KpiCard("Bütçe Kullanımı", Theme.formatPercent(0.0), "Aylık limit durumu", Theme.ACCENT_GREEN);
+        kpiPendingBills = new KpiCard("Ödenmemiş Faturalar", "0 Fatura", "Bekleyen ödemeler", Theme.ACCENT_WARNING);
+
+        kpiRow.add(kpiTotalSpent);
+        kpiRow.add(kpiHighestCategory);
+        kpiRow.add(kpiBudgetUsage);
+        kpiRow.add(kpiPendingBills);
+
+        contentContainer.add(kpiRow);
+        contentContainer.add(Box.createVerticalStrut(14));
+
+        // 2. Alert & Anomaly Notification Banner (wraps text cleanly without overflowing width)
+        alertBannerPanel = new JPanel(new BorderLayout());
+        alertBannerPanel.setOpaque(false);
+        alertBannerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        contentContainer.add(alertBannerPanel);
+        contentContainer.add(Box.createVerticalStrut(14));
+
+        // 3. Charts Area (Donut Chart + Monthly Trend Bar Chart)
+        chartPanel = new CustomChartPanel(analyzer);
+        chartPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        chartPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 360));
+        chartPanel.setPreferredSize(new Dimension(0, 340));
+        contentContainer.add(chartPanel);
+
+        JScrollPane scrollPane = new JScrollPane(
+                contentContainer,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        );
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.setBorder(null);
+        scrollPane.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+
+        add(scrollPane, BorderLayout.CENTER);
+    }
+
+    private void initPeriods(YearMonth preferredSelection) {
+        updatingPeriods = true;
+        try {
+            periodList.clear();
+            cmbPeriod.removeAllItems();
+
+            List<YearMonth> available = analyzer.getAvailableYearMonths();
+            periodList.add(null);
+            cmbPeriod.addItem("Tüm Aylar");
+
+            for (YearMonth ym : available) {
+                periodList.add(ym);
+                String label = ym.format(SmartAnalyzer.MONTH_FULL_FORMATTER);
+                cmbPeriod.addItem(label.substring(0, 1).toUpperCase(Theme.TR_LOCALE) + label.substring(1));
+            }
+
+            if (preferredSelection != null && periodList.contains(preferredSelection)) {
+                cmbPeriod.setSelectedIndex(periodList.indexOf(preferredSelection));
+                selectedPeriod = preferredSelection;
+            } else if (periodList.size() > 1) {
+                cmbPeriod.setSelectedIndex(1);
+                selectedPeriod = periodList.get(1);
+            } else {
+                cmbPeriod.setSelectedIndex(0);
+                selectedPeriod = null;
+            }
+        } finally {
+            updatingPeriods = false;
+        }
+    }
+
+    private void onPeriodSelected() {
+        if (updatingPeriods) return;
+        int idx = cmbPeriod.getSelectedIndex();
+        if (idx >= 0 && idx < periodList.size()) {
+            selectedPeriod = periodList.get(idx);
+            refresh();
+        }
+    }
+
+    public void refresh() {
+        if (analyzer == null) return;
+
+        List<YearMonth> available = analyzer.getAvailableYearMonths();
+        if (available.size() != periodList.size() - 1) {
+            initPeriods(selectedPeriod);
+        }
+
+        // 1. KPI: Total Spending
+        double totalSpent = analyzer.getSpendingForPeriod(selectedPeriod);
+        kpiTotalSpent.setValue(Theme.formatCurrency(totalSpent));
+
+        String periodSubtitle = (selectedPeriod != null)
+                ? selectedPeriod.format(SmartAnalyzer.MONTH_FULL_FORMATTER) + " toplamı"
+                : "Tüm ayların toplamı";
+        kpiTotalSpent.setSubtitle(periodSubtitle);
+
+        // 2. KPI: Highest Category
+        Map.Entry<Category, Double> highest = analyzer.getHighestExpenseCategoryForPeriod(selectedPeriod);
+        if (highest.getValue() > 0) {
+            kpiHighestCategory.setValue(highest.getKey().getDisplayName());
+            kpiHighestCategory.setSubtitle(Theme.formatCurrency(highest.getValue()) + " harcandı");
+        } else {
+            kpiHighestCategory.setValue("Veri Yok");
+            kpiHighestCategory.setSubtitle("Henüz harcama yok");
+        }
+
+        // 3. KPI: Budget Usage (formatted tr-TR e.g. %57,8)
+        double usagePct = analyzer.getBudgetUsagePercentage(selectedPeriod);
+        kpiBudgetUsage.setValue(Theme.formatPercent(usagePct));
+        kpiBudgetUsage.setSubtitle("Toplam Limit: " + Theme.formatCurrency(analyzer.getTotalMonthlyBudget()));
+        Color barColor = (usagePct > 100) ? Theme.ACCENT_DANGER : (usagePct >= 80 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
+        kpiBudgetUsage.setProgress(usagePct, barColor);
+
+        // 4. KPI: Pending Bills
+        int pendingCount = analyzer.getPendingBillsCountForPeriod(selectedPeriod);
+        double pendingTotal = analyzer.getPendingBillsTotalForPeriod(selectedPeriod);
+        kpiPendingBills.setValue(pendingCount + " Fatura");
+        kpiPendingBills.setSubtitle("Bekleyen: " + Theme.formatCurrency(pendingTotal));
+
+        // 5. Update Charts
+        chartPanel.refreshForPeriod(selectedPeriod);
+
+        // 6. Update Alert Banner
+        updateAlertBanner();
+    }
+
+    private void updateAlertBanner() {
+        alertBannerPanel.removeAll();
+        List<Insight> insights = analyzer.generateInsightsForPeriod(selectedPeriod);
+
+        Insight critical = null;
+        for (Insight ins : insights) {
+            if (ins.getSeverity() == Insight.Severity.DANGER) {
+                critical = ins;
+                break;
+            }
+        }
+        if (critical == null) {
+            for (Insight ins : insights) {
+                if (ins.getSeverity() == Insight.Severity.WARNING) {
+                    critical = ins;
+                    break;
+                }
+            }
+        }
+
+        if (critical != null) {
+            ModernCard banner = new ModernCard(14);
+            banner.setCornerRadius(16);
+            banner.setCardBorderColor(critical.getSeverity().getAccentColor());
+            banner.setBorderWidth(1);
+            banner.setCardBackground(critical.getSeverity().getBgTint());
+            banner.setLayout(new BorderLayout(12, 0));
+
+            VectorIcon.Type iconType = (critical.getSeverity() == Insight.Severity.DANGER) ? VectorIcon.Type.DANGER : VectorIcon.Type.WARNING;
+            JPanel iconBox = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 2));
+            iconBox.setOpaque(false);
+            iconBox.add(new VectorIcon(iconType, 22, critical.getSeverity().getAccentColor()));
+            banner.add(iconBox, BorderLayout.WEST);
+
+            JPanel textBlock = new JPanel(new BorderLayout(0, 4));
+            textBlock.setOpaque(false);
+
+            JLabel title = new JLabel(critical.getTitle());
+            title.setFont(Theme.FONT_BODY_BOLD);
+            title.setForeground(critical.getSeverity().getAccentColor());
+            textBlock.add(title, BorderLayout.NORTH);
+
+            WrappedTextArea msgArea = new WrappedTextArea(critical.getMessage(), 920);
+            msgArea.setFont(Theme.FONT_SMALL);
+            msgArea.setForeground(Theme.TEXT_PRIMARY);
+            textBlock.add(msgArea, BorderLayout.CENTER);
+
+            banner.add(textBlock, BorderLayout.CENTER);
+
+            alertBannerPanel.add(banner, BorderLayout.CENTER);
+            alertBannerPanel.setVisible(true);
+        } else {
+            alertBannerPanel.setVisible(false);
+        }
+        alertBannerPanel.revalidate();
+        alertBannerPanel.repaint();
+    }
+}

@@ -1,0 +1,248 @@
+package com.fatura;
+
+import com.fatura.analytics.CategoryBudgetStatus;
+import com.fatura.analytics.Insight;
+import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.model.Bill;
+import com.fatura.model.Category;
+import com.fatura.storage.CsvRepository;
+import com.fatura.ui.Theme;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.*;
+
+public class TestRunner {
+    public static void main(String[] args) throws Exception {
+        System.out.println("=== MONETRA v2.2 YEREL FINANS MOTORU DOGRULAMA TESTI ===");
+
+        // 1. Format checks (tr-TR)
+        String curFmt = Theme.formatCurrency(2350.0);
+        String pctFmt = Theme.formatPercent(57.8);
+        assertTrue("2.350,00 ₺".equals(curFmt), "Currency format mismatch: " + curFmt);
+        assertTrue("%57,8".equals(pctFmt), "Percent format mismatch: " + pctFmt);
+        System.out.println("1. Turkce Sayi Bicimi (tr-TR): OK (" + curFmt + " | " + pctFmt + ")");
+
+        // 2. Root repository backward compatibility + backup verification
+        CsvRepository rootRepo = new CsvRepository();
+        SmartAnalyzer analyzer = new SmartAnalyzer(rootRepo);
+        YearMonth latest = analyzer.getCurrentYearMonth();
+        double monthTotal = analyzer.getSpendingForPeriod(latest);
+        System.out.println("2. Mevcut CSV Yukleme: " + rootRepo.getBills().size() + " fatura, Donem=" + latest + ", Toplam=" + Theme.formatCurrency(monthTotal));
+        assertTrue(rootRepo.getBills().size() >= 11, "Expected at least 11 bills in root CSV");
+
+        // 3. Category-based realistic month-end projection check (no 2.5x rent inflation!)
+        SmartAnalyzer.ProjectionResult proj = analyzer.calculateMonthEndProjection(latest);
+        System.out.println("3. Kategori Tabanli Ay Sonu Projeksiyonu: Gercek=" + Theme.formatCurrency(proj.actualSpent)
+                + ", Tahmini Ek=" + Theme.formatCurrency(proj.estimatedRemaining)
+                + ", Toplam Projeksiyon=" + Theme.formatCurrency(proj.projectedTotal));
+        assertTrue(proj.projectedTotal < monthTotal * 1.5, "Projection must NOT inflate rent by 2.5x!");
+
+        // 4. Financial Health Score + 3-bullet summary
+        SmartAnalyzer.HealthSummary health = analyzer.evaluateFinancialHealth(latest);
+        System.out.println("4. Finansal Saglik Skoru: " + health.score + "/100 (" + health.label + ")");
+        for (String b : health.bullets) {
+            System.out.println("   - " + b);
+        }
+        assertTrue(health.bullets.size() == 3, "Health summary must have 3 bullets");
+
+        // 5. Budget statuses: fixed costs <= 100% must be NORMAL, sorted by percentage descending
+        List<CategoryBudgetStatus> statuses = analyzer.getCategoryBudgetStatusesForPeriod(latest);
+        System.out.println("5. Akilli Butce Limitleri (Yuzdeye gore sirali):");
+        double prevPct = Double.MAX_VALUE;
+        for (CategoryBudgetStatus st : statuses) {
+            System.out.println("   - " + st.getCategory().getDisplayName() + ": "
+                    + Theme.formatPercent(st.getPercentage()) + " [" + st.getLevel() + "]");
+            assertTrue(st.getPercentage() <= prevPct + 0.0001, "Budget list must be sorted by percentage desc");
+            prevPct = st.getPercentage();
+            if (st.isFixedCategory() && st.getPercentage() <= 100.0) {
+                assertTrue(st.getLevel() == CategoryBudgetStatus.Level.NORMAL,
+                        "Fixed category <= 100% must be NORMAL: " + st.getCategory());
+            }
+        }
+
+        // 6. Savings Simulator check (5 categories, 0-40%)
+        Map<Category, Double> simMap = new EnumMap<>(Category.class);
+        simMap.put(Category.DOGALGAZ, 20.0);
+        simMap.put(Category.ELEKTRIK, 15.0);
+        double monthlySav = analyzer.calculateSimulatedSavings(latest, simMap);
+        System.out.println("6. Tasarruf Simulatoru (%20 Dogalgaz + %15 Elektrik): Aylik=" + Theme.formatCurrency(monthlySav)
+                + ", 12 Aylik=" + Theme.formatCurrency(monthlySav * 12.0));
+        assertTrue(monthlySav > 0, "Savings simulator should compute positive savings");
+
+        // 7. Isolated temp dir test: RFC-4180 escaping, Atomic save, 5-backup pruning, Copy Fixed Bills, Partial-month projection
+        File tempDir = Files.createTempDirectory("monetra_test_").toFile();
+        try {
+            CsvRepository isoRepo = new CsvRepository(tempDir);
+            String trickyDesc = "Kış tarifesi; klima, kombi ve \"ek\" cihazlar";
+            Bill tricky = new Bill("TST-RFC1", Category.ELEKTRIK, "Test; \"Kurum\", A.Ş.", 1234.56,
+                    LocalDate.of(2026, 12, 10), Bill.STATUS_PENDING, trickyDesc);
+            isoRepo.saveBill(tricky);
+
+            // Reload from disk and verify exact round-trip
+            CsvRepository reloaded = new CsvRepository(tempDir);
+            Bill loaded = reloaded.getBillById("TST-RFC1");
+            assertTrue(loaded != null, "RFC-4180 bill should reload");
+            assertTrue(trickyDesc.equals(loaded.getDescription()), "RFC-4180 description mismatch: " + loaded.getDescription());
+            assertTrue("Test; \"Kurum\", A.Ş.".equals(loaded.getTitle()), "RFC-4180 title mismatch: " + loaded.getTitle());
+
+            // Test copyFixedBillsToMonth into next month
+            YearMonth nextMonth = YearMonth.now().plusMonths(1);
+            int copied = reloaded.copyFixedBillsToMonth(nextMonth);
+            System.out.println("7. Sabit Faturalari Yeni Aya (" + nextMonth + ") Kopyalama Testi: " + copied + " fatura kopyalandi");
+            assertTrue(copied >= 4, "Expected Kira, Internet, Telefon, Aidat to be copied");
+
+            // Test partial month projection for nextMonth (Doğalgaz & Su missing -> 3-month moving avg added!)
+            SmartAnalyzer isoAnalyzer = new SmartAnalyzer(reloaded);
+            SmartAnalyzer.ProjectionResult nextProj = isoAnalyzer.calculateMonthEndProjection(nextMonth);
+            System.out.println("8. Kismi Ay Projeksiyonu (" + nextMonth + "): Gercek=" + Theme.formatCurrency(nextProj.actualSpent)
+                    + ", Eksik Kategoriler Tahmini=" + Theme.formatCurrency(nextProj.estimatedRemaining)
+                    + ", Toplam=" + Theme.formatCurrency(nextProj.projectedTotal));
+            assertTrue(nextProj.estimatedRemaining > 0, "Expected 3-month moving average for missing active categories in " + nextMonth);
+
+            // Trigger 7 startups to verify backup pruning <= 5 per type
+            for (int i = 0; i < 6; i++) {
+                Thread.sleep(5);
+                new CsvRepository(tempDir);
+            }
+            File[] billBackups = new File(tempDir, "backups").listFiles((d, name) -> name.startsWith("faturalar_"));
+            System.out.println("9. Yedekleme Rotasyonu Kontrolu: " + (billBackups != null ? billBackups.length : 0) + " yedek (max 5)");
+            assertTrue(billBackups != null && billBackups.length <= 5, "Backups should be pruned to max 5");
+        } finally {
+            deleteRecursive(tempDir);
+        }
+
+        // 10. Dynamic insights check
+        List<Insight> insights = analyzer.generateInsightsForPeriod(latest);
+        System.out.println("10. Dinamik Icgoru Sayisi: " + insights.size());
+        for (Insight ins : insights) {
+            System.out.println("   [" + ins.getType().getLabel() + "] " + ins.getTitle());
+        }
+
+        // 11. GUI MainFrame 1366x768 & all 4 views + modal sheets verification (and optional --screenshots)
+        boolean captureScreenshots = Arrays.asList(args).contains("--screenshots");
+        if (!java.awt.GraphicsEnvironment.isHeadless()) {
+            Theme.applyGlobalTheme();
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                com.fatura.ui.MainFrame frame = new com.fatura.ui.MainFrame();
+                assertTrue(frame.isUndecorated(), "MainFrame must be undecorated macOS chrome");
+                assertTrue(frame.getGlassPane() instanceof com.fatura.ui.dialog.DimmingGlassPane, "DimmingGlassPane must be installed");
+
+                frame.setSize(1366, 768);
+                frame.setLocationRelativeTo(null);
+                frame.setVisible(true);
+
+                String[] views = {
+                        com.fatura.ui.SidebarPanel.VIEW_DASHBOARD,
+                        com.fatura.ui.SidebarPanel.VIEW_TABLE,
+                        com.fatura.ui.SidebarPanel.VIEW_INSIGHTS,
+                        com.fatura.ui.SidebarPanel.VIEW_BUDGET
+                };
+                String[] shotNames = {"dashboard.png", "bills.png", "insights.png", "budget.png"};
+
+                File shotDir = new File("docs", "screenshots");
+                if (captureScreenshots && !shotDir.exists()) {
+                    shotDir.mkdirs();
+                }
+
+                for (int i = 0; i < views.length; i++) {
+                    frame.navigateToView(views[i]);
+                    for (int pass = 0; pass < 3; pass++) {
+                        invalidateRecursive(frame.getContentPane());
+                        frame.validate();
+                        frame.getContentPane().doLayout();
+                    }
+                    if (captureScreenshots) {
+                        try {
+                            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
+                                    frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                            java.awt.Graphics2D g2 = img.createGraphics();
+                            frame.getContentPane().paintAll(g2);
+                            g2.dispose();
+                            javax.imageio.ImageIO.write(img, "PNG", new File(shotDir, shotNames[i]));
+                        } catch (Exception ex) {
+                            throw new RuntimeException("Screenshot failed for " + shotNames[i], ex);
+                        }
+                    }
+                }
+
+                // Verify ScrollPanes in Dashboard, SmartInsights, Budget have no horizontal overflow
+                verifyNoHorizontalOverflow(frame.getContentPane());
+
+                // Verify macOS undecorated modal dialogs instantiate cleanly
+                com.fatura.ui.dialog.BillDialog bd = new com.fatura.ui.dialog.BillDialog(frame, null);
+                assertTrue(bd.isUndecorated(), "BillDialog must be undecorated");
+                bd.dispose();
+
+                com.fatura.ui.dialog.BudgetLimitDialog bld = new com.fatura.ui.dialog.BudgetLimitDialog(frame, null);
+                assertTrue(bld.isUndecorated(), "BudgetLimitDialog must be undecorated");
+                bld.dispose();
+
+                com.fatura.ui.dialog.SpotlightDialog sd = new com.fatura.ui.dialog.SpotlightDialog(frame, rootRepo, new com.fatura.ui.dialog.SpotlightDialog.CommandHandler() {
+                    @Override public void onNewBill() {}
+                    @Override public void onCopyFixedBills() {}
+                    @Override public void onImportCsv() {}
+                    @Override public void onExportCsv() {}
+                    @Override public void onNavigate(String viewKey) {}
+                    @Override public void onOpenBill(String billId) {}
+                });
+                assertTrue(sd.isUndecorated(), "SpotlightDialog must be undecorated");
+                sd.dispose();
+
+                frame.dispose();
+            });
+            System.out.println("11. MainFrame 1366x768 macOS Chrome + 4 Sekme + Modal Sheet Testi: OK");
+        } else {
+            System.out.println("11. MainFrame Swing Arayuz Acilis Testi: Headless ortam (atlandi)");
+        }
+
+        System.out.println("=== TUM MONETRA v2.2 DOGRULAMA TESTLERI BASARIYLA GECTI ===");
+    }
+
+    private static void invalidateRecursive(java.awt.Container root) {
+        root.invalidate();
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof java.awt.Container) {
+                invalidateRecursive((java.awt.Container) c);
+            } else {
+                c.invalidate();
+            }
+        }
+    }
+
+    private static void verifyNoHorizontalOverflow(java.awt.Container root) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof javax.swing.JScrollPane) {
+                javax.swing.JScrollPane sp = (javax.swing.JScrollPane) c;
+                javax.swing.JViewport vp = sp.getViewport();
+                if (vp != null && vp.getView() instanceof com.fatura.ui.components.ViewportWidthPanel) {
+                    int vpW = vp.getWidth();
+                    int viewW = vp.getView().getWidth();
+                    assertTrue(vpW == 0 || viewW <= vpW,
+                            "Horizontal overflow detected in ViewportWidthPanel: viewW=" + viewW + " > vpW=" + vpW);
+                }
+            }
+            if (c instanceof java.awt.Container) {
+                verifyNoHorizontalOverflow((java.awt.Container) c);
+            }
+        }
+    }
+
+    private static void assertTrue(boolean cond, String msg) {
+        if (!cond) {
+            throw new AssertionError(msg);
+        }
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) deleteRecursive(c);
+            }
+        }
+        f.delete();
+    }
+}

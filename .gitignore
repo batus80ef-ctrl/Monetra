@@ -1,0 +1,11 @@
+# Build & IDE artifacts
+bin/
+backups/
+*.class
+*.tmp
+sources.txt
+Launcher.cs
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

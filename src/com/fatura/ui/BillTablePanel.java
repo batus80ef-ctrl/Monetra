@@ -1,0 +1,763 @@
+package com.fatura.ui;
+
+import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.model.Bill;
+import com.fatura.model.Category;
+import com.fatura.model.CsvCodec;
+import com.fatura.storage.CsvRepository;
+import com.fatura.ui.components.*;
+import com.fatura.ui.dialog.BillDialog;
+import com.fatura.ui.dialog.ModernConfirmDialog;
+import com.fatura.ui.dialog.ModernInputDialog;
+import com.fatura.ui.dialog.ModernMessageDialog;
+
+import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
+import java.awt.*;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.List;
+
+public class BillTablePanel extends JPanel {
+    private final CsvRepository repository;
+    private final Frame ownerFrame;
+
+    private ModernTable table;
+    private DefaultTableModel tableModel;
+    private TableRowSorter<DefaultTableModel> rowSorter;
+
+    private ModernTextField txtSearch;
+    private ModernComboBox<String> cmbPeriodFilter;
+    private final List<YearMonth> periodList = new ArrayList<>();
+    private YearMonth selectedPeriod = null;
+    private boolean updatingPeriods = false;
+
+    private ModernComboBox<String> cmbCategoryFilter;
+    private ModernComboBox<String> cmbStatusFilter;
+    private JLabel lblFooterStats;
+
+    // Contextual action buttons (enabled only when a row is selected)
+    private ModernButton btnMarkPaid;
+    private ModernButton btnEdit;
+    private ModernButton btnDelete;
+
+    private final String[] COLUMN_NAMES = {
+            "ID", "Kategori", "Fatura / Kurum", "Tutar", "Son Ödeme Tarihi", "Durum", "Açıklama"
+    };
+
+    public BillTablePanel(CsvRepository repository, Frame ownerFrame) {
+        this.repository = repository;
+        this.ownerFrame = ownerFrame;
+
+        setOpaque(false);
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+
+        initUI();
+        initPeriods(null);
+        refresh();
+    }
+
+    private void initUI() {
+        JPanel topContainer = new JPanel();
+        topContainer.setOpaque(false);
+        topContainer.setLayout(new BoxLayout(topContainer, BoxLayout.Y_AXIS));
+
+        // 1. Header Title + Primary CTA Buttons
+        JPanel titleRow = new JPanel(new BorderLayout(12, 0));
+        titleRow.setOpaque(false);
+
+        JPanel titleBlock = new JPanel(new GridLayout(2, 1, 0, 2));
+        titleBlock.setOpaque(false);
+
+        JLabel lblTitle = new JLabel("Fatura Yönetimi");
+        lblTitle.setFont(Theme.FONT_TITLE);
+        lblTitle.setForeground(Theme.TEXT_PRIMARY);
+
+        JLabel lblSub = new JLabel("Faturalarınızı arayın, sıralayın, içe/dışa aktarın veya sabit kalemleri yeni aya kopyalayın.");
+        lblSub.setFont(Theme.FONT_SMALL);
+        lblSub.setForeground(Theme.TEXT_MUTED);
+
+        titleBlock.add(lblTitle);
+        titleBlock.add(lblSub);
+        titleRow.add(titleBlock, BorderLayout.WEST);
+
+        JPanel primaryBtnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        primaryBtnRow.setOpaque(false);
+
+        ModernButton btnCopyFixed = new ModernButton("Sabit Faturaları Yeni Aya Kopyala", ModernButton.Style.SECONDARY);
+        btnCopyFixed.addActionListener(e -> triggerCopyFixedBills());
+
+        ModernButton btnAdd = new ModernButton("+ Yeni Fatura", ModernButton.Style.PRIMARY);
+        btnAdd.addActionListener(e -> openNewBillDialog());
+
+        primaryBtnRow.add(btnCopyFixed);
+        primaryBtnRow.add(btnAdd);
+        titleRow.add(primaryBtnRow, BorderLayout.EAST);
+
+        topContainer.add(titleRow);
+        topContainer.add(Box.createVerticalStrut(12));
+
+        // 2. Contextual Action Toolbar + Import/Export
+        JPanel actionBar = new JPanel(new BorderLayout());
+        actionBar.setOpaque(false);
+
+        JPanel rowActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        rowActions.setOpaque(false);
+
+        btnMarkPaid = new ModernButton("Ödendi İşaretle", ModernButton.Style.SUCCESS);
+        btnMarkPaid.addActionListener(e -> onMarkAsPaid());
+        btnMarkPaid.setEnabled(false);
+
+        btnEdit = new ModernButton("Düzenle", ModernButton.Style.SECONDARY);
+        btnEdit.addActionListener(e -> onEditBill());
+        btnEdit.setEnabled(false);
+
+        btnDelete = new ModernButton("Sil", ModernButton.Style.DANGER);
+        btnDelete.addActionListener(e -> onDeleteBill());
+        btnDelete.setEnabled(false);
+
+        rowActions.add(btnMarkPaid);
+        rowActions.add(btnEdit);
+        rowActions.add(btnDelete);
+        actionBar.add(rowActions, BorderLayout.WEST);
+
+        JPanel fileActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        fileActions.setOpaque(false);
+
+        ModernButton btnImport = new ModernButton("CSV İçe Aktar", ModernButton.Style.GHOST);
+        btnImport.addActionListener(e -> triggerImportCsv());
+
+        ModernButton btnExport = new ModernButton("Rapor / CSV Al", ModernButton.Style.SECONDARY);
+        btnExport.addActionListener(e -> triggerExportReport());
+
+        fileActions.add(btnImport);
+        fileActions.add(btnExport);
+        actionBar.add(fileActions, BorderLayout.EAST);
+
+        topContainer.add(actionBar);
+        topContainer.add(Box.createVerticalStrut(10));
+
+        // 3. Filters Card (Search, Dönem, Kategori, Durum)
+        ModernCard filterCard = new ModernCard(10);
+        filterCard.setCornerRadius(14);
+        filterCard.setLayout(new BorderLayout(8, 0));
+
+        JPanel filterLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        filterLeft.setOpaque(false);
+
+        txtSearch = new ModernTextField("Fatura, ID veya açıklama ara...");
+        txtSearch.setPreferredSize(new Dimension(200, 36));
+        txtSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { applyFilters(); }
+            @Override public void removeUpdate(DocumentEvent e) { applyFilters(); }
+            @Override public void changedUpdate(DocumentEvent e) { applyFilters(); }
+        });
+        filterLeft.add(txtSearch);
+
+        cmbPeriodFilter = new ModernComboBox<>();
+        cmbPeriodFilter.setPreferredSize(new Dimension(170, 36));
+        cmbPeriodFilter.setMinimumSize(new Dimension(165, 36));
+        cmbPeriodFilter.addActionListener(e -> onPeriodFilterChanged());
+        filterLeft.add(cmbPeriodFilter);
+
+        List<String> catOptions = new ArrayList<>();
+        catOptions.add("Tüm Kategoriler");
+        for (Category c : Category.values()) {
+            catOptions.add(c.getDisplayName());
+        }
+        cmbCategoryFilter = new ModernComboBox<>(catOptions.toArray(new String[0]));
+        cmbCategoryFilter.setPreferredSize(new Dimension(170, 36));
+        cmbCategoryFilter.setMinimumSize(new Dimension(165, 36));
+        cmbCategoryFilter.addActionListener(e -> applyFilters());
+        filterLeft.add(cmbCategoryFilter);
+
+        cmbStatusFilter = new ModernComboBox<>(new String[]{
+                "Tüm Durumlar",
+                Bill.STATUS_PENDING,
+                Bill.STATUS_PAID,
+                Bill.STATUS_OVERDUE
+        });
+        cmbStatusFilter.setPreferredSize(new Dimension(165, 36));
+        cmbStatusFilter.setMinimumSize(new Dimension(165, 36));
+        cmbStatusFilter.addActionListener(e -> applyFilters());
+        filterLeft.add(cmbStatusFilter);
+
+        filterCard.add(filterLeft, BorderLayout.CENTER);
+
+        ModernButton btnClearFilters = new ModernButton("Temizle", ModernButton.Style.GHOST);
+        btnClearFilters.addActionListener(e -> {
+            txtSearch.setText("");
+            cmbPeriodFilter.setSelectedIndex(0);
+            cmbCategoryFilter.setSelectedIndex(0);
+            cmbStatusFilter.setSelectedIndex(0);
+        });
+        filterCard.add(btnClearFilters, BorderLayout.EAST);
+
+        topContainer.add(filterCard);
+        add(topContainer, BorderLayout.NORTH);
+
+        // CENTER: Table inside ModernCard
+        ModernCard tableCard = new ModernCard(6);
+        tableCard.setCornerRadius(16);
+        tableCard.setLayout(new BorderLayout());
+
+        tableModel = new DefaultTableModel(COLUMN_NAMES, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+
+            @Override
+            public Class<?> getColumnClass(int columnIndex) {
+                if (columnIndex == 3) return Double.class;
+                if (columnIndex == 1) return Category.class;
+                return String.class;
+            }
+        };
+
+        table = new ModernTable();
+        table.setModel(tableModel);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+
+        // Contextual button enable/disable listener
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                updateContextualButtons();
+            }
+        });
+
+        rowSorter = new TableRowSorter<>(tableModel);
+        rowSorter.setComparator(1, Comparator.comparing(c -> ((Category) c).getDisplayName(), String::compareToIgnoreCase));
+        rowSorter.setComparator(3, Comparator.comparingDouble(d -> ((Number) d).doubleValue()));
+        table.setRowSorter(rowSorter);
+
+        table.getColumnModel().getColumn(1).setCellRenderer(new ModernTable.CategoryCellRenderer());
+        table.getColumnModel().getColumn(3).setCellRenderer(new ModernTable.AmountCellRenderer());
+        table.getColumnModel().getColumn(5).setCellRenderer(new ModernTable.StatusBadgeRenderer());
+
+        table.getColumnModel().getColumn(0).setPreferredWidth(115);
+        table.getColumnModel().getColumn(0).setMinWidth(100);
+        table.getColumnModel().getColumn(1).setPreferredWidth(115);
+        table.getColumnModel().getColumn(2).setPreferredWidth(185);
+        table.getColumnModel().getColumn(3).setPreferredWidth(115);
+        table.getColumnModel().getColumn(4).setPreferredWidth(155);
+        table.getColumnModel().getColumn(4).setMinWidth(145);
+        table.getColumnModel().getColumn(5).setPreferredWidth(110);
+        table.getColumnModel().getColumn(6).setPreferredWidth(235);
+
+        // Styled macOS Right-Click Context Menu
+        JPopupMenu popupMenu = createStyledPopupMenu();
+
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (e.isPopupTrigger()) showPopup(e);
+            }
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (e.isPopupTrigger()) showPopup(e);
+            }
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
+                    onEditBill();
+                }
+            }
+            private void showPopup(MouseEvent e) {
+                int row = table.rowAtPoint(e.getPoint());
+                if (row >= 0 && row < table.getRowCount()) {
+                    table.setRowSelectionInterval(row, row);
+                    popupMenu.show(e.getComponent(), e.getX(), e.getY());
+                }
+            }
+        });
+
+        InputMap im = table.getInputMap(JComponent.WHEN_FOCUSED);
+        ActionMap am = table.getActionMap();
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0), "deleteBillRow");
+        am.put("deleteBillRow", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                onDeleteBill();
+            }
+        });
+
+        JScrollPane scrollPane = new JScrollPane(table);
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(true);
+        scrollPane.getViewport().setBackground(Theme.CARD_BG);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.setViewportBorder(null);
+        scrollPane.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        scrollPane.getHorizontalScrollBar().setUI(new ModernScrollBarUI());
+
+        tableCard.add(scrollPane, BorderLayout.CENTER);
+        add(tableCard, BorderLayout.CENTER);
+
+        // SOUTH: Footer Stats
+        JPanel footerPanel = new JPanel(new BorderLayout());
+        footerPanel.setOpaque(false);
+        footerPanel.setBorder(BorderFactory.createEmptyBorder(2, 4, 0, 4));
+
+        lblFooterStats = new JLabel("Gösterilen: 0 fatura");
+        lblFooterStats.setFont(Theme.FONT_BODY_BOLD);
+        lblFooterStats.setForeground(Theme.TEXT_SECONDARY);
+
+        JLabel lblShortcutHint = new JLabel("Çift tık: Düzenle • Del: Sil • Ctrl+K: Hızlı Ara");
+        lblShortcutHint.setFont(Theme.FONT_SMALL);
+        lblShortcutHint.setForeground(Theme.TEXT_MUTED);
+
+        footerPanel.add(lblFooterStats, BorderLayout.WEST);
+        footerPanel.add(lblShortcutHint, BorderLayout.EAST);
+        add(footerPanel, BorderLayout.SOUTH);
+    }
+
+    private JPopupMenu createStyledPopupMenu() {
+        JPopupMenu popupMenu = new JPopupMenu() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.setupAntiAliasing(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(Theme.POPUP_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                g2.setColor(Theme.POPUP_BORDER);
+                g2.setStroke(new BasicStroke(1f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                g2.dispose();
+            }
+        };
+        popupMenu.setOpaque(false);
+        popupMenu.setBorder(BorderFactory.createEmptyBorder(6, 4, 6, 4));
+
+        JMenuItem miPay = createStyledMenuItem("Ödendi İşaretle / Durum Değiştir", Theme.TEXT_PRIMARY, Theme.FONT_BODY_BOLD);
+        miPay.addActionListener(e -> onMarkAsPaid());
+
+        JMenuItem miEdit = createStyledMenuItem("Faturayı Düzenle...", Theme.TEXT_PRIMARY, Theme.FONT_BODY);
+        miEdit.addActionListener(e -> onEditBill());
+
+        JMenuItem miDelete = createStyledMenuItem("Faturayı Sil", Theme.ACCENT_DANGER, Theme.FONT_BODY);
+        miDelete.addActionListener(e -> onDeleteBill());
+
+        popupMenu.add(miPay);
+        popupMenu.addSeparator();
+        popupMenu.add(miEdit);
+        popupMenu.add(miDelete);
+        return popupMenu;
+    }
+
+    private JMenuItem createStyledMenuItem(String text, Color fg, Font font) {
+        JMenuItem item = new JMenuItem(text);
+        item.setFont(font);
+        item.setForeground(fg);
+        item.setBackground(Theme.POPUP_BG);
+        item.setOpaque(false);
+        item.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 14));
+        return item;
+    }
+
+    private void updateContextualButtons() {
+        boolean hasSelection = table.getSelectedRow() >= 0;
+        btnMarkPaid.setEnabled(hasSelection);
+        btnEdit.setEnabled(hasSelection);
+        btnDelete.setEnabled(hasSelection);
+    }
+
+    private List<YearMonth> extractAvailableMonths() {
+        Set<YearMonth> set = new HashSet<>();
+        for (Bill b : repository.getBills()) {
+            if (b.getDueDate() != null) {
+                set.add(YearMonth.from(b.getDueDate()));
+            }
+        }
+        List<YearMonth> list = new ArrayList<>(set);
+        list.sort(Comparator.reverseOrder());
+        return list;
+    }
+
+    private void initPeriods(YearMonth preferredSelection) {
+        updatingPeriods = true;
+        try {
+            periodList.clear();
+            cmbPeriodFilter.removeAllItems();
+
+            periodList.add(null);
+            cmbPeriodFilter.addItem("Tüm Aylar");
+
+            for (YearMonth ym : extractAvailableMonths()) {
+                periodList.add(ym);
+                String label = ym.format(SmartAnalyzer.MONTH_FULL_FORMATTER);
+                cmbPeriodFilter.addItem(label.substring(0, 1).toUpperCase(Theme.TR_LOCALE) + label.substring(1));
+            }
+
+            if (preferredSelection != null && periodList.contains(preferredSelection)) {
+                cmbPeriodFilter.setSelectedIndex(periodList.indexOf(preferredSelection));
+                selectedPeriod = preferredSelection;
+            } else {
+                cmbPeriodFilter.setSelectedIndex(0);
+                selectedPeriod = null;
+            }
+        } finally {
+            updatingPeriods = false;
+        }
+    }
+
+    private void onPeriodFilterChanged() {
+        if (updatingPeriods) return;
+        int idx = cmbPeriodFilter.getSelectedIndex();
+        if (idx >= 0 && idx < periodList.size()) {
+            selectedPeriod = periodList.get(idx);
+            applyFilters();
+        }
+    }
+
+    public void refresh() {
+        if (tableModel == null || repository == null) return;
+
+        List<YearMonth> available = extractAvailableMonths();
+        if (available.size() != periodList.size() - 1) {
+            initPeriods(selectedPeriod);
+        }
+
+        int selectedRow = table.getSelectedRow();
+        String selectedId = null;
+        if (selectedRow >= 0) {
+            int modelRow = table.convertRowIndexToModel(selectedRow);
+            selectedId = (String) tableModel.getValueAt(modelRow, 0);
+        }
+
+        tableModel.setRowCount(0);
+        List<Bill> bills = repository.getBills();
+
+        for (Bill b : bills) {
+            tableModel.addRow(new Object[]{
+                    b.getId(),
+                    b.getCategory(),
+                    b.getTitle(),
+                    b.getAmount(),
+                    b.getFormattedDueDate(),
+                    b.getEffectiveStatus(),
+                    b.getDescription()
+            });
+        }
+
+        if (selectedId != null) {
+            for (int i = 0; i < table.getRowCount(); i++) {
+                int modelIdx = table.convertRowIndexToModel(i);
+                if (selectedId.equals(tableModel.getValueAt(modelIdx, 0))) {
+                    table.setRowSelectionInterval(i, i);
+                    break;
+                }
+            }
+        }
+
+        applyFilters();
+        updateContextualButtons();
+    }
+
+    private void applyFilters() {
+        if (rowSorter == null) return;
+
+        String query = txtSearch.getText().trim().toLowerCase(Theme.TR_LOCALE);
+        String selectedCategory = (String) cmbCategoryFilter.getSelectedItem();
+        String selectedStatus = (String) cmbStatusFilter.getSelectedItem();
+        String targetPrefix = (selectedPeriod != null) ? selectedPeriod.toString() : null;
+
+        RowFilter<DefaultTableModel, Object> filter = new RowFilter<DefaultTableModel, Object>() {
+            @Override
+            public boolean include(Entry<? extends DefaultTableModel, ?> entry) {
+                if (targetPrefix != null) {
+                    String dateStr = String.valueOf(entry.getValue(4));
+                    if (!dateStr.startsWith(targetPrefix)) {
+                        return false;
+                    }
+                }
+
+                if (selectedCategory != null && !selectedCategory.equals("Tüm Kategoriler")) {
+                    Object catObj = entry.getValue(1);
+                    String catStr = (catObj instanceof Category) ? ((Category) catObj).getDisplayName() : String.valueOf(catObj);
+                    if (!catStr.equalsIgnoreCase(selectedCategory)) {
+                        return false;
+                    }
+                }
+
+                if (selectedStatus != null && !selectedStatus.equals("Tüm Durumlar")) {
+                    String status = String.valueOf(entry.getValue(5));
+                    if (!status.equalsIgnoreCase(selectedStatus)) {
+                        return false;
+                    }
+                }
+
+                if (!query.isEmpty()) {
+                    String title = String.valueOf(entry.getValue(2)).toLowerCase(Theme.TR_LOCALE);
+                    String desc = String.valueOf(entry.getValue(6)).toLowerCase(Theme.TR_LOCALE);
+                    String date = String.valueOf(entry.getValue(4)).toLowerCase(Theme.TR_LOCALE);
+                    String id = String.valueOf(entry.getValue(0)).toLowerCase(Theme.TR_LOCALE);
+
+                    if (!title.contains(query) && !desc.contains(query) && !date.contains(query) && !id.contains(query)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        };
+
+        rowSorter.setRowFilter(filter);
+        updateFooterStats();
+        updateContextualButtons();
+    }
+
+    private void updateFooterStats() {
+        int visibleRows = table.getRowCount();
+        double sum = 0.0;
+        int overdueCount = 0;
+
+        for (int i = 0; i < visibleRows; i++) {
+            int modelIdx = table.convertRowIndexToModel(i);
+            Object amtObj = tableModel.getValueAt(modelIdx, 3);
+            if (amtObj instanceof Number) {
+                sum += ((Number) amtObj).doubleValue();
+            }
+            Object stObj = tableModel.getValueAt(modelIdx, 5);
+            if (Bill.STATUS_OVERDUE.equals(stObj)) {
+                overdueCount++;
+            }
+        }
+
+        String overdueNote = (overdueCount > 0) ? String.format(" | %d Fatura Gecikmiş", overdueCount) : "";
+        lblFooterStats.setText(String.format("Gösterilen: %d fatura | Filtrelenen Toplam: %s%s",
+                visibleRows, Theme.formatCurrency(sum), overdueNote));
+        if (lblFooterStats.getParent() != null) {
+            lblFooterStats.getParent().revalidate();
+            lblFooterStats.getParent().repaint();
+        }
+    }
+
+    public void openNewBillDialog() {
+        BillDialog dialog = new BillDialog(ownerFrame, null);
+        dialog.showModal();
+        if (dialog.isConfirmed() && dialog.getResultBill() != null) {
+            repository.saveBill(dialog.getResultBill());
+        }
+    }
+
+    public void selectAndOpenBill(String billId) {
+        if (billId == null) return;
+        // Clear filters so the bill is visible
+        txtSearch.setText("");
+        cmbPeriodFilter.setSelectedIndex(0);
+        cmbCategoryFilter.setSelectedIndex(0);
+        cmbStatusFilter.setSelectedIndex(0);
+
+        for (int i = 0; i < table.getRowCount(); i++) {
+            int modelIdx = table.convertRowIndexToModel(i);
+            if (billId.equals(tableModel.getValueAt(modelIdx, 0))) {
+                table.setRowSelectionInterval(i, i);
+                table.scrollRectToVisible(table.getCellRect(i, 0, true));
+                break;
+            }
+        }
+        Bill bill = repository.getBillById(billId);
+        if (bill != null) {
+            BillDialog dialog = new BillDialog(ownerFrame, bill);
+            dialog.showModal();
+            if (dialog.isConfirmed() && dialog.getResultBill() != null) {
+                repository.saveBill(dialog.getResultBill());
+            }
+        }
+    }
+
+    private void onEditBill() {
+        int row = table.getSelectedRow();
+        if (row < 0) return;
+
+        int modelRow = table.convertRowIndexToModel(row);
+        String id = (String) tableModel.getValueAt(modelRow, 0);
+        Bill bill = repository.getBillById(id);
+        if (bill != null) {
+            BillDialog dialog = new BillDialog(ownerFrame, bill);
+            dialog.showModal();
+            if (dialog.isConfirmed() && dialog.getResultBill() != null) {
+                repository.saveBill(dialog.getResultBill());
+            }
+        }
+    }
+
+    private void onMarkAsPaid() {
+        int row = table.getSelectedRow();
+        if (row < 0) return;
+
+        int modelRow = table.convertRowIndexToModel(row);
+        String id = (String) tableModel.getValueAt(modelRow, 0);
+        Bill bill = repository.getBillById(id);
+        if (bill != null) {
+            if (!bill.isPaid()) {
+                bill.setStatus(Bill.STATUS_PAID);
+                repository.saveBill(bill);
+                ModernMessageDialog.show(ownerFrame, "Ödeme Kaydedildi", "'" + bill.getTitle() + "' faturası ödendi olarak işaretlendi.", ModernMessageDialog.Type.SUCCESS);
+            } else {
+                bill.setStatus(Bill.STATUS_PENDING);
+                repository.saveBill(bill);
+                ModernMessageDialog.show(ownerFrame, "Durum Güncellendi", "'" + bill.getTitle() + "' faturası tekrar bekliyor durumuna alındı.", ModernMessageDialog.Type.INFO);
+            }
+        }
+    }
+
+    private void onDeleteBill() {
+        int row = table.getSelectedRow();
+        if (row < 0) return;
+
+        int modelRow = table.convertRowIndexToModel(row);
+        String id = (String) tableModel.getValueAt(modelRow, 0);
+        String title = (String) tableModel.getValueAt(modelRow, 2);
+
+        boolean confirmed = ModernConfirmDialog.show(
+                ownerFrame,
+                "Faturayı Sil",
+                "'" + title + "' başlıklı faturayı kalıcı olarak silmek istediğinize emin misiniz?",
+                "Evet, Sil",
+                ModernButton.Style.DANGER
+        );
+
+        if (confirmed) {
+            repository.deleteBill(id);
+        }
+    }
+
+    public void triggerCopyFixedBills() {
+        List<YearMonth> months = extractAvailableMonths();
+        YearMonth suggested = months.isEmpty() ? YearMonth.now().plusMonths(1) : months.get(0).plusMonths(1);
+
+        String targetInput = ModernInputDialog.show(
+                ownerFrame,
+                "Sabit Faturaları Yeni Aya Kopyala",
+                "Kira, İnternet, Telefon ve Aidat kalemlerinin kopyalanacağı ayı giriniz (YYYY-AA):",
+                suggested.toString()
+        );
+
+        if (targetInput == null || targetInput.trim().isEmpty()) {
+            return;
+        }
+
+        try {
+            YearMonth targetMonth = YearMonth.parse(targetInput.trim());
+            int copied = repository.copyFixedBillsToMonth(targetMonth);
+            if (copied > 0) {
+                ModernMessageDialog.show(ownerFrame, "Sabit Faturalar Kopyalandı",
+                        String.format("%s dönemine %d adet sabit fatura 'Bekliyor' durumuyla eklendi.",
+                                targetMonth.format(SmartAnalyzer.MONTH_FULL_FORMATTER), copied),
+                        ModernMessageDialog.Type.SUCCESS);
+            } else {
+                ModernMessageDialog.show(ownerFrame, "Kopyalanacak Kayıt Yok",
+                        "Bu dönemde tüm sabit faturalar zaten mevcut veya kopyalanacak sabit fatura bulunamadı.",
+                        ModernMessageDialog.Type.INFO);
+            }
+        } catch (Exception ex) {
+            ModernMessageDialog.show(ownerFrame, "Geçersiz Dönem Formatı",
+                    "Lütfen hedef ayı 'YYYY-AA' biçiminde giriniz (Örn: 2026-12).",
+                    ModernMessageDialog.Type.WARNING);
+        }
+    }
+
+    public void triggerImportCsv() {
+        JFileChooser fileChooser = new JFileChooser();
+        fileChooser.setDialogTitle("CSV Dosyasından Fatura İçe Aktar");
+        fileChooser.setFileFilter(new FileNameExtensionFilter("CSV Dosyaları (*.csv)", "csv"));
+
+        int result = fileChooser.showOpenDialog(ownerFrame);
+        if (result == JFileChooser.APPROVE_OPTION) {
+            File selected = fileChooser.getSelectedFile();
+            try {
+                int count = repository.importBillsFromCsv(selected);
+                ModernMessageDialog.show(ownerFrame, "İçe Aktarma Tamamlandı",
+                        count + " adet fatura kaydı başarıyla içe aktarıldı ve kaydedildi.",
+                        ModernMessageDialog.Type.SUCCESS);
+            } catch (Exception ex) {
+                ModernMessageDialog.show(ownerFrame, "İçe Aktarma Hatası",
+                        "CSV dosyası okunurken bir hata oluştu:\n" + ex.getMessage(),
+                        ModernMessageDialog.Type.ERROR);
+            }
+        }
+    }
+
+    public void triggerExportReport() {
+        JFileChooser fileChooser = new JFileChooser();
+        fileChooser.setDialogTitle("Finansal Raporu / CSV Kaydet");
+        fileChooser.setSelectedFile(new File("monetra_raporu_" + DateTimeFormatter.ofPattern("yyyyMMdd_HHmm").format(LocalDateTime.now()) + ".csv"));
+        fileChooser.setFileFilter(new FileNameExtensionFilter("CSV Dosyası (*.csv)", "csv"));
+
+        int userSelection = fileChooser.showSaveDialog(ownerFrame);
+        if (userSelection == JFileChooser.APPROVE_OPTION) {
+            File targetFile = fileChooser.getSelectedFile();
+            if (!targetFile.getName().toLowerCase(Locale.ROOT).endsWith(".csv")) {
+                targetFile = new File(targetFile.getParentFile(), targetFile.getName() + ".csv");
+            }
+
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(targetFile), StandardCharsets.UTF_8))) {
+                writer.write("\uFEFF");
+
+                writer.write("# ========================================================");
+                writer.newLine();
+                writer.write("# MONETRA FİNANSAL RAPOR");
+                writer.newLine();
+                writer.write("# Rapor Tarihi: " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(LocalDateTime.now()));
+                writer.newLine();
+                writer.write("# ========================================================");
+                writer.newLine();
+                writer.newLine();
+
+                List<Bill> all = repository.getBills();
+                double total = all.stream().mapToDouble(Bill::getAmount).sum();
+                double paid = all.stream().filter(Bill::isPaid).mapToDouble(Bill::getAmount).sum();
+                double pending = all.stream().filter(b -> !b.isPaid()).mapToDouble(Bill::getAmount).sum();
+                long overdueCount = all.stream().filter(Bill::isOverdue).count();
+
+                writer.write(String.format(Theme.TR_LOCALE,
+                        "OZET;Toplam Fatura: %d;Toplam Tutar: %.2f TL;Odenen: %.2f TL;Bekleyen: %.2f TL;Gecikmis Adet: %d",
+                        all.size(), total, paid, pending, overdueCount));
+                writer.newLine();
+                writer.newLine();
+
+                writer.write("ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama");
+                writer.newLine();
+
+                for (Bill b : all) {
+                    writer.write(String.join(";",
+                            CsvCodec.escape(b.getId()),
+                            CsvCodec.escape(b.getCategory().getDisplayName()),
+                            CsvCodec.escape(b.getTitle()),
+                            String.format(Theme.TR_LOCALE, "%.2f", b.getAmount()),
+                            CsvCodec.escape(b.getFormattedDueDate()),
+                            CsvCodec.escape(b.getEffectiveStatus()),
+                            CsvCodec.escape(b.getDescription())
+                    ));
+                    writer.newLine();
+                }
+
+                ModernMessageDialog.show(ownerFrame, "Rapor Kaydedildi",
+                        "Finansal rapor başarıyla kaydedildi:\n" + targetFile.getAbsolutePath(),
+                        ModernMessageDialog.Type.SUCCESS);
+
+            } catch (Exception ex) {
+                ModernMessageDialog.show(ownerFrame, "Kayıt Hatası",
+                        "Dosya yazılırken bir hata oluştu: " + ex.getMessage(),
+                        ModernMessageDialog.Type.ERROR);
+            }
+        }
+    }
+}

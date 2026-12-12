@@ -1,0 +1,651 @@
+package com.fatura.analytics;
+
+import com.fatura.model.Bill;
+import com.fatura.model.Category;
+import com.fatura.storage.CsvRepository;
+import com.fatura.ui.Theme;
+
+import java.awt.Color;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
+
+public class SmartAnalyzer {
+    private final CsvRepository repository;
+    public static final DateTimeFormatter MONTH_LABEL_FORMATTER = DateTimeFormatter.ofPattern("MMM yyyy", Theme.TR_LOCALE);
+    public static final DateTimeFormatter MONTH_FULL_FORMATTER = DateTimeFormatter.ofPattern("MMMM yyyy", Theme.TR_LOCALE);
+
+    public static class ProjectionResult {
+        public final double actualSpent;
+        public final double estimatedRemaining;
+        public final double projectedTotal;
+        public final double totalBudget;
+        public final Map<Category, Double> estimatedByCategory;
+        public final List<Category> actualCategories;
+
+        public ProjectionResult(double actualSpent, double estimatedRemaining, double totalBudget,
+                                Map<Category, Double> estimatedByCategory, List<Category> actualCategories) {
+            this.actualSpent = actualSpent;
+            this.estimatedRemaining = estimatedRemaining;
+            this.projectedTotal = actualSpent + estimatedRemaining;
+            this.totalBudget = totalBudget;
+            this.estimatedByCategory = estimatedByCategory;
+            this.actualCategories = actualCategories;
+        }
+    }
+
+    public static class HealthSummary {
+        public final int score;
+        public final String label;
+        public final Color color;
+        public final List<String> bullets;
+
+        public HealthSummary(int score, String label, Color color, List<String> bullets) {
+            this.score = score;
+            this.label = label;
+            this.color = color;
+            this.bullets = bullets;
+        }
+    }
+
+    public SmartAnalyzer(CsvRepository repository) {
+        this.repository = repository;
+    }
+
+    public List<Bill> getAllBills() {
+        return repository.getBills();
+    }
+
+    public List<YearMonth> getAvailableYearMonths() {
+        Set<YearMonth> months = new HashSet<>();
+        for (Bill b : repository.getBills()) {
+            if (b.getDueDate() != null) {
+                months.add(YearMonth.from(b.getDueDate()));
+            }
+        }
+        if (months.isEmpty()) {
+            months.add(YearMonth.now());
+        }
+        List<YearMonth> sorted = new ArrayList<>(months);
+        sorted.sort(Comparator.reverseOrder());
+        return sorted;
+    }
+
+    public YearMonth getCurrentYearMonth() {
+        List<YearMonth> available = getAvailableYearMonths();
+        return available.isEmpty() ? YearMonth.now() : available.get(0);
+    }
+
+    public List<Bill> getBillsForPeriod(YearMonth yearMonth) {
+        if (yearMonth == null) {
+            return repository.getBills();
+        }
+        return repository.getBills().stream()
+                .filter(b -> b.getDueDate() != null && YearMonth.from(b.getDueDate()).equals(yearMonth))
+                .collect(Collectors.toList());
+    }
+
+    // --- CENTRAL PERIOD METRICS ---
+
+    public double getSpendingForPeriod(YearMonth period) {
+        return getBillsForPeriod(period).stream()
+                .mapToDouble(Bill::getAmount)
+                .sum();
+    }
+
+    public double getTotalMonthlyBudget() {
+        return repository.getBudgetLimits().values().stream()
+                .mapToDouble(b -> b.getMonthlyLimit())
+                .sum();
+    }
+
+    public double getBudgetLimit(Category category) {
+        return repository.getBudgetLimit(category);
+    }
+
+    public double getBudgetUsagePercentage(YearMonth period) {
+        double totalBudget = getTotalMonthlyBudget();
+        if (totalBudget <= 0) return 0.0;
+        return (getSpendingForPeriod(period) / totalBudget) * 100.0;
+    }
+
+    public Map.Entry<Category, Double> getHighestExpenseCategoryForPeriod(YearMonth period) {
+        Map<Category, Double> categoryMap = getCategorySpendingForPeriod(period);
+        if (categoryMap.isEmpty()) {
+            return new AbstractMap.SimpleEntry<>(Category.DIGER, 0.0);
+        }
+        return categoryMap.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .orElse(new AbstractMap.SimpleEntry<>(Category.DIGER, 0.0));
+    }
+
+    public int getPendingBillsCountForPeriod(YearMonth period) {
+        return (int) getBillsForPeriod(period).stream()
+                .filter(b -> !b.isPaid())
+                .count();
+    }
+
+    public double getPendingBillsTotalForPeriod(YearMonth period) {
+        return getBillsForPeriod(period).stream()
+                .filter(b -> !b.isPaid())
+                .mapToDouble(Bill::getAmount)
+                .sum();
+    }
+
+    public int getOverdueBillsCount() {
+        return (int) repository.getBills().stream()
+                .filter(Bill::isOverdue)
+                .count();
+    }
+
+    public double getOverdueBillsTotal() {
+        return repository.getBills().stream()
+                .filter(Bill::isOverdue)
+                .mapToDouble(Bill::getAmount)
+                .sum();
+    }
+
+    public Map<Category, Double> getCategorySpendingForPeriod(YearMonth period) {
+        List<Bill> bills = getBillsForPeriod(period);
+        Map<Category, Double> map = new EnumMap<>(Category.class);
+
+        for (Category cat : Category.values()) {
+            map.put(cat, 0.0);
+        }
+
+        for (Bill b : bills) {
+            map.put(b.getCategory(), map.get(b.getCategory()) + b.getAmount());
+        }
+        return map;
+    }
+
+    public static class MonthlyBarStats {
+        public final String label;
+        public final double total;
+        public final int billCount;
+        public final String topCategoryName;
+        public final double topCategoryAmount;
+
+        public MonthlyBarStats(String label, double total, int billCount, String topCategoryName, double topCategoryAmount) {
+            this.label = label;
+            this.total = total;
+            this.billCount = billCount;
+            this.topCategoryName = topCategoryName;
+            this.topCategoryAmount = topCategoryAmount;
+        }
+    }
+
+    public List<MonthlyBarStats> getMonthlyBarStats(int count, boolean excludeRent) {
+        YearMonth current = getCurrentYearMonth();
+        List<MonthlyBarStats> result = new ArrayList<>();
+
+        for (int i = count - 1; i >= 0; i--) {
+            YearMonth ym = current.minusMonths(i);
+            String label = ym.format(MONTH_LABEL_FORMATTER);
+            List<Bill> filtered = getBillsForPeriod(ym).stream()
+                    .filter(b -> !excludeRent || b.getCategory() != Category.KIRA)
+                    .collect(Collectors.toList());
+
+            double total = filtered.stream().mapToDouble(Bill::getAmount).sum();
+            int billCount = filtered.size();
+
+            Map<Category, Double> byCat = new EnumMap<>(Category.class);
+            for (Bill b : filtered) {
+                byCat.merge(b.getCategory(), b.getAmount(), Double::sum);
+            }
+            Map.Entry<Category, Double> top = byCat.entrySet().stream()
+                    .max(Map.Entry.comparingByValue())
+                    .orElse(null);
+
+            String topName = (top != null) ? top.getKey().getDisplayName() : "-";
+            double topAmt = (top != null) ? top.getValue() : 0.0;
+            result.add(new MonthlyBarStats(label, total, billCount, topName, topAmt));
+        }
+
+        return result;
+    }
+
+    public Map<String, Double> getMonthlySpendingTrend(int count) {
+        return getMonthlySpendingTrend(count, false);
+    }
+
+    public Map<String, Double> getMonthlySpendingTrend(int count, boolean excludeRent) {
+        YearMonth current = getCurrentYearMonth();
+        Map<String, Double> result = new LinkedHashMap<>();
+
+        for (int i = count - 1; i >= 0; i--) {
+            YearMonth ym = current.minusMonths(i);
+            String label = ym.format(MONTH_LABEL_FORMATTER);
+            double total = getBillsForPeriod(ym).stream()
+                    .filter(b -> !excludeRent || b.getCategory() != Category.KIRA)
+                    .mapToDouble(Bill::getAmount)
+                    .sum();
+            result.put(label, total);
+        }
+
+        return result;
+    }
+
+    // --- CATEGORY BUDGET STATUSES FOR PERIOD (Sorted by percentage descending) ---
+
+    public List<CategoryBudgetStatus> getCategoryBudgetStatusesForPeriod(YearMonth period) {
+        Map<Category, Double> spentMap = getCategorySpendingForPeriod(period);
+        List<CategoryBudgetStatus> statuses = new ArrayList<>();
+
+        for (Category cat : Category.values()) {
+            double spent = spentMap.getOrDefault(cat, 0.0);
+            double limit = repository.getBudgetLimit(cat);
+            statuses.add(new CategoryBudgetStatus(cat, spent, limit));
+        }
+
+        // Sort strictly from highest percentage (most critical) to lowest
+        statuses.sort((a, b) -> {
+            int cmp = Double.compare(b.getPercentage(), a.getPercentage());
+            if (cmp != 0) return cmp;
+            return Double.compare(b.getSpent(), a.getSpent());
+        });
+
+        return statuses;
+    }
+
+    // --- CATEGORY-BASED REALISTIC MONTH-END PROJECTION ---
+
+    public ProjectionResult calculateMonthEndProjection(YearMonth targetMonth) {
+        YearMonth month = (targetMonth != null) ? targetMonth : getCurrentYearMonth();
+        List<Bill> allBills = repository.getBills();
+        List<Bill> monthBills = getBillsForPeriod(month);
+
+        double actualSpent = monthBills.stream().mapToDouble(Bill::getAmount).sum();
+        double totalBudget = getTotalMonthlyBudget();
+
+        Set<Category> presentCategories = monthBills.stream()
+                .map(Bill::getCategory)
+                .collect(Collectors.toSet());
+
+        List<Category> actualCategories = new ArrayList<>();
+        Map<Category, Double> estimatedByCategory = new EnumMap<>(Category.class);
+        double estimatedRemaining = 0.0;
+
+        for (Category cat : Category.values()) {
+            if (presentCategories.contains(cat)) {
+                actualCategories.add(cat);
+                continue;
+            }
+
+            // Check if category is active historically before targetMonth; compute last 3 months moving average
+            Map<YearMonth, Double> historicalMonthlyTotals = new TreeMap<>(Comparator.reverseOrder());
+            for (Bill b : allBills) {
+                if (b.getCategory() == cat && b.getDueDate() != null) {
+                    YearMonth ym = YearMonth.from(b.getDueDate());
+                    if (ym.isBefore(month)) {
+                        historicalMonthlyTotals.merge(ym, b.getAmount(), Double::sum);
+                    }
+                }
+            }
+
+            if (!historicalMonthlyTotals.isEmpty()) {
+                double avg3Months = historicalMonthlyTotals.values().stream()
+                        .limit(3)
+                        .mapToDouble(Double::doubleValue)
+                        .average()
+                        .orElse(0.0);
+                if (avg3Months > 0) {
+                    estimatedByCategory.put(cat, avg3Months);
+                    estimatedRemaining += avg3Months;
+                }
+            }
+        }
+
+        return new ProjectionResult(actualSpent, estimatedRemaining, totalBudget, estimatedByCategory, actualCategories);
+    }
+
+    // --- FINANCIAL HEALTH SCORE (0–100) + 3-BULLET SUMMARY ---
+
+    public HealthSummary evaluateFinancialHealth(YearMonth period) {
+        List<Bill> allBills = repository.getBills();
+        if (allBills.isEmpty()) {
+            return new HealthSummary(
+                    100,
+                    "Mükemmel",
+                    Theme.ACCENT_GREEN,
+                    Arrays.asList(
+                            "Bütçe Uyumu: Henüz fatura kaydı girilmedi (%0,0 kullanım)",
+                            "Ödeme Disiplini: Gecikmiş fatura bulunmuyor",
+                            "Harcama Oynaklığı: Veri bekleniyor (Stabil)"
+                    )
+            );
+        }
+
+        int score = 100;
+
+        // 1. Budget compliance ratio
+        double usagePct = getBudgetUsagePercentage(period);
+        List<CategoryBudgetStatus> statuses = getCategoryBudgetStatusesForPeriod(period);
+        long dangerCount = statuses.stream().filter(s -> s.getLevel() == CategoryBudgetStatus.Level.DANGER).count();
+        long warningCount = statuses.stream().filter(s -> s.getLevel() == CategoryBudgetStatus.Level.WARNING).count();
+
+        if (usagePct > 100.0) {
+            score -= Math.min(30, (int) Math.round((usagePct - 100.0) * 1.2));
+        } else if (usagePct > 90.0) {
+            score -= 5;
+        }
+        score -= (int) Math.min(24, dangerCount * 8 + warningCount * 3);
+
+        // 2. Overdue bills count
+        int overdueCount = getOverdueBillsCount();
+        double overdueTotal = getOverdueBillsTotal();
+        score -= Math.min(30, overdueCount * 10);
+
+        // 3. Monthly spending volatility (category jumps >= 25% + variable month-over-month swing)
+        double maxAnomalyPct = 0.0;
+        Category maxAnomalyCat = null;
+        int anomalyCount = 0;
+        Map<Category, List<Bill>> billsByCat = allBills.stream().collect(Collectors.groupingBy(Bill::getCategory));
+        for (Map.Entry<Category, List<Bill>> entry : billsByCat.entrySet()) {
+            List<Bill> list = new ArrayList<>(entry.getValue());
+            if (list.size() < 2) continue;
+            list.sort(Comparator.comparing(Bill::getDueDate));
+            Bill latest = list.get(list.size() - 1);
+            double prevAvg = list.subList(0, list.size() - 1).stream().mapToDouble(Bill::getAmount).average().orElse(0.0);
+            if (prevAvg > 0) {
+                double pctInc = ((latest.getAmount() - prevAvg) / prevAvg) * 100.0;
+                if (pctInc >= 25.0) {
+                    anomalyCount++;
+                    if (pctInc > maxAnomalyPct) {
+                        maxAnomalyPct = pctInc;
+                        maxAnomalyCat = entry.getKey();
+                    }
+                }
+            }
+        }
+        score -= Math.min(20, anomalyCount * 7);
+
+        score = Math.max(10, Math.min(100, score));
+        String label = getHealthScoreLabel(score);
+        Color color = getHealthScoreColor(score);
+
+        // Build 3 concise summary bullets
+        String bullet1;
+        if (dangerCount > 0) {
+            bullet1 = String.format("Bütçe Uyumu: %s toplam kullanım • %d kategori limit aşımında",
+                    Theme.formatPercent(usagePct), dangerCount);
+        } else if (warningCount > 0) {
+            bullet1 = String.format("Bütçe Uyumu: %s kullanım • %d değişken kalem eşikte",
+                    Theme.formatPercent(usagePct), warningCount);
+        } else {
+            bullet1 = String.format("Bütçe Uyumu: %s kullanım • Tüm kategoriler limit dahilinde",
+                    Theme.formatPercent(usagePct));
+        }
+
+        String bullet2;
+        if (overdueCount > 0) {
+            bullet2 = String.format("Ödeme Durumu: %d gecikmiş fatura (%s)",
+                    overdueCount, Theme.formatCurrency(overdueTotal));
+        } else {
+            int pending = getPendingBillsCountForPeriod(period);
+            bullet2 = pending > 0
+                    ? String.format("Ödeme Durumu: Gecikme yok • %d bekleyen fatura", pending)
+                    : "Ödeme Durumu: Tüm faturalar zamanında ödendi";
+        }
+
+        String bullet3;
+        if (maxAnomalyCat != null) {
+            bullet3 = String.format("Harcama Oynaklığı: Yüksek (%s %s sıçrama)",
+                    maxAnomalyCat.getDisplayName(), Theme.formatSignedPercent(maxAnomalyPct));
+        } else {
+            bullet3 = "Harcama Oynaklığı: Düşük • Önceki aylarla dengeli";
+        }
+
+        return new HealthSummary(score, label, color, Arrays.asList(bullet1, bullet2, bullet3));
+    }
+
+    public int getFinancialHealthScore(YearMonth period) {
+        return evaluateFinancialHealth(period).score;
+    }
+
+    public String getHealthScoreLabel(int score) {
+        if (score >= 85) return "Mükemmel";
+        if (score >= 70) return "İyi";
+        if (score >= 50) return "Dikkat";
+        return "Riskli";
+    }
+
+    public Color getHealthScoreColor(int score) {
+        if (score >= 85) return Theme.ACCENT_GREEN;
+        if (score >= 70) return Theme.PRIMARY_BLUE;
+        if (score >= 50) return Theme.ACCENT_WARNING;
+        return Theme.ACCENT_DANGER;
+    }
+
+    public double getDailyAverageSpending(YearMonth period) {
+        double total = getSpendingForPeriod(period);
+        if (total <= 0) return 0.0;
+        if (period == null) {
+            List<Bill> all = repository.getBills();
+            if (all.isEmpty()) return 0.0;
+            java.time.LocalDate minDate = all.stream().map(Bill::getDueDate).min(Comparator.naturalOrder()).orElse(java.time.LocalDate.now());
+            java.time.LocalDate maxDate = all.stream().map(Bill::getDueDate).max(Comparator.naturalOrder()).orElse(java.time.LocalDate.now());
+            long days = Math.max(1, ChronoUnit.DAYS.between(minDate, maxDate) + 1);
+            return total / days;
+        }
+        return total / period.lengthOfMonth();
+    }
+
+    // --- INTERACTIVE SAVINGS SIMULATOR ---
+
+    public double calculateSimulatedSavings(YearMonth period, Map<Category, Double> reductionPercentages) {
+        Map<Category, Double> currentSpent = getCategorySpendingForPeriod(period);
+        double totalSavings = 0.0;
+        for (Map.Entry<Category, Double> entry : currentSpent.entrySet()) {
+            double pct = (reductionPercentages != null) ? reductionPercentages.getOrDefault(entry.getKey(), 0.0) : 0.0;
+            totalSavings += entry.getValue() * (pct / 100.0);
+        }
+        return Math.max(0.0, totalSavings);
+    }
+
+    public double calculateSimulatedSpending(YearMonth period, Map<Category, Double> reductionPercentages) {
+        return Math.max(0.0, getSpendingForPeriod(period) - calculateSimulatedSavings(period, reductionPercentages));
+    }
+
+    // --- DYNAMIC DATA-DRIVEN INSIGHTS ENGINE ---
+
+    public List<Insight> generateInsights() {
+        return generateInsightsForPeriod(getCurrentYearMonth());
+    }
+
+    public List<Insight> generateInsightsForPeriod(YearMonth period) {
+        List<Insight> insights = new ArrayList<>();
+        List<Bill> allBills = repository.getBills();
+        if (allBills.isEmpty()) {
+            return insights;
+        }
+        YearMonth activeMonth = (period != null) ? period : getCurrentYearMonth();
+
+        // 1. DYNAMIC ANOMALY DETECTION (using exact historical CSV figures)
+        Map<Category, List<Bill>> billsByCategory = allBills.stream()
+                .filter(b -> b.getDueDate() != null)
+                .collect(Collectors.groupingBy(Bill::getCategory));
+
+        for (Map.Entry<Category, List<Bill>> entry : billsByCategory.entrySet()) {
+            Category cat = entry.getKey();
+            List<Bill> list = new ArrayList<>(entry.getValue());
+            if (list.size() < 2) continue;
+
+            list.sort(Comparator.comparing(Bill::getDueDate));
+            Bill latestBill = list.get(list.size() - 1);
+            List<Bill> priorBills = list.subList(0, list.size() - 1);
+
+            double prevAvg = priorBills.stream().mapToDouble(Bill::getAmount).average().orElse(0.0);
+            Bill immediatePrev = priorBills.get(priorBills.size() - 1);
+
+            if (prevAvg > 0) {
+                double diff = latestBill.getAmount() - prevAvg;
+                double pctIncrease = (diff / prevAvg) * 100.0;
+
+                if (pctIncrease >= 25.0) {
+                    String title = String.format("Anormal Artış: %s (%s)",
+                            cat.getDisplayName(), Theme.formatSignedPercent(pctIncrease));
+                    String specificAdvice = buildDynamicAnomalyAdvice(cat, immediatePrev.getAmount(), latestBill.getAmount(), prevAvg, pctIncrease);
+                    insights.add(new Insight(Insight.Type.ANOMALY, Insight.Severity.DANGER, title, specificAdvice, cat));
+                }
+            }
+        }
+
+        // 2. OVERDUE BILLS ALERT (real CSV overdue bills)
+        List<Bill> overdueBills = allBills.stream()
+                .filter(Bill::isOverdue)
+                .sorted(Comparator.comparing(Bill::getDueDate))
+                .collect(Collectors.toList());
+
+        if (!overdueBills.isEmpty()) {
+            double overdueSum = overdueBills.stream().mapToDouble(Bill::getAmount).sum();
+            String names = overdueBills.stream()
+                    .map(b -> b.getTitle() + " (" + Theme.formatCurrency(b.getAmount()) + ", vade: " + b.getFormattedDueDate() + ")")
+                    .collect(Collectors.joining("; "));
+            String title = String.format("Gecikmiş Fatura Alarmı: %d Adet (%s)", overdueBills.size(), Theme.formatCurrency(overdueSum));
+            String msg = String.format("Son ödeme tarihi geçmiş ve henüz ödenmemiş faturalarınız bulunuyor: %s. Gecikme faizi ve kesinti yaşamamak için öncelikli ödeme yapınız.", names);
+            insights.add(new Insight(Insight.Type.BUDGET_EXCEEDED, Insight.Severity.DANGER, title, msg, null));
+        }
+
+        // 3. SMART BUDGET LIMIT & TARIFF WARNINGS
+        for (CategoryBudgetStatus status : getCategoryBudgetStatusesForPeriod(activeMonth)) {
+            if (status.getLevel() == CategoryBudgetStatus.Level.DANGER) {
+                String title = String.format("Kritik Bütçe Aşımı: %s (%s)",
+                        status.getCategory().getDisplayName(), Theme.formatPercent(status.getPercentage()));
+                String msg = buildDynamicBudgetOverrunMessage(status);
+                insights.add(new Insight(Insight.Type.BUDGET_EXCEEDED, Insight.Severity.DANGER, title, msg, status.getCategory()));
+            } else if (status.getLevel() == CategoryBudgetStatus.Level.WARNING) {
+                String title = String.format("Değişken Gider Eşiği: %s (%s)",
+                        status.getCategory().getDisplayName(), Theme.formatPercent(status.getPercentage()));
+                String msg = String.format(
+                        "%s kategorisinde %s harcama ile %s aylık bütçesinin %s seviyesine ulaşıldı. Dönem sonuna kadar kalan güvenli pay: %s.",
+                        status.getCategory().getDisplayName(),
+                        Theme.formatCurrency(status.getSpent()),
+                        Theme.formatCurrency(status.getLimit()),
+                        Theme.formatPercent(status.getPercentage()),
+                        Theme.formatCurrency(status.getRemaining())
+                );
+                insights.add(new Insight(Insight.Type.BUDGET_WARNING, Insight.Severity.WARNING, title, msg, status.getCategory()));
+            }
+        }
+
+        // 4. CATEGORY-BASED REALISTIC MONTH-END PROJECTION
+        ProjectionResult proj = calculateMonthEndProjection(activeMonth);
+        if (proj.projectedTotal > 0) {
+            double diffFromBudget = proj.projectedTotal - proj.totalBudget;
+            String monthName = activeMonth.format(MONTH_FULL_FORMATTER);
+            String title = String.format("%s Ay Sonu Projeksiyonu: %s",
+                    capitalizeFirst(monthName), Theme.formatCurrency(proj.projectedTotal));
+
+            StringBuilder sb = new StringBuilder();
+            sb.append(String.format("Mevcut girilen %d kategorinin gerçek toplamı %s (1x). ",
+                    proj.actualCategories.size(), Theme.formatCurrency(proj.actualSpent)));
+
+            if (proj.estimatedRemaining > 0) {
+                String estCats = proj.estimatedByCategory.entrySet().stream()
+                        .map(e -> e.getKey().getDisplayName() + ": ~" + Theme.formatCurrency(e.getValue()))
+                        .collect(Collectors.joining(", "));
+                sb.append(String.format("Henüz faturası girilmeyen aktif kalemler için 3 aylık ortalama (+%s -> %s) eklendi. ",
+                        Theme.formatCurrency(proj.estimatedRemaining), estCats));
+            } else {
+                sb.append("Tüm aktif kategorilerin faturası girildiği için ek tahmini yük eklenmedi. ");
+            }
+
+            Insight.Severity sev;
+            if (proj.totalBudget > 0 && diffFromBudget > 0) {
+                sev = Insight.Severity.WARNING;
+                sb.append(String.format("Toplam %s bütçe hedefinin %s üzerinde kapanış bekleniyor.",
+                        Theme.formatCurrency(proj.totalBudget), Theme.formatCurrency(diffFromBudget)));
+            } else if (proj.totalBudget > 0) {
+                sev = Insight.Severity.INFO;
+                sb.append(String.format("Toplam %s aylık bütçe limitinin %s altında dengeli kapanış öngörülüyor.",
+                        Theme.formatCurrency(proj.totalBudget), Theme.formatCurrency(-diffFromBudget)));
+            } else {
+                sev = Insight.Severity.INFO;
+            }
+
+            insights.add(new Insight(Insight.Type.FORECAST, sev, title, sb.toString(), null));
+        }
+
+        // 5. DYNAMIC EXPENSE STRUCTURE INSIGHT (Real CSV ratio analysis)
+        Map<Category, Double> catSpent = getCategorySpendingForPeriod(activeMonth);
+        double totalMonthSpent = catSpent.values().stream().mapToDouble(Double::doubleValue).sum();
+        if (totalMonthSpent > 0) {
+            double fixedTotal = 0.0;
+            double variableTotal = 0.0;
+            for (Map.Entry<Category, Double> e : catSpent.entrySet()) {
+                if (e.getKey().isFixedCost()) fixedTotal += e.getValue();
+                else variableTotal += e.getValue();
+            }
+            double fixedShare = (fixedTotal / totalMonthSpent) * 100.0;
+            double varShare = (variableTotal / totalMonthSpent) * 100.0;
+            double potentialCut15 = variableTotal * 0.15;
+
+            String title = String.format("Gider Yapısı Analizi: %s Sabit / %s Değişken",
+                    Theme.formatPercent(fixedShare), Theme.formatPercent(varShare));
+            String msg = String.format(
+                    "%s döneminde toplam %s harcamanın %s tutarı sabit sözleşmelerden (Kira, İnternet, Telefon), %s tutarı ise yönetilebilir değişken giderlerden oluşuyor. Değişken kalemlerde %%15 iyileştirme aylık %s (yıllık %s) nakit kazancı sağlar.",
+                    capitalizeFirst(activeMonth.format(MONTH_FULL_FORMATTER)),
+                    Theme.formatCurrency(totalMonthSpent),
+                    Theme.formatCurrency(fixedTotal),
+                    Theme.formatCurrency(variableTotal),
+                    Theme.formatCurrency(potentialCut15),
+                    Theme.formatCurrency(potentialCut15 * 12.0)
+            );
+            insights.add(new Insight(Insight.Type.SAVINGS_TIP, Insight.Severity.SUCCESS, title, msg, null));
+        }
+
+        return insights;
+    }
+
+    private String buildDynamicAnomalyAdvice(Category cat, double prevAmount, double latestAmount, double avg, double pctIncrease) {
+        double delta = latestAmount - prevAmount;
+        double estSave15 = latestAmount * 0.15;
+        switch (cat) {
+            case DOGALGAZ:
+                return String.format(
+                        "Doğalgaz harcamanız bir önceki döneme göre %s -> %s (+%s | geçmiş ort. %s, %s artış) sıçradı. Kombi oda termostatını 1°C düşürmek (%%7), gece modunu aktif etmek ve petek havası/yalıtım kontrolü ile yaklaşık %s/ay tasarruf edilebilir.",
+                        Theme.formatCurrency(prevAmount), Theme.formatCurrency(latestAmount),
+                        Theme.formatCurrency(delta), Theme.formatCurrency(avg),
+                        Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(estSave15)
+                );
+            case ELEKTRIK:
+                return String.format(
+                        "Elektrik faturanız %s -> %s (%s artış, geçmiş ort. %s) seviyesine yükseldi. Klima/ısıtıcı kaynaklı bu artış yüksek kademe birim fiyatına yol açabilir; yoğun tüketimli cihazları düşük tarifeye kaydırmak aylık ~%s kazanç sağlar.",
+                        Theme.formatCurrency(prevAmount), Theme.formatCurrency(latestAmount),
+                        Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(avg),
+                        Theme.formatCurrency(estSave15)
+                );
+            default:
+                return String.format(
+                        "%s faturanız önceki tutar olan %s seviyesinden %s tutarına (+%s | %s) yükseldi. Kullanım dökümünü ve tarife kalemlerini inceleyerek aylık ~%s iyileştirme potansiyeli yakalayabilirsiniz.",
+                        cat.getDisplayName(), Theme.formatCurrency(prevAmount), Theme.formatCurrency(latestAmount),
+                        Theme.formatCurrency(delta), Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(estSave15)
+                );
+        }
+    }
+
+    private String buildDynamicBudgetOverrunMessage(CategoryBudgetStatus status) {
+        Category cat = status.getCategory();
+        if (cat == Category.ELEKTRIK) {
+            return String.format(
+                    "Elektrik harcamanız (%s), belirlenen %s bütçe limitini %s (%s) aştı. Kademeli elektrik tarifesinde aylık yüksek tüketim dilimine girildiği için birim kWh maliyeti yükselmektedir; bekleme (standby) ve ısıtıcı tüketimini düşürmeniz önerilir.",
+                    Theme.formatCurrency(status.getSpent()), Theme.formatCurrency(status.getLimit()),
+                    Theme.formatCurrency(status.getOverrun()), Theme.formatPercent(status.getPercentage())
+            );
+        }
+        return String.format(
+                "%s kategorisinde %s harcama yapılarak %s aylık limit %s (%s) aşıldı. Gelecek ay için harcama tavanını gözden geçirmeniz veya tüketimi kısıtlamanız önerilir.",
+                cat.getDisplayName(), Theme.formatCurrency(status.getSpent()),
+                Theme.formatCurrency(status.getLimit()), Theme.formatCurrency(status.getOverrun()),
+                Theme.formatPercent(status.getPercentage())
+        );
+    }
+
+    private String capitalizeFirst(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return s.substring(0, 1).toUpperCase(Theme.TR_LOCALE) + s.substring(1);
+    }
+}
