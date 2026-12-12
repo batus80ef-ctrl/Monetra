@@ -1,12 +1,18 @@
-﻿ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama
-CK-202611;Elektrik;CK Boğaziçi Elektrik;1450;15.11.2026;Bekliyor;Kasım ayı elektrik faturası (Klima ve ısıtıcı kullanımı yüksek)
-CK-202610;Elektrik;CK Boğaziçi Elektrik;920;16.10.2026;Ödendi;Ekim ayı elektrik faturası
-CK-202609;Elektrik;CK Boğaziçi Elektrik;880;15.09.2026;Ödendi;Eylül ayı faturası
-ISKI-202611;Su;İSKİ Su Faturası;420;20.11.2026;Bekliyor;Kasım ayı su kullanımı
-ISKI-202610;Su;İSKİ Su Faturası;390;19.10.2026;Ödendi;Ekim ayı su kullanımı
-IGDAS-202611;Doğalgaz;İGDAŞ Doğalgaz;2350;25.11.2026;Bekliyor;Kış başlangıcı kombi tüketimi
-IGDAS-202610;Doğalgaz;İGDAŞ Doğalgaz;750;24.10.2026;Ödendi;Ekim ayı sıcak su ve ocak
-TNET-202611;İnternet;TurkNet GigaFiber 1000;599,9;5.11.2026;Ödendi;Sabit ev interneti
-TCEL-202611;Telefon;Turkcell Platinum 30GB;480;8.11.2026;Ödendi;Mobil hat faturası
-KIRA-202611;Kira;Konut Kirası;18500;1.11.2026;Ödendi;Banka havalesi ile ödendi
-AIDAT-202611;Diğer;Site Yönetim Aidatı;1250;3.11.2026;Ödendi;Site aidatı ve güvenlik
+﻿ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari
+CK-202611;Elektrik;CK Boğaziçi Elektrik;1450,00;2026-11-15;Bekliyor;Kasım ayı elektrik faturası (Klima ve ısıtıcı kullanımı yüksek);Kredi Kartı;460
+CK-202610;Elektrik;CK Boğaziçi Elektrik;920,00;2026-10-16;Ödendi;Ekim ayı elektrik faturası;Otomatik Talimat;320
+CK-202609;Elektrik;CK Boğaziçi Elektrik;880,00;2026-09-15;Ödendi;Eylül ayı faturası;Otomatik Talimat;310
+CK-202608;Elektrik;CK Boğaziçi Elektrik;960,00;2026-08-15;Ödendi;Ağustos ayı yaz klima tüketimi;Otomatik Talimat;340
+CK-202607;Elektrik;CK Boğaziçi Elektrik;840,00;2026-07-15;Ödendi;Temmuz ayı elektrik faturası;Otomatik Talimat;300
+ISKI-202611;Su;İSKİ Su Faturası;420,00;2026-11-20;Bekliyor;Kasım ayı su kullanımı;Kredi Kartı;18
+ISKI-202610;Su;İSKİ Su Faturası;390,00;2026-10-19;Ödendi;Ekim ayı su kullanımı;Otomatik Talimat;17
+ISKI-202608;Su;İSKİ Su Faturası;410,00;2026-08-18;Ödendi;Ağustos ayı su faturası;Otomatik Talimat;18
+ISKI-202607;Su;İSKİ Su Faturası;395,00;2026-07-18;Ödendi;Temmuz ayı su faturası;Otomatik Talimat;17
+IGDAS-202611;Doğalgaz;İGDAŞ Doğalgaz;2350,00;2026-11-25;Bekliyor;Kış başlangıcı kombi tüketimi;Kredi Kartı;275
+IGDAS-202610;Doğalgaz;İGDAŞ Doğalgaz;750,00;2026-10-24;Ödendi;Ekim ayı sıcak su ve ocak;Otomatik Talimat;115
+IGDAS-202608;Doğalgaz;İGDAŞ Doğalgaz;280,00;2026-08-24;Ödendi;Ağustos ayı sıcak su ve ocak;Otomatik Talimat;45
+IGDAS-202607;Doğalgaz;İGDAŞ Doğalgaz;260,00;2026-07-24;Ödendi;Temmuz ayı sıcak su ve ocak;Otomatik Talimat;42
+TNET-202611;İnternet;TurkNet GigaFiber 1000;599,90;2026-11-05;Ödendi;Sabit ev interneti;Otomatik Talimat;0
+TCEL-202611;Telefon;Turkcell Platinum 30GB;480,00;2026-11-08;Ödendi;Mobil hat faturası;Otomatik Talimat;0
+KIRA-202611;Kira;Konut Kirası;18500,00;2026-11-01;Ödendi;Banka havalesi ile ödendi;Banka Havalesi;0
+AIDAT-202611;Diğer;Site Yönetim Aidatı;1250,00;2026-11-03;Ödendi;Site aidatı ve güvenlik;Otomatik Talimat;0

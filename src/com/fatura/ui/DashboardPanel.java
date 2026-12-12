@@ -6,6 +6,7 @@ import com.fatura.model.Category;
 import com.fatura.storage.CsvRepository;
 import com.fatura.ui.components.*;
 import com.fatura.ui.dialog.BillDialog;
+import com.fatura.ui.dialog.IncomeDialog;
 
 import javax.swing.*;
 import java.awt.*;
@@ -28,6 +29,11 @@ public class DashboardPanel extends JPanel {
     private KpiCard kpiHighestCategory;
     private KpiCard kpiBudgetUsage;
     private KpiCard kpiPendingBills;
+
+    private JLabel lblMonthlyIncomeVal;
+    private JLabel lblNetCashVal;
+    private JLabel lblSavingsRateVal;
+    private Runnable onNavigateToInsights;
 
     private CustomChartPanel chartPanel;
     private JPanel alertBannerPanel;
@@ -88,6 +94,10 @@ public class DashboardPanel extends JPanel {
         cmbPeriod.addActionListener(e -> onPeriodSelected());
         actionBox.add(cmbPeriod);
 
+        ModernButton btnAddIncome = new ModernButton("Gelir Ekle", ModernButton.Style.SECONDARY, VectorIcon.Type.WALLET);
+        btnAddIncome.addActionListener(e -> openIncomeDialog());
+        actionBox.add(btnAddIncome);
+
         ModernButton btnQuickAdd = new ModernButton("Yeni Fatura Ekle", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnQuickAdd.addActionListener(e -> {
             BillDialog dialog = new BillDialog(ownerFrame, null);
@@ -112,8 +122,8 @@ public class DashboardPanel extends JPanel {
         JPanel kpiRow = new JPanel(new GridLayout(1, 4, 12, 0));
         kpiRow.setOpaque(false);
         kpiRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 146));
-        kpiRow.setPreferredSize(new Dimension(0, 146));
+        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 128));
+        kpiRow.setPreferredSize(new Dimension(0, 128));
 
         kpiTotalSpent = new KpiCard("Toplam Harcama", Theme.formatCurrency(0.0), "Seçili dönem toplamı", Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET);
         kpiHighestCategory = new KpiCard("En Yüksek Kategori", "-", "En fazla harcanan kalem", Theme.ACCENT_PURPLE, VectorIcon.Type.ANALYTICS);
@@ -126,20 +136,40 @@ public class DashboardPanel extends JPanel {
         kpiRow.add(kpiPendingBills);
 
         contentContainer.add(kpiRow);
-        contentContainer.add(Box.createVerticalStrut(14));
+        contentContainer.add(Box.createVerticalStrut(8));
 
-        // 2. Alert & Anomaly Notification Banner (wraps text cleanly without overflowing width)
+        // 1b. Income, Net Cash Flow & Savings Rate Glass Strip
+        GlassCard cashflowStrip = new GlassCard(8);
+        cashflowStrip.setCornerRadius(14);
+        cashflowStrip.setHoverEnabled(true);
+        cashflowStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        cashflowStrip.setPreferredSize(new Dimension(0, 44));
+        cashflowStrip.setLayout(new GridLayout(1, 3, 14, 0));
+
+        lblMonthlyIncomeVal = new JLabel(Theme.formatCurrency(0.0));
+        lblNetCashVal = new JLabel(Theme.formatCurrency(0.0));
+        lblSavingsRateVal = new JLabel(Theme.formatPercent(0.0));
+
+        cashflowStrip.add(buildCashflowCell("Aylık Gelir", lblMonthlyIncomeVal, Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET));
+        cashflowStrip.add(buildCashflowCell("Net Kalan Nakit (Gelir - Gider)", lblNetCashVal, Theme.ACCENT_GREEN, VectorIcon.Type.SAVINGS));
+        cashflowStrip.add(buildCashflowCell("Tasarruf Oranı", lblSavingsRateVal, Theme.ACCENT_GREEN, VectorIcon.Type.FORECAST));
+
+        contentContainer.add(cashflowStrip);
+        contentContainer.add(Box.createVerticalStrut(8));
+
+        // 2. Alert & Anomaly Notification Banner
         alertBannerPanel = new JPanel(new BorderLayout());
         alertBannerPanel.setOpaque(false);
         alertBannerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         contentContainer.add(alertBannerPanel);
-        contentContainer.add(Box.createVerticalStrut(14));
+        contentContainer.add(Box.createVerticalStrut(8));
 
         // 3. Charts Area (Donut Chart + Monthly Trend Bar Chart)
         chartPanel = new CustomChartPanel(analyzer);
         chartPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        chartPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 360));
-        chartPanel.setPreferredSize(new Dimension(0, 340));
+        chartPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 310));
+        chartPanel.setPreferredSize(new Dimension(0, 296));
         contentContainer.add(chartPanel);
 
         JScrollPane scrollPane = new JScrollPane(
@@ -262,35 +292,68 @@ public class DashboardPanel extends JPanel {
         }
         kpiPendingBills.setSparkline(pendingSeries, Theme.ACCENT_WARNING);
 
-        // 5. Update Charts
+        // 5. Update Income / Net Cash Flow / Savings Strip
+        double income = analyzer.getIncomeForPeriod(selectedPeriod);
+        double netCash = analyzer.getNetCashFlowForPeriod(selectedPeriod);
+        double savingsRate = analyzer.getSavingsRateForPeriod(selectedPeriod);
+
+        lblMonthlyIncomeVal.setText(Theme.formatCurrency(income));
+        lblMonthlyIncomeVal.setForeground(Theme.PRIMARY_BLUE);
+
+        lblNetCashVal.setText((netCash >= 0 ? "+" : "") + Theme.formatCurrency(netCash));
+        lblNetCashVal.setForeground(netCash >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+
+        lblSavingsRateVal.setText(Theme.formatPercent(savingsRate));
+        lblSavingsRateVal.setForeground(savingsRate >= 20 ? Theme.ACCENT_GREEN : (savingsRate >= 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER));
+
+        // 6. Update Charts
         chartPanel.refreshForPeriod(selectedPeriod);
 
-        // 6. Update Alert Banner
+        // 7. Update Alert Banner
         updateAlertBanner();
+    }
+
+    public void setOnNavigateToInsights(Runnable onNavigateToInsights) {
+        this.onNavigateToInsights = onNavigateToInsights;
+    }
+
+    public void openIncomeDialog() {
+        IncomeDialog dlg = new IncomeDialog(ownerFrame, repository, selectedPeriod != null ? selectedPeriod : analyzer.getCurrentYearMonth());
+        dlg.showModal();
+    }
+
+    private JPanel buildCashflowCell(String title, JLabel valLabel, Color accent, VectorIcon.Type iconType) {
+        JPanel cell = new JPanel(new BorderLayout(10, 0));
+        cell.setOpaque(false);
+        cell.add(VectorIcons.createAccentBadge(iconType, accent, 26), BorderLayout.WEST);
+
+        JPanel mid = new JPanel(new BorderLayout(8, 0));
+        mid.setOpaque(false);
+        JLabel lblTitle = new JLabel(title);
+        lblTitle.setFont(Theme.FONT_SMALL_BOLD);
+        lblTitle.setForeground(Theme.TEXT_SECONDARY);
+        valLabel.setFont(Theme.FONT_HEADER);
+        valLabel.setHorizontalAlignment(SwingConstants.RIGHT);
+        mid.add(lblTitle, BorderLayout.WEST);
+        mid.add(valLabel, BorderLayout.EAST);
+        cell.add(mid, BorderLayout.CENTER);
+        return cell;
     }
 
     private void updateAlertBanner() {
         alertBannerPanel.removeAll();
         List<Insight> insights = analyzer.generateInsightsForPeriod(selectedPeriod);
 
-        Insight critical = null;
+        List<Insight> alertQueue = new ArrayList<>();
         for (Insight ins : insights) {
-            if (ins.getSeverity() == Insight.Severity.DANGER) {
-                critical = ins;
-                break;
+            if (ins.getSeverity() == Insight.Severity.DANGER || ins.getSeverity() == Insight.Severity.WARNING) {
+                alertQueue.add(ins);
             }
         }
-        if (critical == null) {
-            for (Insight ins : insights) {
-                if (ins.getSeverity() == Insight.Severity.WARNING) {
-                    critical = ins;
-                    break;
-                }
-            }
-        }
+        Insight critical = alertQueue.isEmpty() ? null : alertQueue.get(0);
 
         if (critical != null) {
-            ModernCard banner = new ModernCard(14);
+            ModernCard banner = new ModernCard(12);
             banner.setCornerRadius(16);
             banner.setCardBorderColor(critical.getSeverity().getAccentColor());
             banner.setBorderWidth(1);
@@ -306,10 +369,28 @@ public class DashboardPanel extends JPanel {
             JPanel textBlock = new JPanel(new BorderLayout(0, 4));
             textBlock.setOpaque(false);
 
+            JPanel headerRow = new JPanel(new BorderLayout(8, 0));
+            headerRow.setOpaque(false);
+
             JLabel title = new JLabel(critical.getTitle());
             title.setFont(Theme.FONT_BODY_BOLD);
             title.setForeground(critical.getSeverity().getAccentColor());
-            textBlock.add(title, BorderLayout.NORTH);
+            headerRow.add(title, BorderLayout.WEST);
+
+            int extraAlerts = Math.max(0, alertQueue.size() - 1);
+            if (extraAlerts > 0) {
+                ModernButton btnMore = new ModernButton("+" + extraAlerts + " uyarı daha → Akıllı Analiz", ModernButton.Style.GHOST);
+                btnMore.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+                btnMore.setForeground(Theme.PRIMARY_BLUE);
+                btnMore.setBorder(BorderFactory.createEmptyBorder(2, 10, 2, 10));
+                btnMore.addActionListener(e -> {
+                    if (onNavigateToInsights != null) {
+                        onNavigateToInsights.run();
+                    }
+                });
+                headerRow.add(btnMore, BorderLayout.EAST);
+            }
+            textBlock.add(headerRow, BorderLayout.NORTH);
 
             WrappedTextArea msgArea = new WrappedTextArea(critical.getMessage(), 920);
             msgArea.setFont(Theme.FONT_SMALL);

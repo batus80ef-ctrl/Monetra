@@ -157,6 +157,68 @@ public class ModernTable extends JTable {
 
     // --- CUSTOM RENDERERS ---
 
+    public static class BillTitleItem {
+        public final String title;
+        public final boolean automaticPayment;
+        public final String paymentMethod;
+
+        public BillTitleItem(String title, boolean automaticPayment, String paymentMethod) {
+            this.title = title != null ? title : "";
+            this.automaticPayment = automaticPayment;
+            this.paymentMethod = paymentMethod != null ? paymentMethod : "";
+        }
+
+        @Override
+        public String toString() {
+            return title;
+        }
+    }
+
+    public static class TitlePaymentCellRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+            JPanel panel = new JPanel(new BorderLayout(6, 0));
+            panel.setOpaque(true);
+            panel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 8));
+
+            String titleText = (value != null) ? value.toString() : "";
+            boolean isAuto = (value instanceof BillTitleItem) && ((BillTitleItem) value).automaticPayment;
+
+            JLabel lbl = new JLabel(titleText);
+            lbl.setFont(Theme.FONT_BODY);
+            lbl.setForeground(Theme.TEXT_PRIMARY);
+            panel.add(lbl, BorderLayout.CENTER);
+
+            if (isAuto) {
+                JLabel autoPill = new JLabel("Otomatik Talimat") {
+                    @Override
+                    protected void paintComponent(Graphics g) {
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        VisualKit.applyQualityHints(g2);
+                        g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 28));
+                        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                        g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 105));
+                        g2.setStroke(new BasicStroke(1.0f));
+                        g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                        g2.dispose();
+                        super.paintComponent(g);
+                    }
+                };
+                autoPill.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+                autoPill.setForeground(Theme.PRIMARY_BLUE);
+                autoPill.setOpaque(false);
+                autoPill.setBorder(BorderFactory.createEmptyBorder(2, 7, 2, 7));
+
+                JPanel wrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 12));
+                wrap.setOpaque(false);
+                wrap.add(autoPill);
+                panel.add(wrap, BorderLayout.EAST);
+            }
+
+            return panel;
+        }
+    }
+
     public static class CategoryCellRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {

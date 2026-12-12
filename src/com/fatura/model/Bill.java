@@ -10,6 +10,15 @@ public class Bill {
     public static final String STATUS_PAID = "Ödendi";
     public static final String STATUS_PENDING = "Bekliyor";
     public static final String STATUS_OVERDUE = "Gecikti";
+
+    public static final String PAYMENT_AUTO = "Otomatik Talimat";
+    public static final String PAYMENT_CARD = "Kredi Kartı";
+    public static final String PAYMENT_BANK = "Banka Havalesi";
+    public static final String PAYMENT_CASH = "Nakit";
+    public static final String[] PAYMENT_METHODS = {
+            PAYMENT_AUTO, PAYMENT_CARD, PAYMENT_BANK, PAYMENT_CASH
+    };
+
     public static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter FLEXIBLE_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-M-d");
     private static final Locale TR_LOCALE = Locale.forLanguageTag("tr-TR");
@@ -21,6 +30,8 @@ public class Bill {
     private LocalDate dueDate;
     private String status;
     private String description;
+    private String paymentMethod;
+    private double consumptionAmount; // kWh (Elektrik) or m3 (Dogalgaz / Su), 0 if unused
 
     public Bill() {
         this.id = generateShortId();
@@ -30,9 +41,16 @@ public class Bill {
         this.dueDate = LocalDate.now();
         this.status = STATUS_PENDING;
         this.description = "";
+        this.paymentMethod = PAYMENT_CARD;
+        this.consumptionAmount = 0.0;
     }
 
     public Bill(String id, Category category, String title, double amount, LocalDate dueDate, String status, String description) {
+        this(id, category, title, amount, dueDate, status, description, PAYMENT_BANK, 0.0);
+    }
+
+    public Bill(String id, Category category, String title, double amount, LocalDate dueDate,
+                String status, String description, String paymentMethod, double consumptionAmount) {
         this.id = (id == null || id.trim().isEmpty()) ? generateShortId() : id.trim();
         this.category = (category != null) ? category : Category.DIGER;
         this.title = (title != null) ? title.trim() : "";
@@ -40,63 +58,66 @@ public class Bill {
         this.dueDate = (dueDate != null) ? dueDate : LocalDate.now();
         this.status = (status != null && status.equalsIgnoreCase(STATUS_PAID)) ? STATUS_PAID : STATUS_PENDING;
         this.description = (description != null) ? description.trim() : "";
+        this.paymentMethod = normalizePaymentMethod(paymentMethod);
+        this.consumptionAmount = Math.max(0.0, consumptionAmount);
+    }
+
+    public Bill copy() {
+        return new Bill(id, category, title, amount, dueDate, status, description, paymentMethod, consumptionAmount);
+    }
+
+    public static String normalizePaymentMethod(String method) {
+        if (method == null || method.trim().isEmpty()) {
+            return PAYMENT_BANK;
+        }
+        String clean = method.trim();
+        for (String pm : PAYMENT_METHODS) {
+            if (pm.equalsIgnoreCase(clean)) {
+                return pm;
+            }
+        }
+        String lower = clean.toLowerCase(TR_LOCALE);
+        if (lower.contains("otomatik") || lower.contains("talimat")) return PAYMENT_AUTO;
+        if (lower.contains("kart") || lower.contains("kredi")) return PAYMENT_CARD;
+        if (lower.contains("nakit")) return PAYMENT_CASH;
+        return PAYMENT_BANK;
+    }
+
+    public static String getConsumptionUnit(Category cat) {
+        if (cat == Category.ELEKTRIK) return "kWh";
+        if (cat == Category.DOGALGAZ || cat == Category.SU) return "m³";
+        return "";
+    }
+
+    public static boolean supportsConsumption(Category cat) {
+        return cat == Category.ELEKTRIK || cat == Category.DOGALGAZ || cat == Category.SU;
     }
 
     private static String generateShortId() {
         return "FTR-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
     }
 
-    public String getId() {
-        return id;
-    }
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
 
-    public void setId(String id) {
-        this.id = id;
-    }
+    public Category getCategory() { return category; }
+    public void setCategory(Category category) { this.category = category; }
 
-    public Category getCategory() {
-        return category;
-    }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
 
-    public void setCategory(Category category) {
-        this.category = category;
-    }
+    public double getAmount() { return amount; }
+    public void setAmount(double amount) { this.amount = amount; }
 
-    public String getTitle() {
-        return title;
-    }
+    public LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
 
-    public void setTitle(String title) {
-        this.title = title;
-    }
-
-    public double getAmount() {
-        return amount;
-    }
-
-    public void setAmount(double amount) {
-        this.amount = amount;
-    }
-
-    public LocalDate getDueDate() {
-        return dueDate;
-    }
-
-    public void setDueDate(LocalDate dueDate) {
-        this.dueDate = dueDate;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
+    public String getStatus() { return status; }
     public void setStatus(String status) {
         this.status = (status != null && status.equalsIgnoreCase(STATUS_PAID)) ? STATUS_PAID : STATUS_PENDING;
     }
 
-    public boolean isPaid() {
-        return STATUS_PAID.equalsIgnoreCase(status);
-    }
+    public boolean isPaid() { return STATUS_PAID.equalsIgnoreCase(status); }
 
     public boolean isOverdue() {
         return !isPaid() && dueDate != null && dueDate.isBefore(LocalDate.now());
@@ -106,12 +127,19 @@ public class Bill {
         return isOverdue() ? STATUS_OVERDUE : (isPaid() ? STATUS_PAID : STATUS_PENDING);
     }
 
-    public String getDescription() {
-        return description;
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = normalizePaymentMethod(paymentMethod); }
+
+    public boolean isAutomaticPayment() {
+        return PAYMENT_AUTO.equalsIgnoreCase(paymentMethod);
     }
 
-    public void setDescription(String description) {
-        this.description = description;
+    public double getConsumptionAmount() { return consumptionAmount; }
+    public void setConsumptionAmount(double consumptionAmount) {
+        this.consumptionAmount = Math.max(0.0, consumptionAmount);
     }
 
     public String getFormattedDueDate() {
@@ -119,7 +147,10 @@ public class Bill {
     }
 
     public String toCsvLine() {
-        // ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama
+        // ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari
+        String consStr = (consumptionAmount > 0)
+                ? String.format(TR_LOCALE, "%.1f", consumptionAmount).replace(",0", "")
+                : "0";
         return String.join(";",
                 CsvCodec.escape(id),
                 CsvCodec.escape(category.getDisplayName()),
@@ -127,7 +158,9 @@ public class Bill {
                 String.format(TR_LOCALE, "%.2f", amount),
                 CsvCodec.escape(getFormattedDueDate()),
                 CsvCodec.escape(status),
-                CsvCodec.escape(description)
+                CsvCodec.escape(description),
+                CsvCodec.escape(paymentMethod),
+                CsvCodec.escape(consStr)
         );
     }
 
@@ -186,8 +219,15 @@ public class Bill {
             String rawStatus = parts[5].trim();
             String status = rawStatus.equalsIgnoreCase(STATUS_PAID) ? STATUS_PAID : STATUS_PENDING;
             String desc = parts.length > 6 ? parts[6].trim() : "";
+            String paymentMethod = parts.length > 7 ? parts[7].trim() : PAYMENT_BANK;
+            double consumption = 0.0;
+            if (parts.length > 8 && !parts[8].trim().isEmpty()) {
+                try {
+                    consumption = parseFlexibleAmount(parts[8]);
+                } catch (Exception ignored) {}
+            }
 
-            return new Bill(id, cat, title, amount, date, status, desc);
+            return new Bill(id, cat, title, amount, date, status, desc, paymentMethod, consumption);
         } catch (Exception e) {
             System.err.println("CSV satırı ayrıştırılamadı: " + line + " -> " + e.getMessage());
             return null;

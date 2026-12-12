@@ -228,6 +228,24 @@ public class SmartAnalyzer {
         return result;
     }
 
+    // --- INCOME & NET CASH FLOW METRICS ---
+
+    public double getIncomeForPeriod(YearMonth period) {
+        return repository.getIncomesForPeriod(period).stream()
+                .mapToDouble(com.fatura.model.Income::getAmount)
+                .sum();
+    }
+
+    public double getNetCashFlowForPeriod(YearMonth period) {
+        return getIncomeForPeriod(period) - getSpendingForPeriod(period);
+    }
+
+    public double getSavingsRateForPeriod(YearMonth period) {
+        double income = getIncomeForPeriod(period);
+        if (income <= 0) return 0.0;
+        return ((income - getSpendingForPeriod(period)) / income) * 100.0;
+    }
+
     // --- CATEGORY BUDGET STATUSES FOR PERIOD (Sorted by percentage descending) ---
 
     public List<CategoryBudgetStatus> getCategoryBudgetStatusesForPeriod(YearMonth period) {
@@ -463,11 +481,12 @@ public class SmartAnalyzer {
         }
         YearMonth activeMonth = (period != null) ? period : getCurrentYearMonth();
 
-        // 1. DYNAMIC ANOMALY DETECTION (using exact historical CSV figures)
+        // 1. DYNAMIC ANOMALY DETECTION (Sorted descending by percentage increase!)
         Map<Category, List<Bill>> billsByCategory = allBills.stream()
                 .filter(b -> b.getDueDate() != null)
                 .collect(Collectors.groupingBy(Bill::getCategory));
 
+        List<Map.Entry<Double, Insight>> anomalyList = new ArrayList<>();
         for (Map.Entry<Category, List<Bill>> entry : billsByCategory.entrySet()) {
             Category cat = entry.getKey();
             List<Bill> list = new ArrayList<>(entry.getValue());
@@ -487,10 +506,17 @@ public class SmartAnalyzer {
                 if (pctIncrease >= 25.0) {
                     String title = String.format("Anormal Artış: %s (%s)",
                             cat.getDisplayName(), Theme.formatSignedPercent(pctIncrease));
-                    String specificAdvice = buildDynamicAnomalyAdvice(cat, immediatePrev.getAmount(), latestBill.getAmount(), prevAvg, pctIncrease);
-                    insights.add(new Insight(Insight.Type.ANOMALY, Insight.Severity.DANGER, title, specificAdvice, cat));
+                    String specificAdvice = buildDynamicAnomalyAdvice(cat, immediatePrev, latestBill, prevAvg, pctIncrease);
+                    anomalyList.add(new AbstractMap.SimpleEntry<>(
+                            pctIncrease,
+                            new Insight(Insight.Type.ANOMALY, Insight.Severity.DANGER, title, specificAdvice, cat)
+                    ));
                 }
             }
+        }
+        anomalyList.sort((a, b) -> Double.compare(b.getKey(), a.getKey()));
+        for (Map.Entry<Double, Insight> entry : anomalyList) {
+            insights.add(entry.getValue());
         }
 
         // 2. OVERDUE BILLS ALERT (real CSV overdue bills)
@@ -600,29 +626,55 @@ public class SmartAnalyzer {
         return insights;
     }
 
-    private String buildDynamicAnomalyAdvice(Category cat, double prevAmount, double latestAmount, double avg, double pctIncrease) {
+    private String buildDynamicAnomalyAdvice(Category cat, Bill immediatePrev, Bill latestBill, double avg, double pctIncrease) {
+        double prevAmount = immediatePrev.getAmount();
+        double latestAmount = latestBill.getAmount();
         double delta = latestAmount - prevAmount;
         double estSave15 = latestAmount * 0.15;
+
+        String unitAnalysis = "";
+        if (Bill.supportsConsumption(cat)
+                && immediatePrev.getConsumptionAmount() > 0
+                && latestBill.getConsumptionAmount() > 0) {
+            String unit = Bill.getConsumptionUnit(cat);
+            double prevCons = immediatePrev.getConsumptionAmount();
+            double currCons = latestBill.getConsumptionAmount();
+            double prevUnitPrice = prevAmount / prevCons;
+            double currUnitPrice = latestAmount / currCons;
+
+            double consCostEffect = (currCons - prevCons) * prevUnitPrice;
+            double tariffCostEffect = currCons * (currUnitPrice - prevUnitPrice);
+            double totalMag = Math.max(1e-6, Math.abs(consCostEffect) + Math.abs(tariffCostEffect));
+            int consShare = (int) Math.max(0, Math.min(100, Math.round((Math.max(0.0, consCostEffect) / totalMag) * 100.0)));
+            int tariffShare = 100 - consShare;
+            double consPct = ((currCons - prevCons) / prevCons) * 100.0;
+
+            unitAnalysis = String.format(Theme.TR_LOCALE,
+                    " Birim Tüketim Analizi: %.0f -> %.0f %s (%s); toplam fiyat artışının %%%d'i tüketim artışından, %%%d'i birim tarife değişiminden (%.2f -> %.2f ₺/%s) kaynaklanıyor.",
+                    prevCons, currCons, unit, Theme.formatSignedPercent(consPct),
+                    consShare, tariffShare, prevUnitPrice, currUnitPrice, unit);
+        }
+
         switch (cat) {
             case DOGALGAZ:
                 return String.format(
-                        "Doğalgaz harcamanız bir önceki döneme göre %s -> %s (+%s | geçmiş ort. %s, %s artış) sıçradı. Kombi oda termostatını 1°C düşürmek (%%7), gece modunu aktif etmek ve petek havası/yalıtım kontrolü ile yaklaşık %s/ay tasarruf edilebilir.",
+                        "Doğalgaz harcamanız bir önceki döneme göre %s -> %s (+%s | geçmiş ort. %s, %s artış) sıçradı. Kombi oda termostatını 1°C düşürmek (%%7), gece modunu aktif etmek ve petek havası kontrolü ile yaklaşık %s/ay tasarruf edilebilir.%s",
                         Theme.formatCurrency(prevAmount), Theme.formatCurrency(latestAmount),
                         Theme.formatCurrency(delta), Theme.formatCurrency(avg),
-                        Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(estSave15)
+                        Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(estSave15), unitAnalysis
                 );
             case ELEKTRIK:
                 return String.format(
-                        "Elektrik faturanız %s -> %s (%s artış, geçmiş ort. %s) seviyesine yükseldi. Klima/ısıtıcı kaynaklı bu artış yüksek kademe birim fiyatına yol açabilir; yoğun tüketimli cihazları düşük tarifeye kaydırmak aylık ~%s kazanç sağlar.",
+                        "Elektrik faturanız %s -> %s (%s artış, geçmiş ort. %s) seviyesine yükseldi. Klima/ısıtıcı kaynaklı bu artış yüksek kademe birim fiyatına yol açabilir; yoğun cihazları düşük tarifeye kaydırmak aylık ~%s kazanç sağlar.%s",
                         Theme.formatCurrency(prevAmount), Theme.formatCurrency(latestAmount),
                         Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(avg),
-                        Theme.formatCurrency(estSave15)
+                        Theme.formatCurrency(estSave15), unitAnalysis
                 );
             default:
                 return String.format(
-                        "%s faturanız önceki tutar olan %s seviyesinden %s tutarına (+%s | %s) yükseldi. Kullanım dökümünü ve tarife kalemlerini inceleyerek aylık ~%s iyileştirme potansiyeli yakalayabilirsiniz.",
+                        "%s faturanız önceki tutar olan %s seviyesinden %s tutarına (+%s | %s) yükseldi. Kullanım dökümünü ve tarife kalemlerini inceleyerek aylık ~%s iyileştirme potansiyeli yakalayabilirsiniz.%s",
                         cat.getDisplayName(), Theme.formatCurrency(prevAmount), Theme.formatCurrency(latestAmount),
-                        Theme.formatCurrency(delta), Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(estSave15)
+                        Theme.formatCurrency(delta), Theme.formatSignedPercent(pctIncrease), Theme.formatCurrency(estSave15), unitAnalysis
                 );
         }
     }

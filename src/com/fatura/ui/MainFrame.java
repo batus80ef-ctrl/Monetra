@@ -4,6 +4,7 @@ import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.storage.CsvRepository;
 import com.fatura.ui.components.AppIconFactory;
 import com.fatura.ui.components.CustomWindowChrome;
+import com.fatura.ui.components.ToastManager;
 import com.fatura.ui.components.VisualKit;
 import com.fatura.ui.dialog.DimmingGlassPane;
 import com.fatura.ui.dialog.SpotlightDialog;
@@ -28,6 +29,7 @@ public class MainFrame extends JFrame {
     private BillTablePanel billTablePanel;
     private SmartInsightsPanel smartInsightsPanel;
     private BudgetPanel budgetPanel;
+    private TrayIcon activeTrayIcon;
 
     public MainFrame() {
         super("Monetra — Kişisel Finans & Fatura İstihbaratı");
@@ -96,6 +98,7 @@ public class MainFrame extends JFrame {
         mainContentPanel.setBackground(Theme.BG_DARK);
 
         dashboardPanel = new DashboardPanel(analyzer, repository, this);
+        dashboardPanel.setOnNavigateToInsights(() -> navigateToView(SidebarPanel.VIEW_INSIGHTS));
         billTablePanel = new BillTablePanel(repository, this);
         smartInsightsPanel = new SmartInsightsPanel(analyzer);
         budgetPanel = new BudgetPanel(analyzer, repository, this);
@@ -124,6 +127,82 @@ public class MainFrame extends JFrame {
                 openSpotlight();
             }
         });
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK), "undoBillAction");
+        am.put("undoBillAction", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                triggerUndo();
+            }
+        });
+    }
+
+    public void triggerUndo() {
+        String undoneDesc = repository.undoLastBillAction();
+        if (undoneDesc != null) {
+            ToastManager.show(this, "İşlem Geri Alındı", undoneDesc, ToastManager.ToastType.INFO);
+        } else {
+            ToastManager.show(this, "Geri Alınacak İşlem Yok", "Geçmiş fatura değişikliği bulunamadı.", ToastManager.ToastType.WARNING);
+        }
+    }
+
+    @Override
+    public void setVisible(boolean b) {
+        super.setVisible(b);
+        if (b && activeTrayIcon == null && !Boolean.getBoolean("monetra.testMode")) {
+            installStartupTrayAlert();
+        }
+    }
+
+    @Override
+    public void dispose() {
+        removeTrayIcon();
+        super.dispose();
+    }
+
+    private void installStartupTrayAlert() {
+        if (GraphicsEnvironment.isHeadless() || !SystemTray.isSupported()) return;
+        try {
+            SystemTray tray = SystemTray.getSystemTray();
+            Image iconImg = AppIconFactory.createAppIcon(16);
+            PopupMenu menu = new PopupMenu();
+            MenuItem openItem = new MenuItem("Monetra Penceresini Göster");
+            openItem.addActionListener(e -> SwingUtilities.invokeLater(() -> {
+                setVisible(true);
+                setState(Frame.NORMAL);
+                toFront();
+            }));
+            MenuItem exitItem = new MenuItem("Çıkış");
+            exitItem.addActionListener(e -> System.exit(0));
+            menu.add(openItem);
+            menu.addSeparator();
+            menu.add(exitItem);
+
+            activeTrayIcon = new TrayIcon(iconImg, "Monetra — Kişisel Finans", menu);
+            activeTrayIcon.setImageAutoSize(true);
+            tray.add(activeTrayIcon);
+
+            int overdue = analyzer.getOverdueBillsCount();
+            int pending = analyzer.getPendingBillsCountForPeriod(analyzer.getCurrentYearMonth());
+            if (overdue > 0 || pending > 0) {
+                String msg = (overdue > 0)
+                        ? overdue + " adet gecikmiş, " + pending + " adet bekleyen faturanız bulunuyor."
+                        : pending + " adet yaklaşan bekleyen faturanız var.";
+                activeTrayIcon.displayMessage("Monetra Fatura Hatırlatıcısı", msg,
+                        overdue > 0 ? TrayIcon.MessageType.WARNING : TrayIcon.MessageType.INFO);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void removeTrayIcon() {
+        if (activeTrayIcon != null) {
+            try {
+                if (SystemTray.isSupported()) {
+                    SystemTray.getSystemTray().remove(activeTrayIcon);
+                }
+            } catch (Throwable ignored) {}
+            activeTrayIcon = null;
+        }
     }
 
     public void openSpotlight() {
@@ -131,6 +210,12 @@ public class MainFrame extends JFrame {
             @Override
             public void onNewBill() {
                 billTablePanel.openNewBillDialog();
+            }
+
+            @Override
+            public void onNewIncome() {
+                navigateToView(SidebarPanel.VIEW_DASHBOARD);
+                dashboardPanel.openIncomeDialog();
             }
 
             @Override
@@ -148,6 +233,12 @@ public class MainFrame extends JFrame {
             @Override
             public void onExportCsv() {
                 billTablePanel.triggerExportReport();
+            }
+
+            @Override
+            public void onExportHtmlStatement() {
+                navigateToView(SidebarPanel.VIEW_TABLE);
+                billTablePanel.triggerExportHtmlStatement();
             }
 
             @Override

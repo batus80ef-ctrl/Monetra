@@ -75,6 +75,49 @@ public class SmartInsightsPanel extends JPanel {
 
         YearMonth currentMonth = analyzer.getCurrentYearMonth();
         SmartAnalyzer.HealthSummary health = analyzer.evaluateFinancialHealth(currentMonth);
+        SmartAnalyzer.ProjectionResult proj = analyzer.calculateMonthEndProjection(currentMonth);
+
+        // 0. TOP PROJECTION SUMMARY STRIP (Kategori Tabanli Ay Sonu Projeksiyonu)
+        GlassCard projStrip = new GlassCard(14);
+        projStrip.setCornerRadius(16);
+        projStrip.setHoverEnabled(true);
+        projStrip.setLayout(new BorderLayout(0, 8));
+
+        JPanel projTitleRow = new JPanel(new BorderLayout());
+        projTitleRow.setOpaque(false);
+        JPanel pLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        pLeft.setOpaque(false);
+        pLeft.add(new VectorIcon(VectorIcon.Type.FORECAST, 18, Theme.PRIMARY_BLUE));
+        String monthTitle = currentMonth.format(SmartAnalyzer.MONTH_FULL_FORMATTER);
+        monthTitle = monthTitle.substring(0, 1).toUpperCase(Theme.TR_LOCALE) + monthTitle.substring(1);
+        JLabel pLbl = new JLabel("Kategori Tabanlı Ay Sonu Projeksiyonu (" + monthTitle + ")");
+        pLbl.setFont(Theme.FONT_SUBTITLE);
+        pLbl.setForeground(Theme.TEXT_PRIMARY);
+        pLeft.add(pLbl);
+        projTitleRow.add(pLeft, BorderLayout.WEST);
+
+        double netBudgetDiff = proj.totalBudget - proj.projectedTotal;
+        JLabel pBadge = new JLabel(netBudgetDiff >= 0
+                ? "Bütçe Dahilinde (" + Theme.formatCurrency(netBudgetDiff) + " pay)"
+                : "Bütçe Aşımı Riski (+" + Theme.formatCurrency(-netBudgetDiff) + ")");
+        pBadge.setFont(Theme.FONT_SMALL_BOLD);
+        pBadge.setForeground(netBudgetDiff >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_WARNING);
+        projTitleRow.add(pBadge, BorderLayout.EAST);
+        projStrip.add(projTitleRow, BorderLayout.NORTH);
+
+        JPanel projGrid = new JPanel(new GridLayout(1, 4, 12, 0));
+        projGrid.setOpaque(false);
+        projGrid.add(buildProjMetric("Gerçekleşen (1x)", Theme.formatCurrency(proj.actualSpent),
+                proj.actualCategories.size() + " kategori girildi", Theme.TEXT_PRIMARY));
+        projGrid.add(buildProjMetric("Beklenen Ek (3 Ay Ort.)", "+" + Theme.formatCurrency(proj.estimatedRemaining),
+                proj.estimatedByCategory.size() + " aktif eksik kategori", Theme.ACCENT_WARNING));
+        projGrid.add(buildProjMetric("Ay Sonu Tahmini", Theme.formatCurrency(proj.projectedTotal),
+                "Toplam projeksiyon", Theme.PRIMARY_BLUE));
+        projGrid.add(buildProjMetric("Tanımlı Bütçe Limiti", Theme.formatCurrency(proj.totalBudget),
+                (netBudgetDiff >= 0 ? "Kalan: " + Theme.formatCurrency(netBudgetDiff) : "Aşım: +" + Theme.formatCurrency(-netBudgetDiff)),
+                netBudgetDiff >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER));
+        projStrip.add(projGrid, BorderLayout.CENTER);
+        addRowComponent(projStrip, 12);
 
         // 1. TOP 2-COLUMN ANALYTICAL PANEL
         JPanel topTwoCol = new JPanel(new GridBagLayout());
@@ -274,5 +317,27 @@ public class SmartInsightsPanel extends JPanel {
         inner.add(msgArea, BorderLayout.CENTER);
         card.add(inner, BorderLayout.CENTER);
         return card;
+    }
+
+    private JPanel buildProjMetric(String label, String value, String sub, Color valueColor) {
+        JPanel box = new JPanel(new GridLayout(3, 1, 0, 2));
+        box.setOpaque(false);
+
+        JLabel l1 = new JLabel(label);
+        l1.setFont(Theme.FONT_SMALL_BOLD);
+        l1.setForeground(Theme.TEXT_SECONDARY);
+
+        JLabel l2 = new JLabel(value);
+        l2.setFont(Theme.FONT_SUBTITLE);
+        l2.setForeground(valueColor);
+
+        JLabel l3 = new JLabel(sub);
+        l3.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 11));
+        l3.setForeground(Theme.TEXT_MUTED);
+
+        box.add(l1);
+        box.add(l2);
+        box.add(l3);
+        return box;
     }
 }

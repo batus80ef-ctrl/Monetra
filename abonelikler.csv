@@ -1,0 +1,6 @@
+﻿ID;Kategori;Baslik;Tutar;Gun;OdemeYontemi;Aktif;OdenenTaksit;ToplamTaksit
+ABN-KIRA;Kira;Konut Kirası;18500,00;1;Banka Havalesi;Aktif;0;0
+ABN-TNET;İnternet;TurkNet GigaFiber 1000;599,90;5;Otomatik Talimat;Aktif;0;0
+ABN-TCEL;Telefon;Turkcell Platinum 30GB;480,00;8;Otomatik Talimat;Aktif;0;0
+ABN-AIDAT;Diğer;Site Yönetim Aidatı;1250,00;3;Otomatik Talimat;Aktif;0;0
+ABN-CIHAZ;Telefon;Akıllı Saat Taksidi;950,00;12;Kredi Kartı;Aktif;3;6

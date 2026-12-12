@@ -8,10 +8,13 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import java.awt.*;
 
 /**
- * macOS-inspired 6px dark semi-transparent capsule scrollbar with zero arrows.
+ * macOS-inspired 7px dark capsule scrollbar with clear #334155 / #475569 visibility.
  */
 public class ModernScrollBarUI extends BasicScrollBarUI {
-    private static final int THUMB_WIDTH = 6;
+    private static final int THUMB_WIDTH = 7;
+    private static final Color THUMB_NORMAL = new Color(0x33, 0x41, 0x55);
+    private static final Color THUMB_HOVER = new Color(0x47, 0x55, 0x69);
+    private static final Color THUMB_DRAG = new Color(0x64, 0x74, 0x8B);
 
     public static ComponentUI createUI(JComponent c) {
         return new ModernScrollBarUI();
@@ -19,8 +22,8 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
 
     @Override
     protected void configureScrollBarColors() {
-        this.thumbColor = new Color(148, 163, 184, 90);
-        this.thumbHighlightColor = new Color(56, 189, 248, 165);
+        this.thumbColor = THUMB_NORMAL;
+        this.thumbHighlightColor = THUMB_HOVER;
         this.trackColor = Theme.BG_DARK;
     }
 
@@ -45,7 +48,6 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
 
     @Override
     protected void paintTrack(Graphics g, JComponent c, Rectangle trackBounds) {
-        // Transparent/subtle dark track without harsh lines
         if (c != null && c.isOpaque()) {
             g.setColor(Theme.BG_DARK);
             g.fillRect(trackBounds.x, trackBounds.y, trackBounds.width, trackBounds.height);
@@ -58,24 +60,22 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
             return;
         }
 
-        Theme.setupAntiAliasing(g);
         Graphics2D g2 = (Graphics2D) g.create();
+        VisualKit.applyQualityHints(g2);
 
-        Color fill = isDragging
-                ? new Color(56, 189, 248, 210)
-                : (isThumbRollover() ? new Color(148, 163, 184, 175) : new Color(148, 163, 184, 90));
+        Color fill = isDragging ? THUMB_DRAG : (isThumbRollover() ? THUMB_HOVER : THUMB_NORMAL);
         g2.setColor(fill);
 
         if (scrollbar.getOrientation() == Adjustable.VERTICAL) {
             int x = thumbBounds.x + Math.max(0, (thumbBounds.width - THUMB_WIDTH) / 2);
             int y = thumbBounds.y + 2;
             int w = THUMB_WIDTH;
-            int h = Math.max(thumbBounds.height - 4, 16);
+            int h = Math.max(thumbBounds.height - 4, 22);
             g2.fillRoundRect(x, y, w, h, THUMB_WIDTH, THUMB_WIDTH);
         } else {
             int x = thumbBounds.x + 2;
             int y = thumbBounds.y + Math.max(0, (thumbBounds.height - THUMB_WIDTH) / 2);
-            int w = Math.max(thumbBounds.width - 4, 16);
+            int w = Math.max(thumbBounds.width - 4, 22);
             int h = THUMB_WIDTH;
             g2.fillRoundRect(x, y, w, h, THUMB_WIDTH, THUMB_WIDTH);
         }
@@ -85,7 +85,7 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
     @Override
     public Dimension getPreferredSize(JComponent c) {
         return (scrollbar.getOrientation() == Adjustable.VERTICAL)
-                ? new Dimension(10, super.getPreferredSize(c).height)
-                : new Dimension(super.getPreferredSize(c).width, 10);
+                ? new Dimension(11, super.getPreferredSize(c).height)
+                : new Dimension(super.getPreferredSize(c).width, 11);
     }
 }

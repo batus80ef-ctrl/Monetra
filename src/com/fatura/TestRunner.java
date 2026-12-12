@@ -16,6 +16,7 @@ import java.util.*;
 
 public class TestRunner {
     public static void main(String[] args) throws Exception {
+        System.setProperty("monetra.testMode", "true");
         System.out.println("=== MONETRA v2.2 YEREL FINANS MOTORU DOGRULAMA TESTI ===");
 
         // 1. Format checks (tr-TR)
@@ -114,11 +115,41 @@ public class TestRunner {
             deleteRecursive(tempDir);
         }
 
-        // 10. Dynamic insights check
+        // 10. Dynamic insights check (Anomalies sorted desc by %, Doğalgaz first, Unit consumption breakdown)
         List<Insight> insights = analyzer.generateInsightsForPeriod(latest);
         System.out.println("10. Dinamik Icgoru Sayisi: " + insights.size());
         for (Insight ins : insights) {
             System.out.println("   [" + ins.getType().getLabel() + "] " + ins.getTitle());
+        }
+        assertTrue(!insights.isEmpty() && insights.get(0).getTitle().contains("Doğalgaz"),
+                "Highest % anomaly (Doğalgaz) must appear first in insights!");
+        assertTrue(insights.get(0).getMessage().contains("Birim Tüketim Analizi"),
+                "Unit consumption breakdown should be present for Doğalgaz anomaly!");
+
+        // 10b. Smart Paste + Income + Subscription + HTML Statement + Undo (Ctrl+Z) checks
+        com.fatura.model.SmartBillParser.ParseResult parsedSms =
+                com.fatura.model.SmartBillParser.parse("İGDAŞ 2.350,00 TL son ödeme 25.11.2026 (275 m3)");
+        assertTrue(parsedSms.category == Category.DOGALGAZ && parsedSms.amount != null && parsedSms.amount == 2350.0
+                && parsedSms.consumption != null && parsedSms.consumption == 275.0, "SmartBillParser SMS extraction failed");
+        assertTrue(analyzer.getIncomeForPeriod(latest) > 0, "Sample monthly income should be populated");
+        assertTrue(Math.abs(rootRepo.getBudgetLimit(Category.DOGALGAZ) - 2000.0) < 0.01, "Doğalgaz budget limit must be 2000,00");
+
+        File stmtFile = com.fatura.storage.StatementExporter.exportMonthlyHtmlStatement(rootRepo, analyzer, latest);
+        assertTrue(stmtFile.exists() && stmtFile.length() > 500, "HTML statement file must be generated");
+        System.out.println("10b. SmartPaste, Gelir (" + Theme.formatCurrency(analyzer.getIncomeForPeriod(latest))
+                + "), HTML Ekstre (" + stmtFile.getName() + "): OK");
+
+        File undoDir = Files.createTempDirectory("monetra_undo_").toFile();
+        try {
+            CsvRepository uRepo = new CsvRepository(undoDir);
+            int beforeCount = uRepo.getBills().size();
+            uRepo.saveBill(new Bill("UNDO-1", Category.ELEKTRIK, "Undo Test", 100.0, LocalDate.now(), Bill.STATUS_PENDING, "test"));
+            assertTrue(uRepo.getBills().size() == beforeCount + 1 && uRepo.canUndo(), "Save must push undo snapshot");
+            String undone = uRepo.undoLastBillAction();
+            assertTrue(undone != null && uRepo.getBills().size() == beforeCount, "Ctrl+Z undo must restore exact bill count");
+            System.out.println("10c. Ctrl+Z Undo & Abonelik (" + uRepo.getSubscriptions().size() + " kayit): OK");
+        } finally {
+            deleteRecursive(undoDir);
         }
 
         // 11. GUI MainFrame 1366x768 & all 4 views + modal sheets verification (and optional --screenshots)
@@ -182,9 +213,11 @@ public class TestRunner {
 
                 com.fatura.ui.dialog.SpotlightDialog sd = new com.fatura.ui.dialog.SpotlightDialog(frame, rootRepo, new com.fatura.ui.dialog.SpotlightDialog.CommandHandler() {
                     @Override public void onNewBill() {}
+                    @Override public void onNewIncome() {}
                     @Override public void onCopyFixedBills() {}
                     @Override public void onImportCsv() {}
                     @Override public void onExportCsv() {}
+                    @Override public void onExportHtmlStatement() {}
                     @Override public void onNavigate(String viewKey) {}
                     @Override public void onOpenBill(String billId) {}
                 });

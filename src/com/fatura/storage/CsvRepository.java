@@ -3,6 +3,8 @@ package com.fatura.storage;
 import com.fatura.model.Bill;
 import com.fatura.model.BudgetLimit;
 import com.fatura.model.Category;
+import com.fatura.model.Income;
+import com.fatura.model.Subscription;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -20,20 +22,43 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class CsvRepository {
     private static final String BILLS_FILE_NAME = "faturalar.csv";
     private static final String BUDGET_FILE_NAME = "butce_limitleri.csv";
+    private static final String INCOME_FILE_NAME = "gelirler.csv";
+    private static final String SUBSCRIPTION_FILE_NAME = "abonelikler.csv";
     private static final String BACKUP_DIR_NAME = "backups";
     private static final int MAX_BACKUPS_PER_TYPE = 5;
+    private static final int MAX_UNDO_HISTORY = 25;
 
-    private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama";
+    private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari";
     private static final String BUDGET_HEADER = "Kategori;AylikLimit";
+    private static final String INCOME_HEADER = "ID;Ay;Kaynak;Tutar;Durum";
+    private static final String SUBSCRIPTION_HEADER = "ID;Kategori;Baslik;Tutar;Gun;OdemeYontemi;Aktif;OdenenTaksit;ToplamTaksit";
     private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
+
+    private static final class UndoSnapshot {
+        final String actionDescription;
+        final List<Bill> billsCopy;
+
+        UndoSnapshot(String actionDescription, List<Bill> source) {
+            this.actionDescription = actionDescription;
+            this.billsCopy = new ArrayList<>(source.size());
+            for (Bill b : source) {
+                this.billsCopy.add(b.copy());
+            }
+        }
+    }
 
     private final File baseDir;
     private final File billsFile;
     private final File budgetFile;
+    private final File incomeFile;
+    private final File subscriptionFile;
     private final File backupDir;
 
     private final List<Bill> bills = new ArrayList<>();
     private final Map<Category, BudgetLimit> budgetLimits = new EnumMap<>(Category.class);
+    private final List<Income> incomes = new ArrayList<>();
+    private final List<Subscription> subscriptions = new ArrayList<>();
+    private final Deque<UndoSnapshot> undoStack = new ArrayDeque<>();
     private final List<DataChangeListener> listeners = new CopyOnWriteArrayList<>();
 
     public CsvRepository() {
@@ -47,6 +72,8 @@ public class CsvRepository {
         }
         this.billsFile = new File(this.baseDir, BILLS_FILE_NAME);
         this.budgetFile = new File(this.baseDir, BUDGET_FILE_NAME);
+        this.incomeFile = new File(this.baseDir, INCOME_FILE_NAME);
+        this.subscriptionFile = new File(this.baseDir, SUBSCRIPTION_FILE_NAME);
         this.backupDir = new File(this.baseDir, BACKUP_DIR_NAME);
         initialize();
     }
@@ -63,6 +90,16 @@ public class CsvRepository {
             createDefaultBillsFile();
         }
         loadBills();
+
+        if (!incomeFile.exists()) {
+            createDefaultIncomesFile();
+        }
+        loadIncomes();
+
+        if (!subscriptionFile.exists()) {
+            createDefaultSubscriptionsFile();
+        }
+        loadSubscriptions();
     }
 
     // --- BACKUP MANAGEMENT (Keep last 5 per file type) ---
@@ -108,6 +145,10 @@ public class CsvRepository {
 
     public File getBackupDir() {
         return backupDir;
+    }
+
+    public File getBaseDir() {
+        return baseDir;
     }
 
     // --- LISTENERS ---
@@ -187,7 +228,6 @@ public class CsvRepository {
                     recordBuffer.append(line);
                 }
 
-                // Count unescaped quotes to check if record spans multiple lines
                 int quoteCount = 0;
                 for (int i = 0; i < line.length(); i++) {
                     if (line.charAt(i) == '"') {
@@ -211,6 +251,33 @@ public class CsvRepository {
             }
         }
         return records;
+    }
+
+    // --- UNDO STACK (Ctrl+Z) ---
+
+    private void pushUndoSnapshot(String description) {
+        if (undoStack.size() >= MAX_UNDO_HISTORY) {
+            undoStack.removeLast();
+        }
+        undoStack.push(new UndoSnapshot(description, bills));
+    }
+
+    public synchronized boolean canUndo() {
+        return !undoStack.isEmpty();
+    }
+
+    public synchronized String undoLastBillAction() {
+        if (undoStack.isEmpty()) {
+            return null;
+        }
+        UndoSnapshot snap = undoStack.pop();
+        bills.clear();
+        for (Bill b : snap.billsCopy) {
+            bills.add(b.copy());
+        }
+        persistBills();
+        notifyListeners();
+        return snap.actionDescription;
     }
 
     // --- BILLS OPERATIONS ---
@@ -237,6 +304,9 @@ public class CsvRepository {
                 break;
             }
         }
+        pushUndoSnapshot(index >= 0
+                ? "'" + bill.getTitle() + "' güncellemesi geri alındı"
+                : "'" + bill.getTitle() + "' eklemesi geri alındı");
         if (index >= 0) {
             bills.set(index, bill);
         } else {
@@ -247,6 +317,9 @@ public class CsvRepository {
     }
 
     public synchronized boolean deleteBill(String id) {
+        Bill existing = getBillById(id);
+        if (existing == null) return false;
+        pushUndoSnapshot("'" + existing.getTitle() + "' silme işlemi geri alındı");
         boolean removed = bills.removeIf(b -> b.getId().equals(id));
         if (removed) {
             persistBills();
@@ -256,12 +329,14 @@ public class CsvRepository {
     }
 
     public synchronized void clearAllBills() {
+        pushUndoSnapshot("Tüm faturaları temizleme işlemi geri alındı");
         bills.clear();
         persistBills();
         notifyListeners();
     }
 
     public synchronized void loadSampleBills() {
+        pushUndoSnapshot("Örnek fatura yüklemesi geri alındı");
         bills.clear();
         populateSampleData();
         persistBills();
@@ -273,7 +348,7 @@ public class CsvRepository {
             throw new FileNotFoundException("CSV dosyası bulunamadı.");
         }
         List<String> lines = readLogicalCsvLines(externalCsv);
-        int importedCount = 0;
+        List<Bill> parsed = new ArrayList<>();
 
         for (String line : lines) {
             if (line.startsWith("#") || (line.contains("Kategori") && line.contains("Tutar")) || line.startsWith("OZET;")) {
@@ -281,34 +356,37 @@ public class CsvRepository {
             }
             Bill bill = Bill.fromCsvLine(line);
             if (bill != null) {
-                // Upsert by ID
-                int existingIdx = -1;
-                for (int i = 0; i < bills.size(); i++) {
-                    if (bills.get(i).getId().equals(bill.getId())) {
-                        existingIdx = i;
-                        break;
-                    }
-                }
-                if (existingIdx >= 0) {
-                    bills.set(existingIdx, bill);
-                } else {
-                    bills.add(0, bill);
-                }
-                importedCount++;
+                parsed.add(bill);
             }
         }
 
-        if (importedCount > 0) {
-            persistBills();
-            notifyListeners();
+        if (parsed.isEmpty()) {
+            return 0;
         }
-        return importedCount;
+
+        pushUndoSnapshot("CSV içe aktarma (" + parsed.size() + " fatura) geri alındı");
+        for (Bill bill : parsed) {
+            int existingIdx = -1;
+            for (int i = 0; i < bills.size(); i++) {
+                if (bills.get(i).getId().equals(bill.getId())) {
+                    existingIdx = i;
+                    break;
+                }
+            }
+            if (existingIdx >= 0) {
+                bills.set(existingIdx, bill);
+            } else {
+                bills.add(0, bill);
+            }
+        }
+        persistBills();
+        notifyListeners();
+        return parsed.size();
     }
 
     public synchronized int copyFixedBillsToMonth(YearMonth targetMonth) {
         if (targetMonth == null) return 0;
 
-        // Find the latest bill per (Category + normalized title) that is a fixed recurring bill
         Map<String, Bill> fixedTemplates = new LinkedHashMap<>();
         List<Bill> sorted = new ArrayList<>(bills);
         sorted.sort(Comparator.comparing(Bill::getDueDate));
@@ -318,30 +396,26 @@ public class CsvRepository {
                     || b.getTitle().toLowerCase(Locale.forLanguageTag("tr")).contains("aidat");
             if (isFixed) {
                 String key = b.getCategory().name() + "|" + b.getTitle().toLowerCase(Locale.forLanguageTag("tr"));
-                fixedTemplates.put(key, b); // keeps latest
+                fixedTemplates.put(key, b);
             }
         }
 
-        int copiedCount = 0;
+        List<Bill> newCopies = new ArrayList<>();
         for (Bill template : fixedTemplates.values()) {
-            // Check if already exists in targetMonth
             boolean existsInTarget = bills.stream().anyMatch(existing ->
                     existing.getDueDate() != null
                             && YearMonth.from(existing.getDueDate()).equals(targetMonth)
                             && existing.getCategory() == template.getCategory()
                             && existing.getTitle().equalsIgnoreCase(template.getTitle())
             );
-            if (existsInTarget) {
-                continue;
-            }
+            if (existsInTarget) continue;
 
             int day = Math.min(template.getDueDate().getDayOfMonth(), targetMonth.lengthOfMonth());
             LocalDate newDue = targetMonth.atDay(day);
-            String newId = buildMonthlyBillId(template, targetMonth);
+            String newId = buildMonthlyBillId(template.getCategory(), template.getTitle(), targetMonth);
 
-            // Ensure unique ID
-            while (getBillById(newId) != null) {
-                newId = newId + "-" + (copiedCount + 1);
+            while (getBillById(newId) != null || containsId(newCopies, newId)) {
+                newId = newId + "-" + (newCopies.size() + 1);
             }
 
             String monthName = targetMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("tr")));
@@ -352,26 +426,38 @@ public class CsvRepository {
                     template.getAmount(),
                     newDue,
                     Bill.STATUS_PENDING,
-                    monthName + " dönemi (sabit fatura kopyası)"
+                    monthName + " dönemi (sabit fatura kopyası)",
+                    template.getPaymentMethod(),
+                    template.getConsumptionAmount()
             );
-            bills.add(0, copy);
-            copiedCount++;
+            newCopies.add(copy);
         }
 
-        if (copiedCount > 0) {
+        if (!newCopies.isEmpty()) {
+            pushUndoSnapshot(targetMonth + " sabit fatura kopyalaması geri alındı");
+            for (Bill c : newCopies) {
+                bills.add(0, c);
+            }
             persistBills();
             notifyListeners();
         }
-        return copiedCount;
+        return newCopies.size();
     }
 
-    private String buildMonthlyBillId(Bill template, YearMonth ym) {
+    private boolean containsId(List<Bill> list, String id) {
+        for (Bill b : list) {
+            if (id.equals(b.getId())) return true;
+        }
+        return false;
+    }
+
+    private String buildMonthlyBillId(Category cat, String title, YearMonth ym) {
         String prefix;
-        switch (template.getCategory()) {
+        switch (cat) {
             case KIRA: prefix = "KIRA"; break;
             case INTERNET: prefix = "TNET"; break;
             case TELEFON: prefix = "TCEL"; break;
-            case DIGER: prefix = template.getTitle().toLowerCase(Locale.forLanguageTag("tr")).contains("aidat") ? "AIDAT" : "DGR"; break;
+            case DIGER: prefix = title.toLowerCase(Locale.forLanguageTag("tr")).contains("aidat") ? "AIDAT" : "DGR"; break;
             default: prefix = "FTR"; break;
         }
         return String.format("%s-%04d%02d", prefix, ym.getYear(), ym.getMonthValue());
@@ -417,30 +503,38 @@ public class CsvRepository {
 
     private void populateSampleData() {
         LocalDate now = LocalDate.now();
-        int year = now.getYear();
-        int month = now.getMonthValue();
-        YearMonth ymCurr = YearMonth.of(year, month);
+        YearMonth ymCurr = YearMonth.of(now.getYear(), now.getMonthValue());
         YearMonth ymPrev1 = ymCurr.minusMonths(1);
         YearMonth ymPrev2 = ymCurr.minusMonths(2);
+        YearMonth ymPrev3 = ymCurr.minusMonths(3);
+        YearMonth ymPrev4 = ymCurr.minusMonths(4);
 
         String c0 = String.format("%04d%02d", ymCurr.getYear(), ymCurr.getMonthValue());
         String c1 = String.format("%04d%02d", ymPrev1.getYear(), ymPrev1.getMonthValue());
         String c2 = String.format("%04d%02d", ymPrev2.getYear(), ymPrev2.getMonthValue());
+        String c3 = String.format("%04d%02d", ymPrev3.getYear(), ymPrev3.getMonthValue());
+        String c4 = String.format("%04d%02d", ymPrev4.getYear(), ymPrev4.getMonthValue());
 
-        bills.add(new Bill("CK-" + c0, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 1450.00, ymCurr.atDay(15), Bill.STATUS_PENDING, "Yüksek klima ve ısıtıcı kullanımı"));
-        bills.add(new Bill("CK-" + c1, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 920.00, ymPrev1.atDay(16), Bill.STATUS_PAID, "Geçmiş dönem elektrik faturası"));
-        bills.add(new Bill("CK-" + c2, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 880.00, ymPrev2.atDay(15), Bill.STATUS_PAID, "Önceki dönem elektrik faturası"));
+        bills.add(new Bill("CK-" + c0, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 1450.00, ymCurr.atDay(15), Bill.STATUS_PENDING, "Yüksek klima ve ısıtıcı kullanımı", Bill.PAYMENT_CARD, 460));
+        bills.add(new Bill("CK-" + c1, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 920.00, ymPrev1.atDay(16), Bill.STATUS_PAID, "Geçmiş dönem elektrik faturası", Bill.PAYMENT_AUTO, 320));
+        bills.add(new Bill("CK-" + c2, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 880.00, ymPrev2.atDay(15), Bill.STATUS_PAID, "Önceki dönem elektrik faturası", Bill.PAYMENT_AUTO, 310));
+        bills.add(new Bill("CK-" + c3, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 960.00, ymPrev3.atDay(15), Bill.STATUS_PAID, "Yaz klima tüketimi", Bill.PAYMENT_AUTO, 340));
+        bills.add(new Bill("CK-" + c4, Category.ELEKTRIK, "CK Boğaziçi Elektrik", 840.00, ymPrev4.atDay(15), Bill.STATUS_PAID, "Yaz başı elektrik faturası", Bill.PAYMENT_AUTO, 300));
 
-        bills.add(new Bill("ISKI-" + c0, Category.SU, "İSKİ Su Faturası", 420.00, ymCurr.atDay(20), Bill.STATUS_PENDING, "Güncel dönem su kullanımı"));
-        bills.add(new Bill("ISKI-" + c1, Category.SU, "İSKİ Su Faturası", 390.00, ymPrev1.atDay(19), Bill.STATUS_PAID, "Geçmiş dönem su kullanımı"));
+        bills.add(new Bill("ISKI-" + c0, Category.SU, "İSKİ Su Faturası", 420.00, ymCurr.atDay(20), Bill.STATUS_PENDING, "Güncel dönem su kullanımı", Bill.PAYMENT_CARD, 18));
+        bills.add(new Bill("ISKI-" + c1, Category.SU, "İSKİ Su Faturası", 390.00, ymPrev1.atDay(19), Bill.STATUS_PAID, "Geçmiş dönem su kullanımı", Bill.PAYMENT_AUTO, 17));
+        bills.add(new Bill("ISKI-" + c3, Category.SU, "İSKİ Su Faturası", 410.00, ymPrev3.atDay(18), Bill.STATUS_PAID, "Önceki dönem su faturası", Bill.PAYMENT_AUTO, 18));
+        bills.add(new Bill("ISKI-" + c4, Category.SU, "İSKİ Su Faturası", 395.00, ymPrev4.atDay(18), Bill.STATUS_PAID, "Önceki dönem su faturası", Bill.PAYMENT_AUTO, 17));
 
-        bills.add(new Bill("IGDAS-" + c0, Category.DOGALGAZ, "İGDAŞ Doğalgaz", 2350.00, ymCurr.atDay(25), Bill.STATUS_PENDING, "Kış başlangıcı kombi tüketimi"));
-        bills.add(new Bill("IGDAS-" + c1, Category.DOGALGAZ, "İGDAŞ Doğalgaz", 750.00, ymPrev1.atDay(24), Bill.STATUS_PAID, "Geçmiş dönem sıcak su ve ocak"));
+        bills.add(new Bill("IGDAS-" + c0, Category.DOGALGAZ, "İGDAŞ Doğalgaz", 2350.00, ymCurr.atDay(25), Bill.STATUS_PENDING, "Kış başlangıcı kombi tüketimi", Bill.PAYMENT_CARD, 275));
+        bills.add(new Bill("IGDAS-" + c1, Category.DOGALGAZ, "İGDAŞ Doğalgaz", 750.00, ymPrev1.atDay(24), Bill.STATUS_PAID, "Geçmiş dönem sıcak su ve ocak", Bill.PAYMENT_AUTO, 115));
+        bills.add(new Bill("IGDAS-" + c3, Category.DOGALGAZ, "İGDAŞ Doğalgaz", 280.00, ymPrev3.atDay(24), Bill.STATUS_PAID, "Sıcak su ve ocak tüketimi", Bill.PAYMENT_AUTO, 45));
+        bills.add(new Bill("IGDAS-" + c4, Category.DOGALGAZ, "İGDAŞ Doğalgaz", 260.00, ymPrev4.atDay(24), Bill.STATUS_PAID, "Sıcak su ve ocak tüketimi", Bill.PAYMENT_AUTO, 42));
 
-        bills.add(new Bill("TNET-" + c0, Category.INTERNET, "TurkNet GigaFiber 1000", 599.90, ymCurr.atDay(5), Bill.STATUS_PAID, "Sabit ev interneti"));
-        bills.add(new Bill("TCEL-" + c0, Category.TELEFON, "Turkcell Platinum 30GB", 480.00, ymCurr.atDay(8), Bill.STATUS_PAID, "Mobil hat faturası"));
-        bills.add(new Bill("KIRA-" + c0, Category.KIRA, "Konut Kirası", 18500.00, ymCurr.atDay(1), Bill.STATUS_PAID, "Banka havalesi ile ödendi"));
-        bills.add(new Bill("AIDAT-" + c0, Category.DIGER, "Site Yönetim Aidatı", 1250.00, ymCurr.atDay(3), Bill.STATUS_PAID, "Site aidatı ve güvenlik"));
+        bills.add(new Bill("TNET-" + c0, Category.INTERNET, "TurkNet GigaFiber 1000", 599.90, ymCurr.atDay(5), Bill.STATUS_PAID, "Sabit ev interneti", Bill.PAYMENT_AUTO, 0));
+        bills.add(new Bill("TCEL-" + c0, Category.TELEFON, "Turkcell Platinum 30GB", 480.00, ymCurr.atDay(8), Bill.STATUS_PAID, "Mobil hat faturası", Bill.PAYMENT_AUTO, 0));
+        bills.add(new Bill("KIRA-" + c0, Category.KIRA, "Konut Kirası", 18500.00, ymCurr.atDay(1), Bill.STATUS_PAID, "Banka havalesi ile ödendi", Bill.PAYMENT_BANK, 0));
+        bills.add(new Bill("AIDAT-" + c0, Category.DIGER, "Site Yönetim Aidatı", 1250.00, ymCurr.atDay(3), Bill.STATUS_PAID, "Site aidatı ve güvenlik", Bill.PAYMENT_AUTO, 0));
     }
 
     // --- BUDGET OPERATIONS ---
@@ -468,6 +562,7 @@ public class CsvRepository {
 
         if (!budgetFile.exists()) return;
 
+        boolean healed = false;
         try {
             List<String> lines = readLogicalCsvLines(budgetFile);
             for (String line : lines) {
@@ -476,11 +571,18 @@ public class CsvRepository {
                 }
                 BudgetLimit limit = BudgetLimit.fromCsvLine(line);
                 if (limit != null) {
+                    if (limit.getCategory() == Category.DOGALGAZ && Math.abs(limit.getMonthlyLimit() - 18000.0) < 0.01) {
+                        limit.setMonthlyLimit(2000.00);
+                        healed = true;
+                    }
                     budgetLimits.put(limit.getCategory(), limit);
                 }
             }
         } catch (IOException e) {
             System.err.println("Bütçe limitleri yüklenirken hata oluştu: " + e.getMessage());
+        }
+        if (healed) {
+            persistBudgetLimits();
         }
     }
 
@@ -508,12 +610,225 @@ public class CsvRepository {
         switch (category) {
             case ELEKTRIK: return 1200.00;
             case SU: return 450.00;
-            case DOGALGAZ: return 2500.00;
+            case DOGALGAZ: return 2000.00;
             case INTERNET: return 650.00;
             case TELEFON: return 550.00;
             case KIRA: return 20000.00;
             case DIGER: return 2500.00;
             default: return 1000.00;
         }
+    }
+
+    // --- INCOME OPERATIONS (gelirler.csv) ---
+
+    public synchronized List<Income> getIncomes() {
+        return new ArrayList<>(incomes);
+    }
+
+    public synchronized List<Income> getIncomesForPeriod(YearMonth period) {
+        if (period == null) return new ArrayList<>(incomes);
+        List<Income> res = new ArrayList<>();
+        for (Income inc : incomes) {
+            if (period.equals(inc.getMonth())) {
+                res.add(inc);
+            }
+        }
+        return res;
+    }
+
+    public synchronized void saveIncome(Income income) {
+        if (income == null) return;
+        int idx = -1;
+        for (int i = 0; i < incomes.size(); i++) {
+            if (incomes.get(i).getId().equals(income.getId())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) incomes.set(idx, income);
+        else incomes.add(0, income);
+        persistIncomes();
+        notifyListeners();
+    }
+
+    public synchronized boolean deleteIncome(String id) {
+        boolean removed = incomes.removeIf(i -> i.getId().equals(id));
+        if (removed) {
+            persistIncomes();
+            notifyListeners();
+        }
+        return removed;
+    }
+
+    public synchronized void loadIncomes() {
+        incomes.clear();
+        if (!incomeFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(incomeFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("Kaynak") && line.contains("Tutar"))) continue;
+                Income inc = Income.fromCsvLine(line);
+                if (inc != null) incomes.add(inc);
+            }
+        } catch (IOException e) {
+            System.err.println("Gelirler yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistIncomes() {
+        List<String> lines = new ArrayList<>(incomes.size());
+        for (Income inc : incomes) lines.add(inc.toCsvLine());
+        try {
+            writeLinesAtomically(incomeFile, INCOME_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Gelirler kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultIncomesFile() {
+        incomes.clear();
+        YearMonth anchor = findAnchorMonth();
+        incomes.add(new Income("GLR-" + fmtYm(anchor) + "-1", anchor, "Maaş Geliri", 42500.00, Income.STATUS_RECEIVED));
+        incomes.add(new Income("GLR-" + fmtYm(anchor) + "-2", anchor, "Danışmanlık / Ek Gelir", 4000.00, Income.STATUS_RECEIVED));
+        for (int i = 1; i <= 4; i++) {
+            YearMonth ym = anchor.minusMonths(i);
+            incomes.add(new Income("GLR-" + fmtYm(ym) + "-1", ym, "Maaş Geliri", 42500.00, Income.STATUS_RECEIVED));
+        }
+        persistIncomes();
+    }
+
+    private YearMonth findAnchorMonth() {
+        YearMonth best = null;
+        for (Bill b : bills) {
+            if (b.getDueDate() != null) {
+                YearMonth ym = YearMonth.from(b.getDueDate());
+                if (best == null || ym.isAfter(best)) best = ym;
+            }
+        }
+        return (best != null) ? best : YearMonth.now();
+    }
+
+    private String fmtYm(YearMonth ym) {
+        return String.format("%04d%02d", ym.getYear(), ym.getMonthValue());
+    }
+
+    // --- SUBSCRIPTIONS & INSTALLMENTS (abonelikler.csv) ---
+
+    public synchronized List<Subscription> getSubscriptions() {
+        return new ArrayList<>(subscriptions);
+    }
+
+    public synchronized void saveSubscription(Subscription sub) {
+        if (sub == null) return;
+        int idx = -1;
+        for (int i = 0; i < subscriptions.size(); i++) {
+            if (subscriptions.get(i).getId().equals(sub.getId())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) subscriptions.set(idx, sub);
+        else subscriptions.add(0, sub);
+        persistSubscriptions();
+        notifyListeners();
+    }
+
+    public synchronized boolean deleteSubscription(String id) {
+        boolean removed = subscriptions.removeIf(s -> s.getId().equals(id));
+        if (removed) {
+            persistSubscriptions();
+            notifyListeners();
+        }
+        return removed;
+    }
+
+    public synchronized int applySubscriptionsToMonth(YearMonth targetMonth) {
+        if (targetMonth == null) return 0;
+        List<Bill> created = new ArrayList<>();
+        boolean subUpdated = false;
+
+        for (Subscription sub : subscriptions) {
+            if (!sub.isActive() || sub.isInstallmentFinished()) {
+                continue;
+            }
+            boolean alreadyExists = bills.stream().anyMatch(b ->
+                    b.getDueDate() != null
+                            && YearMonth.from(b.getDueDate()).equals(targetMonth)
+                            && b.getCategory() == sub.getCategory()
+                            && b.getTitle().equalsIgnoreCase(sub.getTitle())
+            );
+            if (alreadyExists) continue;
+
+            int day = Math.min(sub.getDayOfMonth(), targetMonth.lengthOfMonth());
+            LocalDate dueDate = targetMonth.atDay(day);
+            String newId = buildMonthlyBillId(sub.getCategory(), sub.getTitle(), targetMonth);
+            while (getBillById(newId) != null || containsId(created, newId)) {
+                newId = newId + "-" + (created.size() + 1);
+            }
+
+            if (sub.getTotalInstallments() > 0) {
+                sub.setPaidInstallments(sub.getPaidInstallments() + 1);
+                subUpdated = true;
+            }
+
+            String desc = sub.getTotalInstallments() > 0
+                    ? String.format("Abonelik / Taksit (%s)", sub.getInstallmentLabel())
+                    : "Otomatik düzenli abonelik";
+            created.add(new Bill(
+                    newId,
+                    sub.getCategory(),
+                    sub.getTitle(),
+                    sub.getAmount(),
+                    dueDate,
+                    Bill.STATUS_PENDING,
+                    desc,
+                    sub.getPaymentMethod(),
+                    0.0
+            ));
+        }
+
+        if (!created.isEmpty()) {
+            pushUndoSnapshot(targetMonth + " abonelik oluşturması geri alındı");
+            for (Bill b : created) bills.add(0, b);
+            persistBills();
+            if (subUpdated) persistSubscriptions();
+            notifyListeners();
+        }
+        return created.size();
+    }
+
+    public synchronized void loadSubscriptions() {
+        subscriptions.clear();
+        if (!subscriptionFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(subscriptionFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("Kategori") && line.contains("Tutar"))) continue;
+                Subscription sub = Subscription.fromCsvLine(line);
+                if (sub != null) subscriptions.add(sub);
+            }
+        } catch (IOException e) {
+            System.err.println("Abonelikler yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistSubscriptions() {
+        List<String> lines = new ArrayList<>(subscriptions.size());
+        for (Subscription sub : subscriptions) lines.add(sub.toCsvLine());
+        try {
+            writeLinesAtomically(subscriptionFile, SUBSCRIPTION_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Abonelikler kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultSubscriptionsFile() {
+        subscriptions.clear();
+        subscriptions.add(new Subscription("ABN-KIRA", Category.KIRA, "Konut Kirası", 18500.00, 1, Bill.PAYMENT_BANK, true, 0, 0));
+        subscriptions.add(new Subscription("ABN-TNET", Category.INTERNET, "TurkNet GigaFiber 1000", 599.90, 5, Bill.PAYMENT_AUTO, true, 0, 0));
+        subscriptions.add(new Subscription("ABN-TCEL", Category.TELEFON, "Turkcell Platinum 30GB", 480.00, 8, Bill.PAYMENT_AUTO, true, 0, 0));
+        subscriptions.add(new Subscription("ABN-AIDAT", Category.DIGER, "Site Yönetim Aidatı", 1250.00, 3, Bill.PAYMENT_AUTO, true, 0, 0));
+        subscriptions.add(new Subscription("ABN-CIHAZ", Category.TELEFON, "Akıllı Saat Taksidi", 950.00, 12, Bill.PAYMENT_CARD, true, 3, 6));
+        persistSubscriptions();
     }
 }

@@ -5,11 +5,12 @@ import com.fatura.model.Bill;
 import com.fatura.model.Category;
 import com.fatura.model.CsvCodec;
 import com.fatura.storage.CsvRepository;
+import com.fatura.storage.StatementExporter;
 import com.fatura.ui.components.*;
 import com.fatura.ui.dialog.BillDialog;
 import com.fatura.ui.dialog.ModernConfirmDialog;
-import com.fatura.ui.dialog.ModernInputDialog;
 import com.fatura.ui.dialog.ModernMessageDialog;
+import com.fatura.ui.dialog.SubscriptionManagerDialog;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -58,6 +59,12 @@ public class BillTablePanel extends JPanel {
     private CardLayout tableAreaLayout;
     private JPanel tableAreaHost;
 
+    private CardLayout modeSwitchLayout;
+    private JPanel modeSwitchHost;
+    private PaymentCalendarPanel calendarPanel;
+    private ModernButton btnTabTable;
+    private ModernButton btnTabCalendar;
+
     private final String[] COLUMN_NAMES = {
             "ID", "Kategori", "Fatura / Kurum", "Tutar", "Son Ödeme Tarihi", "Durum", "Açıklama"
     };
@@ -102,12 +109,24 @@ public class BillTablePanel extends JPanel {
         JPanel primaryBtnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         primaryBtnRow.setOpaque(false);
 
-        ModernButton btnCopyFixed = new ModernButton("Sabit Faturaları Yeni Aya Kopyala", ModernButton.Style.SECONDARY, VectorIcon.Type.COPY);
+        btnTabTable = new ModernButton("Tablo Görünümü", ModernButton.Style.SECONDARY, VectorIcon.Type.BILLS);
+        btnTabTable.setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        btnTabTable.setForeground(Theme.PRIMARY_BLUE);
+        btnTabTable.addActionListener(e -> switchViewMode(false));
+
+        btnTabCalendar = new ModernButton("Ödeme Takvimi", ModernButton.Style.GHOST, VectorIcon.Type.CALENDAR);
+        btnTabCalendar.setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        btnTabCalendar.addActionListener(e -> switchViewMode(true));
+
+        ModernButton btnCopyFixed = new ModernButton("Abonelik / Sabit", ModernButton.Style.SECONDARY, VectorIcon.Type.COPY);
+        btnCopyFixed.setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
         btnCopyFixed.addActionListener(e -> triggerCopyFixedBills());
 
         ModernButton btnAdd = new ModernButton("Yeni Fatura", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnAdd.addActionListener(e -> openNewBillDialog());
 
+        primaryBtnRow.add(btnTabTable);
+        primaryBtnRow.add(btnTabCalendar);
         primaryBtnRow.add(btnCopyFixed);
         primaryBtnRow.add(btnAdd);
         titleRow.add(primaryBtnRow, BorderLayout.EAST);
@@ -148,8 +167,12 @@ public class BillTablePanel extends JPanel {
         ModernButton btnExport = new ModernButton("Rapor / CSV Al", ModernButton.Style.SECONDARY, VectorIcon.Type.EXPORT);
         btnExport.addActionListener(e -> triggerExportReport());
 
+        ModernButton btnHtmlStatement = new ModernButton("Aylık Ekstre (PDF / HTML)", ModernButton.Style.SECONDARY, VectorIcon.Type.BILLS);
+        btnHtmlStatement.addActionListener(e -> triggerExportHtmlStatement());
+
         fileActions.add(btnImport);
         fileActions.add(btnExport);
+        fileActions.add(btnHtmlStatement);
         actionBar.add(fileActions, BorderLayout.EAST);
 
         topContainer.add(actionBar);
@@ -250,18 +273,20 @@ public class BillTablePanel extends JPanel {
         table.setRowSorter(rowSorter);
 
         table.getColumnModel().getColumn(1).setCellRenderer(new ModernTable.CategoryCellRenderer());
+        table.getColumnModel().getColumn(2).setCellRenderer(new ModernTable.TitlePaymentCellRenderer());
         table.getColumnModel().getColumn(3).setCellRenderer(new ModernTable.AmountCellRenderer());
         table.getColumnModel().getColumn(5).setCellRenderer(new ModernTable.StatusBadgeRenderer());
 
-        table.getColumnModel().getColumn(0).setPreferredWidth(115);
-        table.getColumnModel().getColumn(0).setMinWidth(100);
+        table.getColumnModel().getColumn(0).setPreferredWidth(110);
+        table.getColumnModel().getColumn(0).setMinWidth(95);
         table.getColumnModel().getColumn(1).setPreferredWidth(115);
-        table.getColumnModel().getColumn(2).setPreferredWidth(185);
-        table.getColumnModel().getColumn(3).setPreferredWidth(115);
-        table.getColumnModel().getColumn(4).setPreferredWidth(155);
-        table.getColumnModel().getColumn(4).setMinWidth(145);
+        table.getColumnModel().getColumn(2).setPreferredWidth(255);
+        table.getColumnModel().getColumn(2).setMinWidth(210);
+        table.getColumnModel().getColumn(3).setPreferredWidth(108);
+        table.getColumnModel().getColumn(4).setPreferredWidth(145);
+        table.getColumnModel().getColumn(4).setMinWidth(135);
         table.getColumnModel().getColumn(5).setPreferredWidth(110);
-        table.getColumnModel().getColumn(6).setPreferredWidth(235);
+        table.getColumnModel().getColumn(6).setPreferredWidth(200);
 
         // Styled macOS Right-Click Context Menu
         JPopupMenu popupMenu = createStyledPopupMenu();
@@ -317,7 +342,28 @@ public class BillTablePanel extends JPanel {
         tableAreaLayout.show(tableAreaHost, "TABLE");
 
         tableCard.add(tableAreaHost, BorderLayout.CENTER);
-        add(tableCard, BorderLayout.CENTER);
+
+        calendarPanel = new PaymentCalendarPanel(repository, b -> {
+            if (b != null) {
+                BillDialog dialog = new BillDialog(ownerFrame, b);
+                dialog.showModal();
+                if (dialog.isConfirmed() && dialog.getResultBill() != null) {
+                    repository.saveBill(dialog.getResultBill());
+                    ToastManager.show(this, "Fatura Güncellendi",
+                            "'" + dialog.getResultBill().getTitle() + "' kaydedildi.",
+                            ToastManager.ToastType.SUCCESS);
+                }
+            }
+        });
+
+        modeSwitchLayout = new CardLayout();
+        modeSwitchHost = new JPanel(modeSwitchLayout);
+        modeSwitchHost.setOpaque(false);
+        modeSwitchHost.add(tableCard, "TABLE_MODE");
+        modeSwitchHost.add(calendarPanel, "CALENDAR_MODE");
+        modeSwitchLayout.show(modeSwitchHost, "TABLE_MODE");
+
+        add(modeSwitchHost, BorderLayout.CENTER);
 
         // SOUTH: Footer Stats
         JPanel footerPanel = new JPanel(new BorderLayout());
@@ -328,7 +374,7 @@ public class BillTablePanel extends JPanel {
         lblFooterStats.setFont(Theme.FONT_BODY_BOLD);
         lblFooterStats.setForeground(Theme.TEXT_SECONDARY);
 
-        JLabel lblShortcutHint = new JLabel("Çift tık: Düzenle • Del: Sil • Ctrl+K: Hızlı Ara");
+        JLabel lblShortcutHint = new JLabel("Çift tık: Düzenle • Del: Sil • Ctrl+Z: Geri Al • Ctrl+K: Hızlı Ara");
         lblShortcutHint.setFont(Theme.FONT_SMALL);
         lblShortcutHint.setForeground(Theme.TEXT_MUTED);
 
@@ -457,7 +503,7 @@ public class BillTablePanel extends JPanel {
             tableModel.addRow(new Object[]{
                     b.getId(),
                     b.getCategory(),
-                    b.getTitle(),
+                    new ModernTable.BillTitleItem(b.getTitle(), b.isAutomaticPayment(), b.getPaymentMethod()),
                     b.getAmount(),
                     b.getFormattedDueDate(),
                     b.getEffectiveStatus(),
@@ -477,6 +523,45 @@ public class BillTablePanel extends JPanel {
 
         applyFilters();
         updateContextualButtons();
+        if (calendarPanel != null) {
+            if (selectedPeriod != null) {
+                calendarPanel.setMonth(selectedPeriod);
+            } else {
+                calendarPanel.refresh();
+            }
+        }
+    }
+
+    public void switchViewMode(boolean showCalendar) {
+        if (modeSwitchLayout == null || modeSwitchHost == null) return;
+        modeSwitchLayout.show(modeSwitchHost, showCalendar ? "CALENDAR_MODE" : "TABLE_MODE");
+        if (showCalendar && calendarPanel != null) {
+            if (selectedPeriod != null) {
+                calendarPanel.setMonth(selectedPeriod);
+            } else {
+                calendarPanel.refresh();
+            }
+        }
+        if (btnTabTable != null && btnTabCalendar != null) {
+            btnTabTable.setForeground(showCalendar ? Theme.TEXT_SECONDARY : Theme.PRIMARY_BLUE);
+            btnTabCalendar.setForeground(showCalendar ? Theme.PRIMARY_BLUE : Theme.TEXT_SECONDARY);
+        }
+    }
+
+    public void triggerExportHtmlStatement() {
+        try {
+            SmartAnalyzer tempAnalyzer = new SmartAnalyzer(repository);
+            YearMonth ym = (selectedPeriod != null) ? selectedPeriod : tempAnalyzer.getCurrentYearMonth();
+            File htmlFile = StatementExporter.exportMonthlyHtmlStatement(repository, tempAnalyzer, ym);
+            StatementExporter.openInBrowser(htmlFile);
+            ToastManager.show(this, "Aylık Ekstre Hazır",
+                    htmlFile.getName() + " tarayıcıda açıldı (PDF için Yazdır).",
+                    ToastManager.ToastType.SUCCESS);
+        } catch (Exception ex) {
+            ModernMessageDialog.show(ownerFrame, "Ekstre Hatası",
+                    "HTML ekstre oluşturulurken hata oluştu:\n" + ex.getMessage(),
+                    ModernMessageDialog.Type.ERROR);
+        }
     }
 
     private void applyFilters() {
@@ -723,35 +808,8 @@ public class BillTablePanel extends JPanel {
         List<YearMonth> months = extractAvailableMonths();
         YearMonth suggested = months.isEmpty() ? YearMonth.now().plusMonths(1) : months.get(0).plusMonths(1);
 
-        String targetInput = ModernInputDialog.show(
-                ownerFrame,
-                "Sabit Faturaları Yeni Aya Kopyala",
-                "Kira, İnternet, Telefon ve Aidat kalemlerinin kopyalanacağı ayı giriniz (YYYY-AA):",
-                suggested.toString()
-        );
-
-        if (targetInput == null || targetInput.trim().isEmpty()) {
-            return;
-        }
-
-        try {
-            YearMonth targetMonth = YearMonth.parse(targetInput.trim());
-            int copied = repository.copyFixedBillsToMonth(targetMonth);
-            if (copied > 0) {
-                ToastManager.show(this, "Sabit Faturalar Kopyalandı",
-                        String.format("%s dönemine %d sabit fatura eklendi.",
-                                targetMonth.format(SmartAnalyzer.MONTH_FULL_FORMATTER), copied),
-                        ToastManager.ToastType.SUCCESS);
-            } else {
-                ToastManager.show(this, "Kopyalanacak Kayıt Yok",
-                        "Seçili dönemde tüm sabit faturalar zaten mevcut.",
-                        ToastManager.ToastType.INFO);
-            }
-        } catch (Exception ex) {
-            ModernMessageDialog.show(ownerFrame, "Geçersiz Dönem Formatı",
-                    "Lütfen hedef ayı 'YYYY-AA' biçiminde giriniz (Örn: 2026-12).",
-                    ModernMessageDialog.Type.WARNING);
-        }
+        SubscriptionManagerDialog dlg = new SubscriptionManagerDialog(ownerFrame, repository, suggested);
+        dlg.showModal();
     }
 
     public void triggerImportCsv() {

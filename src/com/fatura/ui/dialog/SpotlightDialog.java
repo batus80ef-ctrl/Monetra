@@ -23,9 +23,11 @@ import java.util.function.Consumer;
 public class SpotlightDialog extends JDialog {
     public interface CommandHandler {
         void onNewBill();
+        void onNewIncome();
         void onCopyFixedBills();
         void onImportCsv();
         void onExportCsv();
+        void onExportHtmlStatement();
         void onNavigate(String viewKey);
         void onOpenBill(String billId);
     }
@@ -267,7 +269,9 @@ public class SpotlightDialog extends JDialog {
     private List<SpotlightEntry> buildCommandEntries() {
         List<SpotlightEntry> list = new ArrayList<>();
         list.add(new SpotlightEntry("Yeni Fatura Ekle", "Hızlı fatura oluşturma penceresini aç", "Komut", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, handler::onNewBill));
-        list.add(new SpotlightEntry("Sabit Faturaları Yeni Aya Kopyala", "Kira, İnternet, Telefon ve Aidatı seçilen aya kopyala", "Komut", Theme.ACCENT_PURPLE, VectorIcon.Type.CALENDAR, handler::onCopyFixedBills));
+        list.add(new SpotlightEntry("Aylık Gelir Tanımla", "Gelirler penceresini aç ve net nakit akışını güncelle", "Komut", Theme.ACCENT_GREEN, VectorIcon.Type.WALLET, handler::onNewIncome));
+        list.add(new SpotlightEntry("Abonelik & Sabit Ödeme Yöneticisi", "Düzenli ödemeleri yönet ve seçilen aya aktar", "Komut", Theme.ACCENT_PURPLE, VectorIcon.Type.CALENDAR, handler::onCopyFixedBills));
+        list.add(new SpotlightEntry("Aylık Ekstre (PDF / HTML)", "Yazdırılabilir aylık finansal özet ekstresi üret", "Rapor", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, handler::onExportHtmlStatement));
         list.add(new SpotlightEntry("CSV Dışa Aktar / Rapor Al", "Tüm faturaları Excel uyumlu CSV olarak kaydet", "Komut", Theme.ACCENT_GREEN, VectorIcon.Type.EXPORT, handler::onExportCsv));
         list.add(new SpotlightEntry("CSV İçe Aktar", "Harici CSV dosyasından fatura kayıtları yükle", "Komut", Theme.TEXT_SECONDARY, VectorIcon.Type.EXPORT, handler::onImportCsv));
         list.add(new SpotlightEntry("Genel Bakış Ekranına Git", "KPI özet kartları ve harcama grafikleri", "Görünüm", Theme.PRIMARY_BLUE, VectorIcon.Type.DASHBOARD, () -> handler.onNavigate("DASHBOARD")));

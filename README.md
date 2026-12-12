@@ -21,9 +21,9 @@
 ### Öne Çıkan Özellikler
 
 - **Özel macOS Pencere Tasarımı & Etkileşim:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt), sürükleme/kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) yuvarlatılmış modal pencereler, `Ctrl+K` Spotlight hızlı arama/komut çubuğu ve özel koyu `ComboBox` / `ScrollBar` bileşenleri.
-- **Genel Bakış (Dashboard):** Dönem filtresi (`Tümü` veya ay/yıl bazlı), 4 adet KPI özet kartı, anomali uyarı bandı, fareyle etkileşimli **Halka (Donut) Grafik** ve **Sabit Kirayı Gizle** anahtarlı gradyan **Aylık Harcama Trendi** sütun grafiği.
-- **Fatura Yönetimi:** Anlık arama, dönem/kategori/durum filtreleme, sütun başlıklarıyla sıralama, otomatik `Gecikti` rozeti, tek tıkla **Sabit Faturaları Yeni Aya Kopyala**, `CSV İçe Aktar` ve Türkçe finansal özet raporu dışa aktarımı.
-- **Akıllı Analiz & Tasarruf Simülatörü:** Bütçe uyumu, gecikme durumu ve harcama oynaklığına göre 0–100 arası **Finansal Sağlık Skoru** ibresi; kategori tabanlı gerçekçi ay sonu projeksiyonu; `Elektrik`, `Doğalgaz`, `Su`, `İnternet`, `Telefon` için anlık **Aylık & 12 Aylık Tasarruf Simülatörü** ve dinamik anomali içgörüleri.
+- **Genel Bakış & Nakit Akışı (`gelirler.csv`):** Dönem filtresi (`Tümü` veya ay/yıl bazlı), `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit (`Gelir - Gider`)** ve **Tasarruf Oranı (`%`)** şeridi, önceliklendirilmiş anomali bandı, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı animasyonlu Trend grafiği.
+- **Fatura Yönetimi, Ödeme Takvimi & Abonelikler (`abonelikler.csv`):** `Tablo Görünümü | Ödeme Takvimi` geçişi, 7 sütunlu `Graphics2D` vade takvimi, `Otomatik Talimat` rozeti, taksit sayaçlı (`3/6`) Abonelik & Sabit Ödeme Yöneticisi, SMS/E-Fatura metninden **Smart Paste** otomatik doldurma, `Ctrl+Z` geri al, `CSV İçe/Dışa Aktar` ve yazdırılabilir **Aylık Ekstre (PDF / HTML)**.
+- **Akıllı Analiz, Birim Tüketim & Tasarruf Simülatörü:** Kategori tabanlı gerçekçi ay sonu projeksiyonu şeridi, 0–100 **Finansal Sağlık Skoru** kadranı, `kWh`/`m³` tüketim vs. tarife zammı ayrıştırması ve `MacSliderUI` canlı **Aylık & 12 Aylık Tasarruf Simülatörü**.
 - **Bütçe Limitleri & Uyarılar:** 2 sütunlu kompakt kategori kartları, sabit/değişken gider ayrımına duyarlı akıllı uyarı eşikleri ve aşım yüzdesine göre öncelik sıralaması.
 - **Konsolsuz Native Başlatıcı (`Monetra.exe`):** Windows görev çubuğunda arka plan komut istemi (`>_`) açmadan doğrudan macOS squircle ikonuyla `Monetra.jar` uygulamasını başlatır.
 
@@ -63,6 +63,7 @@
 | Kısayol / Etkileşim | İşlev |
 | --- | --- |
 | `Ctrl + K` | Hızlı Arama ve Komut Çubuğu (Spotlight) |
+| `Ctrl + Z` | Son fatura işlemini geri al (Undo) |
 | Tablo satırına çift tıklama | Seçili faturayı düzenle |
 | `Delete` | Seçili faturayı sil |
 | `Esc` | Açık modal pencereyi kapat |
