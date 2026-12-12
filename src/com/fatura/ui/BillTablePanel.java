@@ -4,9 +4,11 @@ import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.model.Bill;
 import com.fatura.model.Category;
 import com.fatura.model.CsvCodec;
+import com.fatura.model.Subscription;
 import com.fatura.storage.CsvRepository;
 import com.fatura.storage.StatementExporter;
 import com.fatura.ui.components.*;
+import com.fatura.ui.dialog.BankImportDialog;
 import com.fatura.ui.dialog.BillDialog;
 import com.fatura.ui.dialog.ModernConfirmDialog;
 import com.fatura.ui.dialog.ModernMessageDialog;
@@ -19,9 +21,11 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.LocalDate;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -403,22 +407,35 @@ public class BillTablePanel extends JPanel {
         popupMenu.setOpaque(false);
         popupMenu.setBorder(BorderFactory.createEmptyBorder(6, 4, 6, 4));
 
-        JMenuItem miPay = createStyledMenuItem("Ödendi İşaretle / Durum Değiştir", Theme.TEXT_PRIMARY, Theme.FONT_BODY_BOLD);
+        JMenuItem miPay = createStyledMenuItem("Ödendi / Bekliyor Değiştir", Theme.TEXT_PRIMARY, Theme.FONT_BODY_BOLD);
         miPay.addActionListener(e -> onMarkAsPaid());
 
-        JMenuItem miReceipt = createStyledMenuItem("Dekontu Aç", Theme.ACCENT_GREEN, Theme.FONT_BODY_BOLD);
-        miReceipt.addActionListener(e -> onOpenReceipt());
-
-        JMenuItem miEdit = createStyledMenuItem("Faturayı Düzenle...", Theme.TEXT_PRIMARY, Theme.FONT_BODY);
+        JMenuItem miEdit = createStyledMenuItem("Düzenle", Theme.TEXT_PRIMARY, Theme.FONT_BODY);
         miEdit.addActionListener(e -> onEditBill());
 
-        JMenuItem miDelete = createStyledMenuItem("Faturayı Sil", Theme.ACCENT_DANGER, Theme.FONT_BODY);
+        JMenuItem miReceipt = createStyledMenuItem("Dekont Ekle / Dekontu Aç", Theme.ACCENT_GREEN, Theme.FONT_BODY_BOLD);
+        miReceipt.addActionListener(e -> onAttachOrOpenReceipt());
+
+        JMenuItem miCopyShare = createStyledMenuItem("Paylaşım Özetini Kopyala", Theme.PRIMARY_BLUE, Theme.FONT_BODY);
+        miCopyShare.addActionListener(e -> onCopyShareSummary());
+
+        JMenuItem miClone = createStyledMenuItem("Benzer Fatura Oluştur", Theme.TEXT_PRIMARY, Theme.FONT_BODY);
+        miClone.addActionListener(e -> onCloneBillNextMonth());
+
+        JMenuItem miToSub = createStyledMenuItem("Aboneliğe Dönüştür", Theme.TEXT_SECONDARY, Theme.FONT_BODY);
+        miToSub.addActionListener(e -> onConvertToSubscription());
+
+        JMenuItem miDelete = createStyledMenuItem("Sil", Theme.ACCENT_DANGER, Theme.FONT_BODY_BOLD);
         miDelete.addActionListener(e -> onDeleteBill());
 
         popupMenu.add(miPay);
+        popupMenu.add(miEdit);
         popupMenu.add(miReceipt);
         popupMenu.addSeparator();
-        popupMenu.add(miEdit);
+        popupMenu.add(miCopyShare);
+        popupMenu.add(miClone);
+        popupMenu.add(miToSub);
+        popupMenu.addSeparator();
         popupMenu.add(miDelete);
         return popupMenu;
     }
@@ -612,12 +629,26 @@ public class BillTablePanel extends JPanel {
                 }
 
                 if (!query.isEmpty()) {
+                    if (query.startsWith(">")) {
+                        try {
+                            double minAmt = Bill.parseFlexibleAmount(query.substring(1).trim());
+                            Object amtObj = entry.getValue(3);
+                            double val = (amtObj instanceof Number) ? ((Number) amtObj).doubleValue() : 0.0;
+                            if (val <= minAmt) return false;
+                            return true;
+                        } catch (NumberFormatException ignored) {}
+                    }
+                    String id = String.valueOf(entry.getValue(0)).toLowerCase(Theme.TR_LOCALE);
                     String title = String.valueOf(entry.getValue(2)).toLowerCase(Theme.TR_LOCALE);
                     String desc = String.valueOf(entry.getValue(6)).toLowerCase(Theme.TR_LOCALE);
                     String date = String.valueOf(entry.getValue(4)).toLowerCase(Theme.TR_LOCALE);
-                    String id = String.valueOf(entry.getValue(0)).toLowerCase(Theme.TR_LOCALE);
+                    String status = String.valueOf(entry.getValue(5)).toLowerCase(Theme.TR_LOCALE);
+                    Bill billObj = repository.getBillById(String.valueOf(entry.getValue(0)));
+                    String payMethod = (billObj != null && billObj.getPaymentMethod() != null)
+                            ? billObj.getPaymentMethod().toLowerCase(Theme.TR_LOCALE) : "";
 
-                    if (!title.contains(query) && !desc.contains(query) && !date.contains(query) && !id.contains(query)) {
+                    if (!title.contains(query) && !desc.contains(query) && !date.contains(query)
+                            && !id.contains(query) && !status.contains(query) && !payMethod.contains(query)) {
                         return false;
                     }
                 }
@@ -629,6 +660,28 @@ public class BillTablePanel extends JPanel {
         rowSorter.setRowFilter(filter);
         updateFooterStats();
         updateContextualButtons();
+    }
+
+    public void applySpotlightFilter(String mode) {
+        if (mode == null) return;
+        switchViewMode(false);
+        cmbPeriodFilter.setSelectedIndex(0);
+        cmbCategoryFilter.setSelectedIndex(0);
+        String normalized = mode.trim().toLowerCase(Theme.TR_LOCALE);
+        if ("geciken".equals(normalized) || "gecikmiş".equals(normalized)) {
+            txtSearch.setText("");
+            cmbStatusFilter.setSelectedItem(Bill.STATUS_OVERDUE);
+        } else if ("bekleyen".equals(normalized)) {
+            txtSearch.setText("");
+            cmbStatusFilter.setSelectedItem(Bill.STATUS_PENDING);
+        } else if ("kart".equals(normalized) || "kredi kartı".equals(normalized)) {
+            cmbStatusFilter.setSelectedIndex(0);
+            txtSearch.setText("kredi kartı");
+        } else {
+            cmbStatusFilter.setSelectedIndex(0);
+            txtSearch.setText(mode.trim());
+        }
+        applyFilters();
     }
 
     private void updateFooterStats() {
@@ -654,7 +707,7 @@ public class BillTablePanel extends JPanel {
 
         String overdueNote = (overdueCount > 0) ? String.format(" | %d Fatura Gecikmiş", overdueCount) : "";
         lblFooterStats.setText(String.format("Gösterilen: %d fatura | Filtrelenen Toplam: %s%s",
-                visibleRows, Theme.formatCurrency(sum), overdueNote));
+                visibleRows, Theme.displayCurrency(sum), overdueNote));
         if (lblFooterStats.getParent() != null) {
             lblFooterStats.getParent().revalidate();
             lblFooterStats.getParent().repaint();
@@ -770,20 +823,99 @@ public class BillTablePanel extends JPanel {
         }
     }
 
-    private void onOpenReceipt() {
+    private Bill getSelectedBill() {
         int row = table.getSelectedRow();
-        if (row < 0) return;
+        if (row < 0) return null;
         int modelRow = table.convertRowIndexToModel(row);
         String id = (String) tableModel.getValueAt(modelRow, 0);
-        Bill bill = repository.getBillById(id);
+        return repository.getBillById(id);
+    }
+
+    private void onAttachOrOpenReceipt() {
+        Bill bill = getSelectedBill();
         if (bill == null) return;
-        if (!bill.hasReceipt()) {
-            ToastManager.show(this, "Dekont Bulunamadı", "Bu faturaya henüz dekont dosyası eklenmemiş.", ToastManager.ToastType.WARNING);
+        if (bill.hasReceipt()) {
+            if (!repository.openReceipt(bill.getReceiptPath())) {
+                ToastManager.show(this, "Dosya Açılamadı",
+                        "Dekont dosyası bulunamadı: " + bill.getReceiptPath(),
+                        ToastManager.ToastType.ERROR);
+            }
             return;
         }
-        if (!repository.openReceipt(bill.getReceiptPath())) {
-            ToastManager.show(this, "Dosya Açılamadı", "Dekont dosyası bulunamadı: " + bill.getReceiptPath(), ToastManager.ToastType.ERROR);
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("'" + bill.getTitle() + "' İçin Dekont / Fatura Ekle");
+        fc.setFileFilter(new FileNameExtensionFilter("Belgeler (PDF, JPG, PNG)", "pdf", "jpg", "jpeg", "png"));
+        if (fc.showOpenDialog(ownerFrame) == JFileChooser.APPROVE_OPTION) {
+            try {
+                String path = repository.copyReceiptFile(fc.getSelectedFile(), bill.getId());
+                bill.setReceiptPath(path);
+                repository.saveBill(bill);
+                ToastManager.show(this, "Dekont Eklendi",
+                        fc.getSelectedFile().getName() + " faturaya bağlandı.",
+                        ToastManager.ToastType.SUCCESS);
+            } catch (Exception ex) {
+                ToastManager.show(this, "Dekont Hatası", ex.getMessage(), ToastManager.ToastType.ERROR);
+            }
         }
+    }
+
+    private void onCopyShareSummary() {
+        Bill bill = getSelectedBill();
+        if (bill == null) return;
+        String summary = bill.buildShareSummaryText();
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(summary), null);
+        ToastManager.show(this, "Paylaşım Özeti Kopyalandı", summary, ToastManager.ToastType.SUCCESS);
+    }
+
+    private void onCloneBillNextMonth() {
+        Bill source = getSelectedBill();
+        if (source == null) return;
+        Bill cloned = new Bill(
+                null,
+                source.getCategory(),
+                source.getTitle(),
+                source.getAmount(),
+                source.getDueDate() != null ? source.getDueDate().plusMonths(1) : LocalDate.now().plusMonths(1),
+                Bill.STATUS_PENDING,
+                source.getDescription(),
+                source.getPaymentMethod(),
+                source.getConsumptionAmount(),
+                source.getCurrency(),
+                source.getOriginalAmount(),
+                source.getAccountId(),
+                "",
+                source.getSplitCount()
+        );
+        BillDialog dialog = new BillDialog(ownerFrame, cloned, repository);
+        dialog.showModal();
+        if (dialog.isConfirmed() && dialog.getResultBill() != null) {
+            Bill saved = dialog.getResultBill();
+            repository.saveBill(saved);
+            ToastManager.show(this, "Benzer Fatura Oluşturuldu",
+                    "'" + saved.getTitle() + "' bir sonraki dönem için kaydedildi.",
+                    ToastManager.ToastType.SUCCESS);
+        }
+    }
+
+    private void onConvertToSubscription() {
+        Bill bill = getSelectedBill();
+        if (bill == null) return;
+        Subscription tpl = new Subscription(
+                null,
+                bill.getCategory(),
+                bill.getTitle(),
+                bill.getOriginalAmount() > 0 ? bill.getOriginalAmount() : bill.getAmount(),
+                bill.getDueDate() != null ? bill.getDueDate().getDayOfMonth() : 15,
+                bill.getPaymentMethod(),
+                true,
+                0,
+                0,
+                bill.getCurrency()
+        );
+        repository.saveSubscription(tpl);
+        ToastManager.show(this, "Aboneliğe Dönüştürüldü",
+                "'" + bill.getTitle() + "' düzenli abonelikler listesine eklendi.",
+                ToastManager.ToastType.SUCCESS);
     }
 
     private void onMarkAsPaid() {
@@ -902,24 +1034,8 @@ public class BillTablePanel extends JPanel {
     }
 
     public void triggerImportCsv() {
-        JFileChooser fileChooser = new JFileChooser();
-        fileChooser.setDialogTitle("CSV Dosyasından Fatura İçe Aktar");
-        fileChooser.setFileFilter(new FileNameExtensionFilter("CSV Dosyaları (*.csv)", "csv"));
-
-        int result = fileChooser.showOpenDialog(ownerFrame);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            File selected = fileChooser.getSelectedFile();
-            try {
-                int count = repository.importBillsFromCsv(selected);
-                ToastManager.show(this, "İçe Aktarma Tamamlandı",
-                        count + " fatura kaydı başarıyla içe aktarıldı.",
-                        ToastManager.ToastType.SUCCESS);
-            } catch (Exception ex) {
-                ModernMessageDialog.show(ownerFrame, "İçe Aktarma Hatası",
-                        "CSV dosyası okunurken bir hata oluştu:\n" + ex.getMessage(),
-                        ModernMessageDialog.Type.ERROR);
-            }
-        }
+        BankImportDialog dlg = new BankImportDialog(ownerFrame, repository);
+        dlg.showModal();
     }
 
     public void triggerExportReport() {

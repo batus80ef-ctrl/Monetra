@@ -30,7 +30,12 @@ public class VectorIcon extends JComponent {
         TRASH,
         EDIT,
         SEARCH,
-        EMPTY_DOC
+        EMPTY_DOC,
+        EYE,
+        EYE_OFF,
+        UPLOAD,
+        GOAL,
+        CARD
     }
 
     private final Type type;

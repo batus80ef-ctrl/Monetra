@@ -29,6 +29,8 @@ public class SpotlightDialog extends JDialog {
         void onExportCsv();
         void onExportHtmlStatement();
         void onOpenSettings();
+        void onTogglePrivacy();
+        void onFilterSmartQuery(String query);
         void onNavigate(String viewKey);
         void onOpenBill(String billId);
     }
@@ -86,7 +88,7 @@ public class SpotlightDialog extends JDialog {
         iconWrap.add(new VectorIcon(VectorIcon.Type.SEARCH, 18, Theme.PRIMARY_BLUE));
         searchRow.add(iconWrap, BorderLayout.WEST);
 
-        txtQuery = new ModernTextField("Fatura ara veya komut yaz (Örn: Doğalgaz, Yeni Fatura, Kopyala, CSV)...");
+        txtQuery = new ModernTextField("Fatura ara, akıllı filtre yaz (>1000, geciken, bekleyen, kart, ekstre) veya komut çalıştır...");
         txtQuery.setFont(Theme.FONT_HEADER);
         searchRow.add(txtQuery, BorderLayout.CENTER);
 
@@ -235,6 +237,51 @@ public class SpotlightDialog extends JDialog {
         String q = txtQuery.getText().trim().toLowerCase(Theme.TR_LOCALE);
         listModel.clear();
 
+        Double minAmountFilter = null;
+        if (q.startsWith(">")) {
+            try {
+                minAmountFilter = Bill.parseFlexibleAmount(q.substring(1).trim());
+                final String rawQuery = q;
+                listModel.addElement(new SpotlightEntry(
+                        "Tabloyu Filtrele: " + rawQuery + " TL Üzeri Faturalar",
+                        "Fatura Yönetimi ekranında tutarı " + Theme.displayCurrency(minAmountFilter) + " üzeri olanları listele",
+                        "Akıllı Filtre",
+                        Theme.PRIMARY_BLUE,
+                        VectorIcon.Type.SEARCH,
+                        () -> handler.onFilterSmartQuery(rawQuery)
+                ));
+            } catch (NumberFormatException ignored) {}
+        }
+
+        if ("geciken".equals(q) || "gecikmiş".equals(q)) {
+            listModel.addElement(new SpotlightEntry(
+                    "Gecikmiş Faturaları Filtrele",
+                    "Vadesi geçmiş ve henüz ödenmemiş faturaları göster",
+                    "Akıllı Filtre",
+                    Theme.ACCENT_DANGER,
+                    VectorIcon.Type.WARNING,
+                    () -> handler.onFilterSmartQuery("geciken")
+            ));
+        } else if ("bekleyen".equals(q)) {
+            listModel.addElement(new SpotlightEntry(
+                    "Bekleyen Faturaları Filtrele",
+                    "Ödeme bekleyen aktif faturaları göster",
+                    "Akıllı Filtre",
+                    Theme.PRIMARY_BLUE,
+                    VectorIcon.Type.BILLS,
+                    () -> handler.onFilterSmartQuery("bekleyen")
+            ));
+        } else if ("kart".equals(q)) {
+            listModel.addElement(new SpotlightEntry(
+                    "Kredi Kartı İle Ödenen Faturalar",
+                    "Ödeme yöntemi Kredi Kartı olan tüm faturaları listele",
+                    "Akıllı Filtre",
+                    Theme.ACCENT_WARNING,
+                    VectorIcon.Type.CARD,
+                    () -> handler.onFilterSmartQuery("kart")
+            ));
+        }
+
         List<SpotlightEntry> commands = buildCommandEntries();
         for (SpotlightEntry cmd : commands) {
             if (q.isEmpty() || cmd.title.toLowerCase(Theme.TR_LOCALE).contains(q)
@@ -245,15 +292,22 @@ public class SpotlightDialog extends JDialog {
 
         if (repository != null) {
             for (Bill b : repository.getBills()) {
-                String haystack = (b.getId() + " " + b.getTitle() + " " + b.getCategory().getDisplayName()
-                        + " " + b.getEffectiveStatus() + " " + b.getFormattedDueDate() + " " + b.getDescription())
-                        .toLowerCase(Theme.TR_LOCALE);
-                if (q.isEmpty() || haystack.contains(q)) {
+                boolean match;
+                if (minAmountFilter != null) {
+                    match = b.getAmount() > minAmountFilter;
+                } else {
+                    String haystack = (b.getId() + " " + b.getTitle() + " " + b.getCategory().getDisplayName()
+                            + " " + b.getEffectiveStatus() + " " + b.getFormattedDueDate()
+                            + " " + b.getPaymentMethod() + " " + b.getDescription())
+                            .toLowerCase(Theme.TR_LOCALE);
+                    match = q.isEmpty() || haystack.contains(q);
+                }
+                if (match) {
                     Color stColor = b.isPaid() ? Theme.ACCENT_GREEN : (b.isOverdue() ? Theme.ACCENT_DANGER : Theme.PRIMARY_BLUE);
                     listModel.addElement(new SpotlightEntry(
                             b.getTitle() + " (" + b.getCategory().getDisplayName() + ")",
                             b.getId() + " • Vade: " + b.getFormattedDueDate() + " • " + b.getEffectiveStatus(),
-                            Theme.formatCurrency(b.getAmount()),
+                            Theme.displayCurrency(b.getAmount()),
                             stColor,
                             VectorIcon.Type.BILLS,
                             () -> handler.onOpenBill(b.getId())
@@ -274,8 +328,11 @@ public class SpotlightDialog extends JDialog {
         list.add(new SpotlightEntry("Abonelik & Sabit Ödeme Yöneticisi", "Düzenli ödemeleri yönet ve seçilen aya aktar", "Komut", Theme.ACCENT_PURPLE, VectorIcon.Type.CALENDAR, handler::onCopyFixedBills));
         list.add(new SpotlightEntry("Aylık Ekstre (PDF / HTML)", "Yazdırılabilir aylık finansal özet ekstresi üret", "Rapor", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, handler::onExportHtmlStatement));
         list.add(new SpotlightEntry("Ayarlar & Yedek Merkezi", "Hesaplar, yedek geri yükleme, PIN kilidi ve kur ayarları", "Ayarlar", Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET, handler::onOpenSettings));
+        list.add(new SpotlightEntry("Banka Ekstresi Akıllı İçe Aktar (Ctrl+I)", "Banka CSV veya internet bankacılığı satırlarını içe aktar", "Komut", Theme.PRIMARY_BLUE, VectorIcon.Type.IMPORT, handler::onImportCsv));
+        list.add(new SpotlightEntry("Gizlilik Modunu Aç / Kapat (Ctrl+H)", "Ekrandaki tüm tutarları maskele veya görünür yap", "Gizlilik", Theme.ACCENT_WARNING, VectorIcon.Type.EYE, handler::onTogglePrivacy));
         list.add(new SpotlightEntry("CSV Dışa Aktar / Rapor Al", "Tüm faturaları Excel uyumlu CSV olarak kaydet", "Komut", Theme.ACCENT_GREEN, VectorIcon.Type.EXPORT, handler::onExportCsv));
-        list.add(new SpotlightEntry("CSV İçe Aktar", "Harici CSV dosyasından fatura kayıtları yükle", "Komut", Theme.TEXT_SECONDARY, VectorIcon.Type.EXPORT, handler::onImportCsv));
+        list.add(new SpotlightEntry("Gecikmiş Faturaları Göster (geciken)", "Tabloda yalnızca gecikmiş faturaları listele", "Filtre", Theme.ACCENT_DANGER, VectorIcon.Type.WARNING, () -> handler.onFilterSmartQuery("geciken")));
+        list.add(new SpotlightEntry("Bekleyen Faturaları Göster (bekleyen)", "Tabloda bekleyen faturaları listele", "Filtre", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, () -> handler.onFilterSmartQuery("bekleyen")));
         list.add(new SpotlightEntry("Genel Bakış Ekranına Git", "KPI özet kartları ve harcama grafikleri", "Görünüm", Theme.PRIMARY_BLUE, VectorIcon.Type.DASHBOARD, () -> handler.onNavigate("DASHBOARD")));
         list.add(new SpotlightEntry("Fatura Yönetimi Ekranına Git", "Fatura tablosu, arama ve filtreleme", "Görünüm", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, () -> handler.onNavigate("TABLE")));
         list.add(new SpotlightEntry("Akıllı Analiz Ekranına Git", "Finansal sağlık skoru, simülatör ve içgörüler", "Görünüm", Theme.ACCENT_GREEN, VectorIcon.Type.ANALYTICS, () -> handler.onNavigate("INSIGHTS")));

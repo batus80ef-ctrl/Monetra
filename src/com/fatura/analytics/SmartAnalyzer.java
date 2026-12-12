@@ -284,6 +284,102 @@ public class SmartAnalyzer {
         return (getTotalCreditCardUsed() / lim) * 100.0;
     }
 
+    // --- CASH-FLOW RUNWAY, SAFE-TO-SPEND, SUBSCRIPTION LEAK & PERSONAL INFLATION ---
+
+    /**
+     * Returns cash shortfall (₺) if liquid bank+cash balances are insufficient for upcoming/overdue unpaid bills.
+     */
+    public double getCashShortfallForPeriod(YearMonth period) {
+        double liquidCash = getTotalBankAndCashBalance();
+        double unpaid = getPendingBillsTotalForPeriod(period);
+        return Math.max(0.0, unpaid - liquidCash);
+    }
+
+    /**
+     * Safe-to-Spend daily budget = (Monthly Income - Selected Month Expense - Planned Savings 10%) / Remaining Days.
+     */
+    public double getSafeToSpendDaily(YearMonth period) {
+        YearMonth target = (period != null) ? period : getCurrentYearMonth();
+        double income = getIncomeForPeriod(target);
+        if (income <= 0) return 0.0;
+        double spent = getSpendingForPeriod(target);
+        double plannedSavings = income * 0.10;
+        double remainingDiscretionary = income - spent - plannedSavings;
+        if (remainingDiscretionary <= 0) return 0.0;
+
+        java.time.LocalDate today = java.time.LocalDate.now();
+        int remainingDays = target.equals(YearMonth.from(today))
+                ? Math.max(1, target.lengthOfMonth() - today.getDayOfMonth() + 1)
+                : target.lengthOfMonth();
+        return remainingDiscretionary / remainingDays;
+    }
+
+    public double getAnnualSubscriptionCost() {
+        double monthlySum = 0.0;
+        com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
+        for (com.fatura.model.Subscription sub : repository.getSubscriptions()) {
+            if (sub.isActive() && !sub.isInstallmentFinished()) {
+                monthlySum += sub.getTryAmount(fx);
+            }
+        }
+        return monthlySum * 12.0;
+    }
+
+    public double getNextMonthInstallmentLoad() {
+        double load = 0.0;
+        com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
+        for (com.fatura.model.Subscription sub : repository.getSubscriptions()) {
+            if (sub.isActive() && sub.getTotalInstallments() > 0 && !sub.isInstallmentFinished()) {
+                load += sub.getTryAmount(fx);
+            }
+        }
+        return load;
+    }
+
+    /**
+     * Compares current month's non-rent recurring bills against historical monthly average of those same categories.
+     */
+    public double getPersonalBillInflationPercent() {
+        YearMonth curr = getCurrentYearMonth();
+        List<Bill> currBills = getBillsForPeriod(curr);
+        if (currBills.isEmpty()) return 0.0;
+
+        double currSum = 0.0;
+        double baselineSum = 0.0;
+
+        for (Category cat : Category.values()) {
+            if (cat == Category.KIRA) continue;
+            double cTotal = 0.0;
+            for (Bill b : currBills) {
+                if (b.getCategory() == cat) cTotal += b.getAmount();
+            }
+            if (cTotal <= 0) continue;
+
+            Map<YearMonth, Double> histByMonth = new TreeMap<>();
+            for (Bill b : repository.getBills()) {
+                if (b.getCategory() == cat && b.getDueDate() != null) {
+                    YearMonth ym = YearMonth.from(b.getDueDate());
+                    if (ym.isBefore(curr)) {
+                        histByMonth.merge(ym, b.getAmount(), Double::sum);
+                    }
+                }
+            }
+            if (!histByMonth.isEmpty()) {
+                double avg = histByMonth.values().stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+                if (avg > 0) {
+                    currSum += cTotal;
+                    baselineSum += avg;
+                }
+            }
+        }
+        if (baselineSum <= 0) return 0.0;
+        return ((currSum - baselineSum) / baselineSum) * 100.0;
+    }
+
+    public CsvRepository getRepository() {
+        return repository;
+    }
+
     // --- CATEGORY BUDGET STATUSES FOR PERIOD (Sorted by percentage descending) ---
 
     public List<CategoryBudgetStatus> getCategoryBudgetStatusesForPeriod(YearMonth period) {

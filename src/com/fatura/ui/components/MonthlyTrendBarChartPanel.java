@@ -273,7 +273,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             g2.setFont(Theme.FONT_SMALL_BOLD);
             FontMetrics fmBold = g2.getFontMetrics();
             g2.setColor(isHovered ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
-            String valStr = Theme.formatCurrency(amt);
+            String valStr = Theme.displayCurrency(amt);
             int valW = fmBold.stringWidth(valStr);
             g2.drawString(valStr, x + (barWidth - valW) / 2, Math.max(y - 8, topMargin - 4));
 
@@ -295,7 +295,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
                 g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
                 FontMetrics fmAvg = g2.getFontMetrics();
-                String avgText = "Ort: " + Theme.formatCurrency(avg);
+                String avgText = "Ort: " + Theme.displayCurrency(avg);
                 int pillW = fmAvg.stringWidth(avgText) + 14;
                 int pillH = 18;
                 int pillX = leftMargin + chartW - pillW - 2;
@@ -322,10 +322,10 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
     private void paintGlassTooltip(Graphics2D g2, MonthlyBarStats st, Double prevAmt, int mouseX, int mouseY, int w, int h) {
         String line1 = st.label + (toggleHideRent.isSelected() ? " (Kira Hariç)" : "");
-        String line2 = "Toplam: " + Theme.formatCurrency(st.total);
+        String line2 = "Toplam: " + Theme.displayCurrency(st.total);
         String line3 = "Fatura Sayısı: " + st.billCount + " adet";
         String line4 = (st.topCategoryAmount > 0)
-                ? "En Yüksek: " + st.topCategoryName + " (" + Theme.formatCurrency(st.topCategoryAmount) + ")"
+                ? "En Yüksek: " + st.topCategoryName + " (" + Theme.displayCurrency(st.topCategoryAmount) + ")"
                 : "En Yüksek: -";
 
         String line5 = null;

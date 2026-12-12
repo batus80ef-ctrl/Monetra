@@ -1,11 +1,14 @@
 package com.fatura.model;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Multi-account wallet entry persisted in hesaplar.csv (ID;HesapAdi;Tur;Bakiye;Limit).
+ * Multi-account wallet entry persisted in hesaplar.csv:
+ * ID;HesapAdi;Tur;Bakiye;Limit;HesapKesimGunu;SonOdemeGunu
  */
 public class WalletAccount {
     public static final String TYPE_BANK = "Banka Hesabı";
@@ -18,10 +21,16 @@ public class WalletAccount {
     private String id;
     private String name;
     private String type;
-    private double balance; // Available balance (or remaining card limit for credit cards)
-    private double limit;   // Total limit (>0 for credit cards)
+    private double balance;        // Available balance (or remaining card limit for credit cards)
+    private double limit;          // Credit limit (>0 for credit cards)
+    private int statementDay;      // 1-31 Hesap Kesim Günü (for Credit Cards)
+    private int paymentDueDay;     // 1-31 Son Ödeme Günü (for Credit Cards)
 
     public WalletAccount(String id, String name, String type, double balance, double limit) {
+        this(id, name, type, balance, limit, 15, 25);
+    }
+
+    public WalletAccount(String id, String name, String type, double balance, double limit, int statementDay, int paymentDueDay) {
         this.id = (id == null || id.trim().isEmpty())
                 ? "HSP-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT)
                 : id.trim();
@@ -29,10 +38,12 @@ public class WalletAccount {
         this.type = normalizeType(type);
         this.balance = balance;
         this.limit = Math.max(0.0, limit);
+        this.statementDay = Math.max(1, Math.min(31, statementDay));
+        this.paymentDueDay = Math.max(1, Math.min(31, paymentDueDay));
     }
 
     public WalletAccount copy() {
-        return new WalletAccount(id, name, type, balance, limit);
+        return new WalletAccount(id, name, type, balance, limit, statementDay, paymentDueDay);
     }
 
     public static String normalizeType(String raw) {
@@ -52,12 +63,32 @@ public class WalletAccount {
     public void setBalance(double balance) { this.balance = balance; }
     public double getLimit() { return limit; }
     public void setLimit(double limit) { this.limit = Math.max(0.0, limit); }
+    public int getStatementDay() { return statementDay; }
+    public void setStatementDay(int day) { this.statementDay = Math.max(1, Math.min(31, day)); }
+    public int getPaymentDueDay() { return paymentDueDay; }
+    public void setPaymentDueDay(int day) { this.paymentDueDay = Math.max(1, Math.min(31, day)); }
 
     public boolean isCreditCard() { return TYPE_CARD.equals(type); }
 
+    /**
+     * Current cycle debt (Güncel Dönem Borcu) = Limit - Kullanılabilir Limit.
+     */
     public double getCardUsedAmount() {
         if (!isCreditCard() || limit <= 0) return 0.0;
         return Math.max(0.0, limit - balance);
+    }
+
+    public long getDaysUntilStatementCutoff(LocalDate today) {
+        LocalDate ref = (today != null) ? today : LocalDate.now();
+        int clampedDay = Math.min(statementDay, ref.lengthOfMonth());
+        LocalDate nextCutoff = ref.withDayOfMonth(clampedDay);
+        if (!nextCutoff.isAfter(ref) && nextCutoff.isBefore(ref)) {
+            LocalDate nextMonth = ref.plusMonths(1);
+            nextCutoff = nextMonth.withDayOfMonth(Math.min(statementDay, nextMonth.lengthOfMonth()));
+        } else if (nextCutoff.equals(ref)) {
+            return 0;
+        }
+        return ChronoUnit.DAYS.between(ref, nextCutoff);
     }
 
     @Override
@@ -71,7 +102,9 @@ public class WalletAccount {
                 CsvCodec.escape(name),
                 CsvCodec.escape(type),
                 String.format(TR_LOCALE, "%.2f", balance),
-                String.format(TR_LOCALE, "%.2f", limit)
+                String.format(TR_LOCALE, "%.2f", limit),
+                String.valueOf(statementDay),
+                String.valueOf(paymentDueDay)
         );
     }
 
@@ -85,7 +118,9 @@ public class WalletAccount {
             String type = parts[2].trim();
             double bal = Bill.parseFlexibleAmount(parts[3]);
             double lim = (parts.length > 4 && !parts[4].trim().isEmpty()) ? Bill.parseFlexibleAmount(parts[4]) : 0.0;
-            return new WalletAccount(id, name, type, bal, lim);
+            int cutDay = (parts.length > 5 && !parts[5].trim().isEmpty()) ? Integer.parseInt(parts[5].trim()) : 15;
+            int dueDay = (parts.length > 6 && !parts[6].trim().isEmpty()) ? Integer.parseInt(parts[6].trim()) : 25;
+            return new WalletAccount(id, name, type, bal, lim, cutDay, dueDay);
         } catch (Exception e) {
             return null;
         }

@@ -430,6 +430,50 @@ public final class VectorIcons {
                 g.draw(new Line2D.Double(s * 0.66, s * 0.36, s * 0.34, s * 0.68));
                 break;
             }
+            case EYE: {
+                Path2D eye = new Path2D.Double();
+                eye.moveTo(s * 0.06, s * 0.50);
+                eye.curveTo(s * 0.28, s * 0.16, s * 0.72, s * 0.16, s * 0.94, s * 0.50);
+                eye.curveTo(s * 0.72, s * 0.84, s * 0.28, s * 0.84, s * 0.06, s * 0.50);
+                eye.closePath();
+                g.draw(eye);
+                g.draw(new Ellipse2D.Double(s * 0.37, s * 0.37, s * 0.26, s * 0.26));
+                break;
+            }
+            case EYE_OFF: {
+                Path2D eye = new Path2D.Double();
+                eye.moveTo(s * 0.06, s * 0.50);
+                eye.curveTo(s * 0.28, s * 0.18, s * 0.72, s * 0.18, s * 0.94, s * 0.50);
+                eye.curveTo(s * 0.72, s * 0.82, s * 0.28, s * 0.82, s * 0.06, s * 0.50);
+                g.draw(eye);
+                g.draw(new Ellipse2D.Double(s * 0.38, s * 0.38, s * 0.24, s * 0.24));
+                g.draw(new Line2D.Double(s * 0.14, s * 0.86, s * 0.86, s * 0.14));
+                break;
+            }
+            case UPLOAD: {
+                g.draw(new Line2D.Double(s * 0.50, s * 0.68, s * 0.50, s * 0.14));
+                g.draw(new Line2D.Double(s * 0.26, s * 0.38, s * 0.50, s * 0.14));
+                g.draw(new Line2D.Double(s * 0.74, s * 0.38, s * 0.50, s * 0.14));
+                Path2D tray = new Path2D.Double();
+                tray.moveTo(s * 0.12, s * 0.68);
+                tray.lineTo(s * 0.12, s * 0.88);
+                tray.lineTo(s * 0.88, s * 0.88);
+                tray.lineTo(s * 0.88, s * 0.68);
+                g.draw(tray);
+                break;
+            }
+            case GOAL: {
+                g.draw(new RoundRectangle2D.Double(s * 0.14, s * 0.24, s * 0.72, s * 0.64, s * 0.22, s * 0.22));
+                g.draw(new Line2D.Double(s * 0.36, s * 0.14, s * 0.64, s * 0.14));
+                g.draw(new Ellipse2D.Double(s * 0.40, s * 0.44, s * 0.20, s * 0.20));
+                break;
+            }
+            case CARD: {
+                g.draw(new RoundRectangle2D.Double(s * 0.08, s * 0.20, s * 0.84, s * 0.60, s * 0.16, s * 0.16));
+                g.draw(new Line2D.Double(s * 0.08, s * 0.38, s * 0.92, s * 0.38));
+                g.draw(new Line2D.Double(s * 0.22, s * 0.62, s * 0.44, s * 0.62));
+                break;
+            }
         }
         g.dispose();
     }

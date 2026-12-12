@@ -1,12 +1,18 @@
 package com.fatura.ui;
 
 import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.model.Bill;
+import com.fatura.model.SmartBillParser;
 import com.fatura.storage.AppConfig;
 import com.fatura.storage.CsvRepository;
+import com.fatura.storage.ReceiptTextExtractor;
 import com.fatura.ui.components.AppIconFactory;
 import com.fatura.ui.components.CustomWindowChrome;
+import com.fatura.ui.components.FileDropOverlay;
 import com.fatura.ui.components.ToastManager;
 import com.fatura.ui.components.VisualKit;
+import com.fatura.ui.dialog.BankImportDialog;
+import com.fatura.ui.dialog.BillDialog;
 import com.fatura.ui.dialog.DimmingGlassPane;
 import com.fatura.ui.dialog.PinLockOverlay;
 import com.fatura.ui.dialog.SettingsDialog;
@@ -15,7 +21,12 @@ import com.fatura.ui.dialog.WelcomeDialog;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.dnd.*;
 import java.awt.event.*;
+import java.io.File;
+import java.util.List;
+import java.util.Locale;
 
 public class MainFrame extends JFrame {
     private final CsvRepository repository;
@@ -32,6 +43,7 @@ public class MainFrame extends JFrame {
     private BudgetPanel budgetPanel;
     private TrayIcon activeTrayIcon;
     private PinLockOverlay pinLockOverlay;
+    private FileDropOverlay fileDropOverlay;
     private boolean startupDialogsChecked = false;
 
     public MainFrame() {
@@ -43,6 +55,7 @@ public class MainFrame extends JFrame {
         initWindow();
         initUI();
         initGlobalShortcuts();
+        initFileDropTarget();
         installEdgeResizer();
 
         this.repository.addListener(this::onDataChanged);
@@ -92,6 +105,7 @@ public class MainFrame extends JFrame {
                 "Monetra — Kişisel Finans & Fatura İstihbaratı",
                 this::openSpotlight
         );
+        windowChrome.setOnPrivacyToggled(this::togglePrivacyMode);
         rootFrameWrapper.add(windowChrome, BorderLayout.NORTH);
 
         // Body: Sidebar + Main Content
@@ -154,6 +168,155 @@ public class MainFrame extends JFrame {
                 triggerUndo();
             }
         });
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_H, InputEvent.CTRL_DOWN_MASK), "togglePrivacyMode");
+        am.put("togglePrivacyMode", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                togglePrivacyMode();
+            }
+        });
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_I, InputEvent.CTRL_DOWN_MASK), "openBankImport");
+        am.put("openBankImport", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openBankImportWizard();
+            }
+        });
+    }
+
+    public void togglePrivacyMode() {
+        boolean masked = Theme.togglePrivacyMode();
+        if (windowChrome != null) {
+            windowChrome.refreshPrivacyState();
+        }
+        refreshAllPanels();
+        ToastManager.show(this,
+                masked ? "Gizlilik Modu Açık (Ctrl+H)" : "Gizlilik Modu Kapalı",
+                masked ? "Tüm finansal tutarlar omuz arkası koruması için maskelendi." : "Finansal tutarlar yeniden görünür yapıldı.",
+                masked ? ToastManager.ToastType.INFO : ToastManager.ToastType.SUCCESS);
+    }
+
+    public void openBankImportWizard() {
+        BankImportDialog dlg = new BankImportDialog(this, repository);
+        dlg.showModal();
+    }
+
+    private void initFileDropTarget() {
+        fileDropOverlay = new FileDropOverlay();
+        fileDropOverlay.setVisible(false);
+        getLayeredPane().add(fileDropOverlay, JLayeredPane.DRAG_LAYER);
+
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                if (fileDropOverlay != null) {
+                    fileDropOverlay.setBounds(0, 38, getWidth(), Math.max(200, getHeight() - 38));
+                }
+            }
+        });
+
+        new DropTarget(this, DnDConstants.ACTION_COPY, new DropTargetAdapter() {
+            @Override
+            public void dragEnter(DropTargetDragEvent dtde) {
+                if (hasSupportedReceiptFlavor(dtde)) {
+                    dtde.acceptDrag(DnDConstants.ACTION_COPY);
+                    showDropOverlay(true);
+                } else {
+                    dtde.rejectDrag();
+                }
+            }
+
+            @Override
+            public void dragExit(DropTargetEvent dte) {
+                showDropOverlay(false);
+            }
+
+            @Override
+            public void drop(DropTargetDropEvent dtde) {
+                showDropOverlay(false);
+                try {
+                    if (!dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                        dtde.rejectDrop();
+                        return;
+                    }
+                    dtde.acceptDrop(DnDConstants.ACTION_COPY);
+                    @SuppressWarnings("unchecked")
+                    List<File> files = (List<File>) dtde.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
+                    dtde.dropComplete(true);
+
+                    if (files != null) {
+                        for (File f : files) {
+                            if (isSupportedReceiptFile(f)) {
+                                processDroppedReceiptFile(f);
+                                break;
+                            }
+                        }
+                    }
+                } catch (Exception ex) {
+                    dtde.dropComplete(false);
+                    ToastManager.show(MainFrame.this, "Dosya Okunamadı", ex.getMessage(), ToastManager.ToastType.ERROR);
+                }
+            }
+        }, true);
+    }
+
+    private boolean hasSupportedReceiptFlavor(DropTargetDragEvent dtde) {
+        return dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+    }
+
+    private boolean isSupportedReceiptFile(File f) {
+        if (f == null || !f.isFile()) return false;
+        String lower = f.getName().toLowerCase(Locale.ROOT);
+        return lower.endsWith(".pdf") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+    }
+
+    private void showDropOverlay(boolean show) {
+        if (fileDropOverlay == null) return;
+        fileDropOverlay.setBounds(0, 38, getWidth(), Math.max(200, getHeight() - 38));
+        fileDropOverlay.setVisible(show);
+        fileDropOverlay.repaint();
+    }
+
+    private void processDroppedReceiptFile(File droppedFile) {
+        ToastManager.show(this, "Belge Taranıyor",
+                droppedFile.getName() + " analiz ediliyor...",
+                ToastManager.ToastType.INFO);
+
+        new SwingWorker<SmartBillParser.ParseResult, Void>() {
+            private String savedReceiptPath = "";
+
+            @Override
+            protected SmartBillParser.ParseResult doInBackground() {
+                try {
+                    savedReceiptPath = repository.copyReceiptFile(droppedFile, "DROP_" + System.currentTimeMillis());
+                } catch (Exception ignored) {}
+                String extractedText = ReceiptTextExtractor.extractText(droppedFile);
+                if (extractedText != null && !extractedText.trim().isEmpty()) {
+                    return SmartBillParser.parse(extractedText);
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                SmartBillParser.ParseResult parsed = null;
+                try {
+                    parsed = get();
+                } catch (Exception ignored) {}
+                BillDialog dlg = new BillDialog(MainFrame.this, null, repository);
+                dlg.prefillFromExtractedDocument(parsed, savedReceiptPath);
+                dlg.showModal();
+                if (dlg.isConfirmed() && dlg.getResultBill() != null) {
+                    Bill saved = dlg.getResultBill();
+                    repository.saveBill(saved);
+                    ToastManager.show(MainFrame.this, "Fatura & Dekont Kaydedildi",
+                            "'" + saved.getTitle() + "' kaydedildi.",
+                            ToastManager.ToastType.SUCCESS);
+                }
+            }
+        }.execute();
     }
 
     public void triggerUndo() {
@@ -319,6 +482,17 @@ public class MainFrame extends JFrame {
             }
 
             @Override
+            public void onTogglePrivacy() {
+                togglePrivacyMode();
+            }
+
+            @Override
+            public void onFilterSmartQuery(String query) {
+                navigateToView(SidebarPanel.VIEW_TABLE);
+                billTablePanel.applySpotlightFilter(query);
+            }
+
+            @Override
             public void onNavigate(String viewKey) {
                 navigateToView(viewKey);
             }
@@ -341,12 +515,15 @@ public class MainFrame extends JFrame {
     }
 
     private void onDataChanged() {
-        SwingUtilities.invokeLater(() -> {
-            if (dashboardPanel != null) dashboardPanel.refresh();
-            if (billTablePanel != null) billTablePanel.refresh();
-            if (smartInsightsPanel != null) smartInsightsPanel.refresh();
-            if (budgetPanel != null) budgetPanel.refresh();
-        });
+        SwingUtilities.invokeLater(this::refreshAllPanels);
+    }
+
+    public void refreshAllPanels() {
+        if (windowChrome != null) windowChrome.refreshPrivacyState();
+        if (dashboardPanel != null) dashboardPanel.refresh();
+        if (billTablePanel != null) billTablePanel.refresh();
+        if (smartInsightsPanel != null) smartInsightsPanel.refresh();
+        if (budgetPanel != null) budgetPanel.refresh();
     }
 
     private int activeResizeDir = Cursor.DEFAULT_CURSOR;

@@ -1,16 +1,21 @@
 package com.fatura.ui.dialog;
 
+import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.model.Bill;
 import com.fatura.model.WalletAccount;
 import com.fatura.storage.AppConfig;
+import com.fatura.storage.BackupArchiveManager;
 import com.fatura.storage.CsvRepository;
 import com.fatura.storage.ExchangeRateService;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
 import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.io.File;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,6 +35,8 @@ public class SettingsDialog extends JDialog {
     private ModernComboBox<String> cmbAccType;
     private ModernTextField txtAccBalance;
     private ModernTextField txtAccLimit;
+    private ModernTextField txtStatementDay;
+    private ModernTextField txtDueDay;
 
     private JPanel backupsListPanel;
     private JLabel lblPinStatus;
@@ -133,14 +140,25 @@ public class SettingsDialog extends JDialog {
         txtAccBalance = new ModernTextField("Bakiye (₺)");
         txtAccLimit = new ModernTextField("Limit (Kart ise)");
         txtAccLimit.setText("0");
+        txtStatementDay = new ModernTextField("Kesim Günü (15)");
+        txtStatementDay.setText("15");
+        txtDueDay = new ModernTextField("Son Ödeme (25)");
+        txtDueDay.setText("25");
         ModernButton btnAdd = new ModernButton("Hesap Ekle", ModernButton.Style.SUCCESS, VectorIcon.Type.ADD);
         btnAdd.addActionListener(e -> onAddAccount());
 
         g.gridx = 0; g.gridy = 0; g.weightx = 0.28; addCard.add(txtAccName, g);
         g.gridx = 1; g.weightx = 0.22; addCard.add(cmbAccType, g);
-        g.gridx = 2; g.weightx = 0.18; addCard.add(txtAccBalance, g);
-        g.gridx = 3; g.weightx = 0.18; addCard.add(txtAccLimit, g);
-        g.gridx = 4; g.weightx = 0.0;  addCard.add(btnAdd, g);
+        g.gridx = 2; g.weightx = 0.25; addCard.add(txtAccBalance, g);
+        g.gridx = 3; g.weightx = 0.25; addCard.add(txtAccLimit, g);
+
+        JLabel lblStmt = new JLabel("Kart Kesim / Son Ödeme Günü (1-31):");
+        lblStmt.setFont(Theme.FONT_SMALL_BOLD);
+        lblStmt.setForeground(Theme.TEXT_SECONDARY);
+        g.gridx = 0; g.gridy = 1; g.weightx = 0.28; addCard.add(lblStmt, g);
+        g.gridx = 1; g.weightx = 0.22; addCard.add(txtStatementDay, g);
+        g.gridx = 2; g.weightx = 0.25; addCard.add(txtDueDay, g);
+        g.gridx = 3; g.weightx = 0.25; addCard.add(btnAdd, g);
         panel.add(addCard, BorderLayout.NORTH);
 
         accountsListPanel = new JPanel();
@@ -163,10 +181,14 @@ public class SettingsDialog extends JDialog {
         try {
             double bal = Bill.parseFlexibleAmount(txtAccBalance.getText());
             double lim = txtAccLimit.getText().trim().isEmpty() ? 0.0 : Bill.parseFlexibleAmount(txtAccLimit.getText());
-            repository.saveAccount(new WalletAccount(null, name, (String) cmbAccType.getSelectedItem(), bal, lim));
+            int stmtDay = parseDayOrDefault(txtStatementDay.getText(), 15);
+            int dueDay = parseDayOrDefault(txtDueDay.getText(), 25);
+            repository.saveAccount(new WalletAccount(null, name, (String) cmbAccType.getSelectedItem(), bal, lim, stmtDay, dueDay));
             txtAccName.setText("");
             txtAccBalance.setText("");
             txtAccLimit.setText("0");
+            txtStatementDay.setText("15");
+            txtDueDay.setText("25");
             refreshAccounts();
             if (getOwner() != null) ToastManager.show(getOwner(), "Hesap Eklendi", name + " kaydedildi.", ToastManager.ToastType.SUCCESS);
         } catch (Exception ex) {
@@ -174,22 +196,60 @@ public class SettingsDialog extends JDialog {
         }
     }
 
+    private int parseDayOrDefault(String text, int def) {
+        try {
+            int d = Integer.parseInt(text.trim());
+            return Math.max(1, Math.min(31, d));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
     private void refreshAccounts() {
         accountsListPanel.removeAll();
+        SmartAnalyzer analyzer = new SmartAnalyzer(repository);
+        double nextInstallmentLoad = analyzer.getNextMonthInstallmentLoad();
+        LocalDate today = LocalDate.now();
+
         for (WalletAccount acc : repository.getAccounts()) {
             GlassCard row = new GlassCard(10);
             row.setCornerRadius(12);
-            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
-            row.setLayout(new BorderLayout(10, 0));
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, acc.isCreditCard() ? 72 : 54));
+            row.setLayout(new BorderLayout(10, 4));
+
+            JPanel leftStack = new JPanel(new GridLayout(acc.isCreditCard() ? 2 : 1, 1, 0, 2));
+            leftStack.setOpaque(false);
 
             JLabel lLeft = new JLabel(acc.getName() + "  •  " + acc.getType()
-                    + (acc.isCreditCard() ? " (Kullanım: " + Theme.formatCurrency(acc.getCardUsedAmount()) + " / " + Theme.formatCurrency(acc.getLimit()) + ")" : ""));
+                    + (acc.isCreditCard() ? "  •  Kesime " + acc.getDaysUntilStatementCutoff(today) + " gün kaldı" : ""));
             lLeft.setFont(Theme.FONT_BODY_BOLD);
             lLeft.setForeground(Theme.TEXT_PRIMARY);
+            leftStack.add(lLeft);
+
+            if (acc.isCreditCard()) {
+                JLabel lSub = new JLabel(String.format(
+                        "Dönem Borcu: %s / Limit: %s  •  Gelecek Ay Taahhütlü Taksit Yükü: %s",
+                        Theme.displayCurrency(acc.getCardUsedAmount()),
+                        Theme.displayCurrency(acc.getLimit()),
+                        Theme.displayCurrency(nextInstallmentLoad)
+                ));
+                lSub.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 11));
+                lSub.setForeground(acc.getCardUsedAmount() > 0 ? Theme.ACCENT_WARNING : Theme.TEXT_MUTED);
+                leftStack.add(lSub);
+            }
 
             JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
             right.setOpaque(false);
-            JLabel lBal = new JLabel(Theme.formatCurrency(acc.getBalance()));
+
+            if (acc.isCreditCard() && acc.getCardUsedAmount() > 0.01) {
+                ModernButton btnPayStmt = new ModernButton("Kart Ekstresi Öde", ModernButton.Style.PRIMARY, VectorIcon.Type.CARD);
+                btnPayStmt.setFont(Theme.FONT_SMALL_BOLD);
+                btnPayStmt.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+                btnPayStmt.addActionListener(e -> onPayCreditCardStatement(acc));
+                right.add(btnPayStmt);
+            }
+
+            JLabel lBal = new JLabel(Theme.displayCurrency(acc.getBalance()));
             lBal.setFont(Theme.FONT_HEADER);
             lBal.setForeground(acc.getBalance() >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
 
@@ -202,7 +262,7 @@ public class SettingsDialog extends JDialog {
             right.add(lBal);
             right.add(btnDel);
 
-            row.add(lLeft, BorderLayout.WEST);
+            row.add(leftStack, BorderLayout.CENTER);
             row.add(right, BorderLayout.EAST);
             accountsListPanel.add(row);
             accountsListPanel.add(Box.createVerticalStrut(6));
@@ -211,9 +271,76 @@ public class SettingsDialog extends JDialog {
         accountsListPanel.repaint();
     }
 
+    private void onPayCreditCardStatement(WalletAccount cardAcc) {
+        List<WalletAccount> bankSources = new ArrayList<>();
+        for (WalletAccount a : repository.getAccounts()) {
+            if (!a.isCreditCard() && !a.getId().equals(cardAcc.getId())) {
+                bankSources.add(a);
+            }
+        }
+        if (bankSources.isEmpty()) {
+            ModernMessageDialog.show((Frame) getOwner(), "Kaynak Hesap Yok",
+                    "Kredi kartı ekstresini ödemek için önce vadesiz banka veya nakit hesabı tanımlayın.",
+                    ModernMessageDialog.Type.WARNING);
+            return;
+        }
+        WalletAccount source = bankSources.get(0);
+        if (ModernConfirmDialog.show((Frame) getOwner(), "Kart Ekstresi Öde",
+                String.format("'%s' güncel dönem borcu (%s), '%s' hesabından ödensin mi? (Ctrl+Z ile geri alınabilir)",
+                        cardAcc.getName(), Theme.displayCurrency(cardAcc.getCardUsedAmount()), source.getName()),
+                "Ekstreyi Öde", ModernButton.Style.SUCCESS)) {
+            double paid = repository.payCreditCardStatement(cardAcc.getId(), source.getId());
+            refreshAccounts();
+            if (getOwner() != null && paid > 0) {
+                ToastManager.show(getOwner(), "Ekstre Ödendi",
+                        cardAcc.getName() + " borcu (" + Theme.displayCurrency(paid) + ") kapatıldı.",
+                        ToastManager.ToastType.SUCCESS);
+            }
+        }
+    }
+
     private JPanel buildBackupsTab() {
         JPanel panel = new JPanel(new BorderLayout(0, 12));
         panel.setOpaque(false);
+
+        JPanel topBackupStack = new JPanel();
+        topBackupStack.setOpaque(false);
+        topBackupStack.setLayout(new BoxLayout(topBackupStack, BoxLayout.Y_AXIS));
+
+        // Portable .monetra Full Archive Pack
+        GlassCard portableCard = new GlassCard(12);
+        portableCard.setCornerRadius(12);
+        portableCard.setCardBackground(new Color(0x0E, 0x1A, 0x2F));
+        portableCard.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 130));
+        portableCard.setLayout(new BorderLayout(10, 0));
+
+        JPanel pText = new JPanel(new GridLayout(2, 1, 0, 2));
+        pText.setOpaque(false);
+        JLabel pTitle = new JLabel("Taşınabilir Tam Yedek Paketi (.monetra)");
+        pTitle.setFont(Theme.FONT_BODY_BOLD);
+        pTitle.setForeground(Theme.TEXT_PRIMARY);
+        JLabel pSub = new JLabel("Tüm CSV verileri, ayarlar ve dekontlar/ belgelerini tek şifresiz ZIP paketinde dışa veya içe aktarın.");
+        pSub.setFont(Theme.FONT_SMALL);
+        pSub.setForeground(Theme.TEXT_MUTED);
+        pText.add(pTitle);
+        pText.add(pSub);
+        portableCard.add(pText, BorderLayout.CENTER);
+
+        JPanel pBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        pBtns.setOpaque(false);
+        ModernButton btnExportPack = new ModernButton("Tam Yedek Paketi Al", ModernButton.Style.PRIMARY, VectorIcon.Type.EXPORT);
+        btnExportPack.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        btnExportPack.addActionListener(e -> onExportMonetraArchive());
+
+        ModernButton btnImportPack = new ModernButton("Paketten Yükle (.monetra)", ModernButton.Style.SECONDARY, VectorIcon.Type.IMPORT);
+        btnImportPack.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        btnImportPack.addActionListener(e -> onImportMonetraArchive());
+        pBtns.add(btnExportPack);
+        pBtns.add(btnImportPack);
+        portableCard.add(pBtns, BorderLayout.EAST);
+
+        topBackupStack.add(portableCard);
+        topBackupStack.add(Box.createVerticalStrut(8));
 
         GlassCard dangerCard = new GlassCard(12);
         dangerCard.setCornerRadius(12);
@@ -236,7 +363,9 @@ public class SettingsDialog extends JDialog {
         });
         dangerCard.add(lWarn, BorderLayout.CENTER);
         dangerCard.add(btnReset, BorderLayout.EAST);
-        panel.add(dangerCard, BorderLayout.NORTH);
+        topBackupStack.add(dangerCard);
+
+        panel.add(topBackupStack, BorderLayout.NORTH);
 
         backupsListPanel = new JPanel();
         backupsListPanel.setOpaque(false);
@@ -414,6 +543,57 @@ public class SettingsDialog extends JDialog {
 
         p.add(card, BorderLayout.NORTH);
         return p;
+    }
+
+    private void onExportMonetraArchive() {
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("Monetra Tam Yedek Paketi Kaydet (.monetra)");
+        fc.setSelectedFile(new File("Monetra_Yedek_" + LocalDate.now() + ".monetra"));
+        fc.setFileFilter(new FileNameExtensionFilter("Monetra Yedek Paketi (*.monetra)", "monetra"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File out = fc.getSelectedFile();
+        if (!out.getName().toLowerCase().endsWith(".monetra")) {
+            out = new File(out.getParentFile(), out.getName() + ".monetra");
+        }
+        try {
+            BackupArchiveManager.exportArchive(repository, out);
+            if (getOwner() != null) {
+                ToastManager.show(getOwner(), "Yedek Paketi Oluşturuldu",
+                        out.getName() + " başarıyla paketlendi.",
+                        ToastManager.ToastType.SUCCESS);
+            }
+        } catch (Exception ex) {
+            ModernMessageDialog.show((Frame) getOwner(), "Yedekleme Hatası",
+                    "Yedek paketi oluşturulamadı:\n" + ex.getMessage(),
+                    ModernMessageDialog.Type.ERROR);
+        }
+    }
+
+    private void onImportMonetraArchive() {
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("Monetra Yedek Paketinden Geri Yükle (.monetra)");
+        fc.setFileFilter(new FileNameExtensionFilter("Monetra Yedek Paketi (*.monetra)", "monetra"));
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File archive = fc.getSelectedFile();
+        if (!ModernConfirmDialog.show((Frame) getOwner(), "Paketten Geri Yükle",
+                archive.getName() + " paketindeki tüm veriler mevcut kayıtların yerine yüklenecek. Devam edilsin mi?",
+                "Evet, Yükle", ModernButton.Style.PRIMARY)) {
+            return;
+        }
+        try {
+            int count = BackupArchiveManager.importArchive(repository, archive);
+            refreshAccounts();
+            refreshBackups();
+            if (getOwner() != null) {
+                ToastManager.show(getOwner(), "Yedek Paketi Yüklendi",
+                        count + " dosya başarıyla geri yüklendi.",
+                        ToastManager.ToastType.SUCCESS);
+            }
+        } catch (Exception ex) {
+            ModernMessageDialog.show((Frame) getOwner(), "Geri Yükleme Hatası",
+                    "Yedek paketi okunurken hata oluştu:\n" + ex.getMessage(),
+                    ModernMessageDialog.Type.ERROR);
+        }
     }
 
     public void showModal() {

@@ -276,11 +276,11 @@ public class ModernTable extends JTable {
             label.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 14));
 
             if (value instanceof Number) {
-                label.setText(Theme.formatCurrency(((Number) value).doubleValue()));
+                label.setText(Theme.displayCurrency(((Number) value).doubleValue()));
             } else if (value != null) {
                 try {
                     double v = Double.parseDouble(value.toString());
-                    label.setText(Theme.formatCurrency(v));
+                    label.setText(Theme.displayCurrency(v));
                 } catch (Exception e) {
                     label.setText(value.toString());
                 }

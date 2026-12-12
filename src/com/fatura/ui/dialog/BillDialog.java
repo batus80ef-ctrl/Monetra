@@ -10,9 +10,12 @@ import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.text.DefaultCaret;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
@@ -43,6 +46,8 @@ public class BillDialog extends JDialog {
     private final ModernComboBox<String> cmbStatus;
     private final ModernComboBox<String> cmbPaymentMethod;
     private final ModernComboBox<String> cmbAccount;
+    private final ModernComboBox<String> cmbSplitCount;
+    private final JLabel lblMySharePreview;
     private final List<WalletAccount> accountChoices = new ArrayList<>();
     private final JLabel lblConsumption;
     private final ModernTextField txtConsumption;
@@ -167,6 +172,16 @@ public class BillDialog extends JDialog {
         cmbStatus = new ModernComboBox<>(new String[]{Bill.STATUS_PENDING, Bill.STATUS_PAID});
         cmbPaymentMethod = new ModernComboBox<>(Bill.PAYMENT_METHODS);
 
+        cmbSplitCount = new ModernComboBox<>(new String[]{
+                "1 Kişi — Tamamı Bana Ait",
+                "2 Kişi (Eşit Bölüştür)",
+                "3 Kişi (Eşit Bölüştür)",
+                "4 Kişi (Eşit Bölüştür)"
+        });
+        lblMySharePreview = new JLabel("Sizin Payınız: -");
+        lblMySharePreview.setFont(Theme.FONT_SMALL_BOLD);
+        lblMySharePreview.setForeground(Theme.PRIMARY_BLUE);
+
         cmbAccount = new ModernComboBox<>();
         accountChoices.add(null);
         cmbAccount.addItem("Otomatik / Seçilmedi");
@@ -202,7 +217,7 @@ public class BillDialog extends JDialog {
         formGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(4, 0, 4, 10);
+        gbc.insets = new Insets(3, 0, 3, 10);
         gbc.fill = GridBagConstraints.HORIZONTAL;
         gbc.anchor = GridBagConstraints.WEST;
 
@@ -214,7 +229,7 @@ public class BillDialog extends JDialog {
         amountRow.setOpaque(false);
         amountRow.add(txtAmount, BorderLayout.CENTER);
         amountRow.add(cmbCurrency, BorderLayout.EAST);
-        addFormRow(formGrid, gbc, 2, "Tutar & Para Birimi:", amountRow);
+        addFormRow(formGrid, gbc, 2, "Toplam Tutar & Birim:", amountRow);
 
         JPanel dateCol = new JPanel(new BorderLayout(0, 4));
         dateCol.setOpaque(false);
@@ -231,9 +246,30 @@ public class BillDialog extends JDialog {
         dateCol.add(dateShortcuts, BorderLayout.SOUTH);
 
         addFormRow(formGrid, gbc, 3, "Son Ödeme Tarihi:", dateCol);
-        addFormRow(formGrid, gbc, 4, "Ödeme Durumu:", cmbStatus);
-        addFormRow(formGrid, gbc, 5, "Ödeme Yöntemi:", cmbPaymentMethod);
-        addFormRow(formGrid, gbc, 6, "Hesap / Kart Seçimi:", cmbAccount);
+
+        JPanel statusPayRow = new JPanel(new GridLayout(1, 2, 8, 0));
+        statusPayRow.setOpaque(false);
+        statusPayRow.add(cmbStatus);
+        statusPayRow.add(cmbPaymentMethod);
+        addFormRow(formGrid, gbc, 4, "Durum & Ödeme Yöntemi:", statusPayRow);
+
+        addFormRow(formGrid, gbc, 5, "Hesap / Kart Seçimi:", cmbAccount);
+
+        // Split bill divider row (Row 6)
+        JPanel splitCol = new JPanel(new BorderLayout(8, 2));
+        splitCol.setOpaque(false);
+        JPanel splitTop = new JPanel(new BorderLayout(6, 0));
+        splitTop.setOpaque(false);
+        splitTop.add(cmbSplitCount, BorderLayout.CENTER);
+        ModernButton btnCopyShare = new ModernButton("Paylaşım Özeti", ModernButton.Style.GHOST, VectorIcon.Type.COPY);
+        btnCopyShare.setFont(Theme.FONT_SMALL_BOLD);
+        btnCopyShare.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        btnCopyShare.setToolTipText("Ortak fatura paylaşım özetini panoya kopyala");
+        btnCopyShare.addActionListener(e -> copyShareSummaryToClipboard());
+        splitTop.add(btnCopyShare, BorderLayout.EAST);
+        splitCol.add(splitTop, BorderLayout.CENTER);
+        splitCol.add(lblMySharePreview, BorderLayout.SOUTH);
+        addFormRow(formGrid, gbc, 6, "Ortak Fatura / Kişi Sayısı:", splitCol);
 
         // Conditional Consumption Row (Row 7)
         gbc.gridy = 7;
@@ -274,6 +310,13 @@ public class BillDialog extends JDialog {
         addFormRow(formGrid, gbc, 9, "Açıklama / Not:", txtDescription);
 
         cmbCategory.addActionListener(e -> updateConsumptionFieldVisibility());
+        cmbSplitCount.addActionListener(e -> updateSharePreview());
+        cmbCurrency.addActionListener(e -> updateSharePreview());
+        txtAmount.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { updateSharePreview(); }
+            @Override public void removeUpdate(DocumentEvent e) { updateSharePreview(); }
+            @Override public void changedUpdate(DocumentEvent e) { updateSharePreview(); }
+        });
 
         centerStack.add(formGrid);
         card.add(centerStack, BorderLayout.CENTER);
@@ -306,7 +349,7 @@ public class BillDialog extends JDialog {
 
         add(card);
         pack();
-        setSize(660, 700);
+        setSize(680, 706);
         setLocationRelativeTo(owner);
 
         // Fill existing data if editing
@@ -314,7 +357,9 @@ public class BillDialog extends JDialog {
             cmbCategory.setSelectedItem(existingBill.getCategory());
             txtTitle.setText(existingBill.getTitle());
             cmbCurrency.setSelectedItem(existingBill.getCurrency());
-            double dispAmt = existingBill.getOriginalAmount() > 0 ? existingBill.getOriginalAmount() : existingBill.getAmount();
+            int sc = existingBill.getSplitCount();
+            cmbSplitCount.setSelectedIndex(Math.max(0, Math.min(3, sc - 1)));
+            double dispAmt = (existingBill.getOriginalAmount() > 0 ? existingBill.getOriginalAmount() : existingBill.getAmount()) * sc;
             txtAmount.setText(String.format(Theme.TR_LOCALE, "%.2f", dispAmt));
             txtDueDate.setText(existingBill.getFormattedDueDate());
             cmbStatus.setSelectedItem(existingBill.getStatus());
@@ -339,8 +384,10 @@ public class BillDialog extends JDialog {
         } else {
             txtDueDate.setText(LocalDate.now().format(Bill.DATE_FORMATTER));
             cmbPaymentMethod.setSelectedItem(Bill.PAYMENT_CARD);
+            cmbSplitCount.setSelectedIndex(0);
         }
         updateConsumptionFieldVisibility();
+        updateSharePreview();
 
         ModalSheetHelper.installEscapeClose(this, () -> {
             confirmed = false;
@@ -573,13 +620,20 @@ public class BillDialog extends JDialog {
 
         Category category = (Category) cmbCategory.getSelectedItem();
         String currency = (String) cmbCurrency.getSelectedItem();
+        int splitCount = Math.max(1, cmbSplitCount.getSelectedIndex() + 1);
+        double myShareOriginal = rawAmount / splitCount;
         double tryAmount = (repository != null && repository.getExchangeRateService() != null)
-                ? repository.getExchangeRateService().convertToTry(rawAmount, currency)
-                : rawAmount;
+                ? repository.getExchangeRateService().convertToTry(myShareOriginal, currency)
+                : myShareOriginal;
 
         String status = (String) cmbStatus.getSelectedItem();
         String paymentMethod = (String) cmbPaymentMethod.getSelectedItem();
         String desc = txtDescription.getText().trim();
+        if (splitCount > 1 && !desc.contains("kişi")) {
+            String splitNote = String.format(Theme.TR_LOCALE, "Toplam: %s%.2f (%d kişi)",
+                    ExchangeRateService.getSymbol(currency), rawAmount, splitCount);
+            desc = desc.isEmpty() ? splitNote : desc + " • " + splitNote;
+        }
 
         String accountId = "";
         int accIdx = cmbAccount.getSelectedIndex();
@@ -605,9 +659,93 @@ public class BillDialog extends JDialog {
 
         String id = (existingBill != null) ? existingBill.getId() : null;
         resultBill = new Bill(id, category, title, tryAmount, dueDate, status, desc,
-                paymentMethod, consumption, currency, rawAmount, accountId, currentReceiptPath);
+                paymentMethod, consumption, currency, myShareOriginal, accountId, currentReceiptPath, splitCount);
         confirmed = true;
         dispose();
+    }
+
+    public void prefillFromExtractedDocument(SmartBillParser.ParseResult parsed, String savedReceiptPath) {
+        if (parsed != null) {
+            if (parsed.category != null) cmbCategory.setSelectedItem(parsed.category);
+            if (parsed.title != null && !parsed.title.isEmpty()) txtTitle.setText(parsed.title);
+            if (parsed.currency != null) cmbCurrency.setSelectedItem(parsed.currency);
+            if (parsed.amount != null && parsed.amount > 0) {
+                txtAmount.setText(String.format(Theme.TR_LOCALE, "%.2f", parsed.amount));
+            }
+            if (parsed.dueDate != null) txtDueDate.setText(parsed.dueDate.format(Bill.DATE_FORMATTER));
+            if (parsed.paymentMethod != null) cmbPaymentMethod.setSelectedItem(parsed.paymentMethod);
+            if (parsed.consumption != null && parsed.consumption > 0) {
+                txtConsumption.setText(String.format(Theme.TR_LOCALE, "%.1f", parsed.consumption).replace(",0", ""));
+            }
+            if (parsed.note != null && !parsed.note.isEmpty() && txtDescription.getText().trim().isEmpty()) {
+                txtDescription.setText(parsed.note);
+            }
+        }
+        if (savedReceiptPath != null && !savedReceiptPath.isEmpty()) {
+            currentReceiptPath = savedReceiptPath;
+            lblReceiptFile.setText(new File(savedReceiptPath).getName() + " (Sürüklenip Eklendi)");
+            lblReceiptFile.setForeground(Theme.ACCENT_GREEN);
+        }
+        lblParseStatus.setForeground(Theme.ACCENT_GREEN);
+        lblParseStatus.setText("Belge okundu ve alanlar dolduruldu");
+        updateConsumptionFieldVisibility();
+        updateSharePreview();
+    }
+
+    private void updateSharePreview() {
+        if (lblMySharePreview == null) return;
+        int splitCount = Math.max(1, cmbSplitCount.getSelectedIndex() + 1);
+        String currency = (String) cmbCurrency.getSelectedItem();
+        try {
+            double raw = Bill.parseFlexibleAmount(txtAmount.getText());
+            if (raw <= 0) {
+                lblMySharePreview.setText(splitCount > 1 ? splitCount + " kişiye bölünecek" : "Bütçeye tam tutar yansır");
+                return;
+            }
+            double myOrig = raw / splitCount;
+            double myTry = (repository != null && repository.getExchangeRateService() != null)
+                    ? repository.getExchangeRateService().convertToTry(myOrig, currency)
+                    : myOrig;
+            if (splitCount > 1) {
+                lblMySharePreview.setText(String.format("Sizin Payınız (%d kişi): %s",
+                        splitCount, Theme.displayCurrency(myTry)));
+                lblMySharePreview.setForeground(Theme.ACCENT_GREEN);
+            } else {
+                lblMySharePreview.setText("Tamamı bütçeye yansır: " + Theme.displayCurrency(myTry));
+                lblMySharePreview.setForeground(Theme.PRIMARY_BLUE);
+            }
+        } catch (NumberFormatException ex) {
+            lblMySharePreview.setText(splitCount > 1 ? splitCount + " kişiye eşit bölünür" : "Bütçeye tam tutar yansır");
+            lblMySharePreview.setForeground(Theme.TEXT_MUTED);
+        }
+    }
+
+    private void copyShareSummaryToClipboard() {
+        String title = txtTitle.getText().trim().isEmpty() ? "Fatura" : txtTitle.getText().trim();
+        Category cat = (Category) cmbCategory.getSelectedItem();
+        String currency = (String) cmbCurrency.getSelectedItem();
+        int splitCount = Math.max(1, cmbSplitCount.getSelectedIndex() + 1);
+        double raw = 0.0;
+        try {
+            raw = Bill.parseFlexibleAmount(txtAmount.getText());
+        } catch (NumberFormatException ignored) {}
+        double tryTotal = (repository != null && repository.getExchangeRateService() != null)
+                ? repository.getExchangeRateService().convertToTry(raw, currency)
+                : raw;
+        double myTry = tryTotal / splitCount;
+
+        Bill previewBill = new Bill("TMP", cat, title, myTry, LocalDate.now(),
+                (String) cmbStatus.getSelectedItem(), txtDescription.getText().trim(),
+                (String) cmbPaymentMethod.getSelectedItem(), 0.0, currency, raw / splitCount, "", "", splitCount);
+        try {
+            previewBill.setDueDate(Bill.parseFlexibleDate(txtDueDate.getText().trim()));
+        } catch (Exception ignored) {}
+
+        String summary = previewBill.buildShareSummaryText();
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(summary), null);
+        if (getOwner() != null) {
+            ToastManager.show(getOwner(), "Paylaşım Özeti Kopyalandı", summary, ToastManager.ToastType.SUCCESS);
+        }
     }
 
     private void showError(String message) {

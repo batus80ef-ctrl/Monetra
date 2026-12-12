@@ -2,6 +2,8 @@ package com.fatura.model;
 
 import com.fatura.storage.ExchangeRateService;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -28,16 +30,17 @@ public class Bill {
     private String id;
     private Category category;
     private String title;
-    private double amount;          // Effective TRY (₺) amount
+    private double amount;          // User's own effective TRY (₺) share
     private LocalDate dueDate;
     private String status;
     private String description;
     private String paymentMethod;
-    private double consumptionAmount; // kWh (Elektrik) or m3 (Dogalgaz / Su), 0 if unused
+    private double consumptionAmount; // kWh (Elektrik) or m3 (Dogalgaz / Su)
     private String currency;          // TRY, USD, EUR
-    private double originalAmount;    // Native currency amount
+    private double originalAmount;    // Native currency total before currency conversion
     private String accountId;         // Linked WalletAccount ID (empty if unassigned)
     private String receiptPath;       // Relative path under dekontlar/ (empty if none)
+    private int splitCount;           // 1..4 shared bill divider
 
     public Bill() {
         this.id = generateShortId();
@@ -53,6 +56,7 @@ public class Bill {
         this.originalAmount = 0.0;
         this.accountId = "";
         this.receiptPath = "";
+        this.splitCount = 1;
     }
 
     public Bill(String id, Category category, String title, double amount, LocalDate dueDate, String status, String description) {
@@ -62,12 +66,19 @@ public class Bill {
     public Bill(String id, Category category, String title, double amount, LocalDate dueDate,
                 String status, String description, String paymentMethod, double consumptionAmount) {
         this(id, category, title, amount, dueDate, status, description, paymentMethod, consumptionAmount,
-                ExchangeRateService.CURRENCY_TRY, amount, "", "");
+                ExchangeRateService.CURRENCY_TRY, amount, "", "", 1);
     }
 
     public Bill(String id, Category category, String title, double amountTry, LocalDate dueDate,
                 String status, String description, String paymentMethod, double consumptionAmount,
                 String currency, double originalAmount, String accountId, String receiptPath) {
+        this(id, category, title, amountTry, dueDate, status, description, paymentMethod, consumptionAmount,
+                currency, originalAmount, accountId, receiptPath, 1);
+    }
+
+    public Bill(String id, Category category, String title, double amountTry, LocalDate dueDate,
+                String status, String description, String paymentMethod, double consumptionAmount,
+                String currency, double originalAmount, String accountId, String receiptPath, int splitCount) {
         this.id = (id == null || id.trim().isEmpty()) ? generateShortId() : id.trim();
         this.category = (category != null) ? category : Category.DIGER;
         this.title = (title != null) ? title.trim() : "";
@@ -81,11 +92,12 @@ public class Bill {
         this.originalAmount = (originalAmount > 0) ? originalAmount : amountTry;
         this.accountId = (accountId != null) ? accountId.trim() : "";
         this.receiptPath = (receiptPath != null) ? receiptPath.trim() : "";
+        this.splitCount = Math.max(1, Math.min(4, splitCount));
     }
 
     public Bill copy() {
         return new Bill(id, category, title, amount, dueDate, status, description,
-                paymentMethod, consumptionAmount, currency, originalAmount, accountId, receiptPath);
+                paymentMethod, consumptionAmount, currency, originalAmount, accountId, receiptPath, splitCount);
     }
 
     public static String normalizePaymentMethod(String method) {
@@ -181,12 +193,31 @@ public class Bill {
     public void setReceiptPath(String receiptPath) { this.receiptPath = receiptPath != null ? receiptPath.trim() : ""; }
     public boolean hasReceipt() { return receiptPath != null && !receiptPath.isEmpty(); }
 
+    public int getSplitCount() { return splitCount; }
+    public void setSplitCount(int splitCount) { this.splitCount = Math.max(1, Math.min(4, splitCount)); }
+    public boolean isSharedSplit() { return splitCount > 1; }
+    public double getTotalBeforeSplit() { return amount * splitCount; }
+
+    public String buildShareSummaryText() {
+        DecimalFormatSymbols sym = new DecimalFormatSymbols(TR_LOCALE);
+        sym.setGroupingSeparator('.');
+        sym.setDecimalSeparator(',');
+        DecimalFormat df = new DecimalFormat("#,##0.00 ₺", sym);
+        double total = getTotalBeforeSplit();
+        if (splitCount > 1) {
+            return String.format("%s (%s) — Toplam Tutar: %s | Kişi Sayısı: %d | Kişi Başı Pay: %s | Durum: %s",
+                    title, getFormattedDueDate(), df.format(total), splitCount, df.format(amount), getEffectiveStatus());
+        }
+        return String.format("%s (%s) — Tutar: %s | Son Ödeme: %s | Durum: %s",
+                title, category.getDisplayName(), df.format(amount), getFormattedDueDate(), getEffectiveStatus());
+    }
+
     public String getFormattedDueDate() {
         return dueDate != null ? dueDate.format(DATE_FORMATTER) : "";
     }
 
     public String toCsvLine() {
-        // ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu
+        // ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu;KisiSayisi
         String consStr = (consumptionAmount > 0)
                 ? String.format(TR_LOCALE, "%.1f", consumptionAmount).replace(",0", "")
                 : "0";
@@ -203,7 +234,8 @@ public class Bill {
                 CsvCodec.escape(currency),
                 String.format(TR_LOCALE, "%.2f", originalAmount > 0 ? originalAmount : amount),
                 CsvCodec.escape(accountId),
-                CsvCodec.escape(receiptPath)
+                CsvCodec.escape(receiptPath),
+                String.valueOf(splitCount)
         );
     }
 
@@ -278,9 +310,15 @@ public class Bill {
             }
             String accountId = parts.length > 11 ? parts[11].trim() : "";
             String receiptPath = parts.length > 12 ? parts[12].trim() : "";
+            int split = 1;
+            if (parts.length > 13 && !parts[13].trim().isEmpty()) {
+                try {
+                    split = Integer.parseInt(parts[13].trim());
+                } catch (Exception ignored) {}
+            }
 
             return new Bill(id, cat, title, amount, date, status, desc,
-                    paymentMethod, consumption, currency, origAmt, accountId, receiptPath);
+                    paymentMethod, consumption, currency, origAmt, accountId, receiptPath, split);
         } catch (Exception e) {
             System.err.println("CSV satırı ayrıştırılamadı: " + line + " -> " + e.getMessage());
             return null;

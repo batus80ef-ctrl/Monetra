@@ -12,6 +12,7 @@ import java.awt.geom.RoundRectangle2D;
 import java.time.YearMonth;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Interactive Savings & 12-Month Cumulative Projection Simulator:
@@ -33,6 +34,7 @@ public class SavingsSimulatorPanel extends ModernCard {
     private double simulatedNewTotal = 0.0;
     private JComponent comparisonBar;
     private YearMonth currentPeriod;
+    private Consumer<Double> onSimulatorChanged;
 
     public SavingsSimulatorPanel(SmartAnalyzer analyzer) {
         super(18);
@@ -40,8 +42,10 @@ public class SavingsSimulatorPanel extends ModernCard {
         this.currentPeriod = (analyzer != null) ? analyzer.getCurrentYearMonth() : YearMonth.now();
         setCornerRadius(16);
         setHoverEnabled(true);
+        setMinimumSize(new Dimension(0, 352));
+        setPreferredSize(new Dimension(0, 358));
 
-        setLayout(new BorderLayout(0, 10));
+        setLayout(new BorderLayout(0, 8));
         initUI();
         recalculate();
     }
@@ -100,8 +104,10 @@ public class SavingsSimulatorPanel extends ModernCard {
 
         for (Category cat : simCategories) {
             slidersPanel.add(createCategorySliderRow(cat));
-            slidersPanel.add(Box.createVerticalStrut(4));
+            slidersPanel.add(Box.createVerticalStrut(2));
         }
+        slidersPanel.setMinimumSize(new Dimension(0, 152));
+        slidersPanel.setPreferredSize(new Dimension(0, 154));
 
         add(slidersPanel, BorderLayout.CENTER);
 
@@ -213,7 +219,9 @@ public class SavingsSimulatorPanel extends ModernCard {
     private JPanel createCategorySliderRow(Category cat) {
         JPanel row = new JPanel(new BorderLayout(10, 0));
         row.setOpaque(false);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        row.setPreferredSize(new Dimension(0, 28));
+        row.setMinimumSize(new Dimension(0, 26));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
 
         // Left: 22x22 VectorIcons badge + Category Name
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
@@ -260,6 +268,14 @@ public class SavingsSimulatorPanel extends ModernCard {
         return row;
     }
 
+    public void setOnSimulatorChanged(Consumer<Double> onSimulatorChanged) {
+        this.onSimulatorChanged = onSimulatorChanged;
+    }
+
+    public double getLastMonthlySavings() {
+        return Math.max(0.0, currentBaseTotal - simulatedNewTotal);
+    }
+
     public void setPeriod(YearMonth period) {
         this.currentPeriod = period;
         recalculate();
@@ -287,7 +303,7 @@ public class SavingsSimulatorPanel extends ModernCard {
 
             JLabel lblSaving = savingLabelMap.get(cat);
             if (lblSaving != null) {
-                lblSaving.setText("(" + Theme.formatCurrency(catSaving) + ")");
+                lblSaving.setText("(" + Theme.displayCurrency(catSaving) + ")");
                 lblSaving.setForeground(pct > 0 ? Theme.ACCENT_GREEN : Theme.TEXT_MUTED);
             }
         }
@@ -300,17 +316,20 @@ public class SavingsSimulatorPanel extends ModernCard {
         this.currentBaseTotal = baseTotal;
         this.simulatedNewTotal = newTotal;
 
-        lblMonthlySavingsValue.setText("+" + Theme.formatCurrency(monthlySavings));
-        lblAnnualSavingsValue.setText("+" + Theme.formatCurrency(annualSavings));
-        lblNewMonthlyTotal.setText(Theme.formatCurrency(newTotal));
+        lblMonthlySavingsValue.setText("+" + Theme.displayCurrency(monthlySavings));
+        lblAnnualSavingsValue.setText("+" + Theme.displayCurrency(annualSavings));
+        lblNewMonthlyTotal.setText(Theme.displayCurrency(newTotal));
 
         double totalReductionPct = (baseTotal > 0) ? (monthlySavings / baseTotal) * 100.0 : 0.0;
         lblComparisonCaption.setText(String.format("Mevcut (%s) vs. Simüle (%s) • Toplam Azaltım: %s",
-                Theme.formatCurrency(baseTotal),
-                Theme.formatCurrency(newTotal),
+                Theme.displayCurrency(baseTotal),
+                Theme.displayCurrency(newTotal),
                 Theme.formatPercent(totalReductionPct)));
         if (comparisonBar != null) {
             comparisonBar.repaint();
+        }
+        if (onSimulatorChanged != null) {
+            onSimulatorChanged.accept(monthlySavings);
         }
     }
 

@@ -191,8 +191,8 @@ public class BudgetPanel extends JPanel {
         lblTotalSummary.setText(String.format(
                 "Dönem (%s) — Toplam Harcama: %s  |  Tanımlı Aylık Limit: %s  |  Bütçe Kullanımı: %s",
                 periodLabel,
-                Theme.formatCurrency(totalSpent),
-                Theme.formatCurrency(totalBudget),
+                Theme.displayCurrency(totalSpent),
+                Theme.displayCurrency(totalBudget),
                 Theme.formatPercent(totalPct)
         ));
 
@@ -248,9 +248,9 @@ public class BudgetPanel extends JPanel {
 
         JPanel midGrid = new JPanel(new GridLayout(1, 3, 8, 0));
         midGrid.setOpaque(false);
-        midGrid.add(buildCompactStat("Toplam Gelir", Theme.formatCurrency(totalIncome), Theme.PRIMARY_BLUE));
-        midGrid.add(buildCompactStat("Bütçe Tavanı", Theme.formatCurrency(totalBudget), Theme.TEXT_PRIMARY));
-        midGrid.add(buildCompactStat("Bütçe Dışı Kalan Pay", Theme.formatCurrency(unallocatedCash),
+        midGrid.add(buildCompactStat("Toplam Gelir", Theme.displayCurrency(totalIncome), Theme.PRIMARY_BLUE));
+        midGrid.add(buildCompactStat("Bütçe Tavanı", Theme.displayCurrency(totalBudget), Theme.TEXT_PRIMARY));
+        midGrid.add(buildCompactStat("Bütçe Dışı Kalan Pay", Theme.displayCurrency(unallocatedCash),
                 unallocatedCash >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER));
         card.add(midGrid, BorderLayout.CENTER);
 
@@ -417,14 +417,14 @@ public class BudgetPanel extends JPanel {
         JPanel bottomRow = new JPanel(new BorderLayout());
         bottomRow.setOpaque(false);
 
-        JLabel lblAmounts = new JLabel(Theme.formatCurrency(st.getSpent()) + " / " + Theme.formatCurrency(st.getLimit()));
+        JLabel lblAmounts = new JLabel(Theme.displayCurrency(st.getSpent()) + " / " + Theme.displayCurrency(st.getLimit()));
         lblAmounts.setFont(Theme.FONT_SMALL);
         lblAmounts.setForeground(Theme.TEXT_SECONDARY);
         bottomRow.add(lblAmounts, BorderLayout.WEST);
 
         String diffText = (st.getLevel() == CategoryBudgetStatus.Level.DANGER)
-                ? "Aşım: +" + Theme.formatCurrency(st.getOverrun())
-                : "Kalan: " + Theme.formatCurrency(st.getRemaining());
+                ? "Aşım: +" + Theme.displayCurrency(st.getOverrun())
+                : "Kalan: " + Theme.displayCurrency(st.getRemaining());
 
         JLabel lblDiff = new JLabel(diffText);
         lblDiff.setFont(Theme.FONT_SMALL_BOLD);

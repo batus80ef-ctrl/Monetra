@@ -23,16 +23,18 @@ public class CsvRepository {
     private static final String INCOME_FILE_NAME = "gelirler.csv";
     private static final String SUBSCRIPTION_FILE_NAME = "abonelikler.csv";
     private static final String ACCOUNTS_FILE_NAME = "hesaplar.csv";
+    private static final String GOALS_FILE_NAME = "hedefler.csv";
     private static final String BACKUP_DIR_NAME = "backups";
     private static final String RECEIPTS_DIR_NAME = "dekontlar";
     private static final int MAX_BACKUPS_PER_TYPE = 5;
     private static final int MAX_UNDO_HISTORY = 25;
 
-    private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu";
+    private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu;KisiSayisi";
     private static final String BUDGET_HEADER = "Kategori;AylikLimit";
     private static final String INCOME_HEADER = "ID;Ay;Kaynak;Tutar;Durum";
     private static final String SUBSCRIPTION_HEADER = "ID;Kategori;Baslik;Tutar;Gun;OdemeYontemi;Aktif;OdenenTaksit;ToplamTaksit;ParaBirimi";
-    private static final String ACCOUNTS_HEADER = "ID;HesapAdi;Tur;Bakiye;Limit";
+    private static final String ACCOUNTS_HEADER = "ID;HesapAdi;Tur;Bakiye;Limit;HesapKesimGunu;SonOdemeGunu";
+    private static final String GOALS_HEADER = "ID;HedefAdi;HedefTutar;BirikenTutar;HedefTarih";
     private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
 
     private static final class UndoSnapshot {
@@ -55,6 +57,7 @@ public class CsvRepository {
     private final File incomeFile;
     private final File subscriptionFile;
     private final File accountsFile;
+    private final File goalsFile;
     private final File backupDir;
     private final File receiptsDir;
 
@@ -66,6 +69,7 @@ public class CsvRepository {
     private final List<Income> incomes = new ArrayList<>();
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final List<WalletAccount> accounts = new ArrayList<>();
+    private final List<SavingsGoal> goals = new ArrayList<>();
     private final Deque<UndoSnapshot> undoStack = new ArrayDeque<>();
     private final List<DataChangeListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -83,6 +87,7 @@ public class CsvRepository {
         this.incomeFile = new File(this.baseDir, INCOME_FILE_NAME);
         this.subscriptionFile = new File(this.baseDir, SUBSCRIPTION_FILE_NAME);
         this.accountsFile = new File(this.baseDir, ACCOUNTS_FILE_NAME);
+        this.goalsFile = new File(this.baseDir, GOALS_FILE_NAME);
         this.backupDir = new File(this.baseDir, BACKUP_DIR_NAME);
         this.receiptsDir = new File(this.baseDir, RECEIPTS_DIR_NAME);
 
@@ -118,6 +123,22 @@ public class CsvRepository {
             createDefaultAccountsFile();
         }
         loadAccounts();
+
+        if (!goalsFile.exists()) {
+            createDefaultGoalsFile();
+        }
+        loadGoals();
+    }
+
+    public synchronized void reloadAllData() {
+        config.load();
+        loadBudgetLimits();
+        loadBills();
+        loadIncomes();
+        loadSubscriptions();
+        loadAccounts();
+        loadGoals();
+        notifyListeners();
     }
 
     public AppConfig getConfig() { return config; }
@@ -192,9 +213,11 @@ public class CsvRepository {
         bills.clear();
         incomes.clear();
         subscriptions.clear();
+        goals.clear();
         persistBills();
         persistIncomes();
         persistSubscriptions();
+        persistGoals();
         notifyListeners();
     }
 
@@ -1063,9 +1086,88 @@ public class CsvRepository {
 
     private void createDefaultAccountsFile() {
         accounts.clear();
-        accounts.add(new WalletAccount("HSP-MAAS", "Maaş Hesabı (Vadesiz)", WalletAccount.TYPE_BANK, 28500.00, 0.00));
-        accounts.add(new WalletAccount("HSP-KART", "Bonus / Kredi Kartı", WalletAccount.TYPE_CARD, 42500.00, 50000.00));
-        accounts.add(new WalletAccount("HSP-NAKIT", "Nakit & Birikim", WalletAccount.TYPE_CASH, 15000.00, 0.00));
+        accounts.add(new WalletAccount("HSP-MAAS", "Maaş Hesabı (Vadesiz)", WalletAccount.TYPE_BANK, 28500.00, 0.00, 1, 1));
+        accounts.add(new WalletAccount("HSP-KART", "Bonus / Kredi Kartı", WalletAccount.TYPE_CARD, 42500.00, 50000.00, 15, 25));
+        accounts.add(new WalletAccount("HSP-NAKIT", "Nakit & Birikim", WalletAccount.TYPE_CASH, 15000.00, 0.00, 1, 1));
         persistAccounts();
+    }
+
+    public synchronized double payCreditCardStatement(String cardAccountId, String sourceBankAccountId) {
+        WalletAccount card = getAccountById(cardAccountId);
+        WalletAccount bank = getAccountById(sourceBankAccountId);
+        if (card == null || !card.isCreditCard() || bank == null || bank.isCreditCard()) {
+            return 0.0;
+        }
+        double debt = card.getCardUsedAmount();
+        if (debt <= 0.01) return 0.0;
+
+        pushUndoSnapshot("Kredi kartı ekstresi ödemesi (" + card.getName() + ") geri alındı");
+        bank.setBalance(bank.getBalance() - debt);
+        card.setBalance(card.getLimit());
+        persistAccounts();
+        notifyListeners();
+        return debt;
+    }
+
+    // --- SAVINGS GOALS OPERATIONS (hedefler.csv) ---
+
+    public synchronized List<SavingsGoal> getGoals() {
+        return new ArrayList<>(goals);
+    }
+
+    public synchronized void saveGoal(SavingsGoal goal) {
+        if (goal == null) return;
+        int idx = -1;
+        for (int i = 0; i < goals.size(); i++) {
+            if (goals.get(i).getId().equals(goal.getId())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) goals.set(idx, goal);
+        else goals.add(0, goal);
+        persistGoals();
+        notifyListeners();
+    }
+
+    public synchronized boolean deleteGoal(String id) {
+        boolean removed = goals.removeIf(g -> g.getId().equals(id));
+        if (removed) {
+            persistGoals();
+            notifyListeners();
+        }
+        return removed;
+    }
+
+    public synchronized void loadGoals() {
+        goals.clear();
+        if (!goalsFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(goalsFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("HedefAdi") && line.contains("HedefTutar"))) continue;
+                SavingsGoal goal = SavingsGoal.fromCsvLine(line);
+                if (goal != null) goals.add(goal);
+            }
+        } catch (IOException e) {
+            System.err.println("Hedefler yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistGoals() {
+        List<String> lines = new ArrayList<>(goals.size());
+        for (SavingsGoal g : goals) lines.add(g.toCsvLine());
+        try {
+            writeLinesAtomically(goalsFile, GOALS_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Hedefler kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultGoalsFile() {
+        goals.clear();
+        goals.add(new SavingsGoal("HDF-MAC", "MacBook Pro / Teknoloji Fonu", 65000.00, 22500.00, LocalDate.now().plusMonths(5)));
+        goals.add(new SavingsGoal("HDF-ACIL", "6 Aylık Acil Durum Kumbarası", 120000.00, 43500.00, LocalDate.now().plusMonths(8)));
+        persistGoals();
     }
 }

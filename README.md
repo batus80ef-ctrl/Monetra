@@ -20,14 +20,13 @@
 
 ### Öne Çıkan Özellikler
 
-- **Özel macOS Pencere Tasarımı & Etkileşim:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt), sürükleme/kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) yuvarlatılmış modal pencereler, `Ctrl+K` Spotlight hızlı arama/komut çubuğu ve özel koyu `ComboBox` / `ScrollBar` bileşenleri.
-- **Genel Bakış & Nakit Akışı (`gelirler.csv`):** Dönem filtresi (`Tümü` veya ay/yıl bazlı), `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit (`Gelir - Gider`)** ve **Tasarruf Oranı (`%`)** şeridi, önceliklendirilmiş anomali bandı, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı animasyonlu Trend grafiği.
-- **Fatura Yönetimi, Ödeme Takvimi & Abonelikler (`abonelikler.csv`):** `Tablo Görünümü | Ödeme Takvimi` geçişi, 7 sütunlu `Graphics2D` vade takvimi, `Otomatik Talimat` rozeti, taksit sayaçlı (`3/6`) Abonelik & Sabit Ödeme Yöneticisi, SMS/E-Fatura metninden **Smart Paste** otomatik doldurma, `Ctrl+Z` geri al, `CSV İçe/Dışa Aktar` ve yazdırılabilir **Aylık Ekstre (PDF / HTML)**.
-- **Akıllı Analiz, Birim Tüketim & Tasarruf Simülatörü:** Kategori tabanlı gerçekçi ay sonu projeksiyonu şeridi, 0–100 **Finansal Sağlık Skoru** kadranı, `kWh`/`m³` tüketim vs. tarife zammı ayrıştırması ve `MacSliderUI` canlı **Aylık & 12 Aylık Tasarruf Simülatörü**.
-- **Bütçe Limitleri & Uyarılar:** 2 sütunlu kompakt kategori kartları, sabit/değişken gider ayrımına duyarlı akıllı uyarı eşikleri ve aşım yüzdesine göre öncelik sıralaması.
-- **Çoklu Hesap / Cüzdan (`hesaplar.csv`) & Canlı Döviz Kuru:** Banka hesabı, kredi kartı ve nakit cüzdan bakiyelerini takip eder; ödendi işaretlenen faturaları ilgili hesaptan düşer (`Ctrl+Z` ile geri alınabilir) ve arka planda **USD/TRY & EUR/TRY** kurlarını (`TRY ₺ / USD $ / EUR €`) önbellekli olarak günceller.
-- **Gerçek Başlangıç Sihirbazı, Yedek Merkezi & PIN Kilidi:** İlk açılışta *"Kendi Gerçek Bütçemle Başla"* kurulum sihirbazı, **Ayarlar & Veri Merkezi** üzerinden 1 tıkla `backups/` yedeğine dönme, `config.properties` pencere konumu/boyut kalıcılığı ve tuzlanmış SHA-256 **macOS PIN Kilidi** sunar.
-- **Dekont Ekleme (`dekontlar/`) & Çoklu Akıllı Ayrıştırıcı:** Faturalara gerçek `PDF / JPG / PNG` dekont dosyaları bağlar; çok satırlı SMS/banka ekstresi yapıştırıldığında mükerrer kayıtları yakalayıp otomatik ayrıştırır.
+- **Özel macOS Pencere Tasarımı, Gizlilik & Hızlı Komutlar:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve koyu capsule kaydırma çubukları.
+- **Genel Bakış, Nakit Açığı & Safe-to-Spend (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (Safe-to-Spend)**, **Nakit Açığı Uyarısı (Cash-Flow Runway)**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
+- **Sürükle-Bırak Dekont Okuyucu & Banka Ekstresi İçe Aktarımı (`Ctrl+I`):** Pencere üzerine `.pdf` (`FlateDecode` destekli) veya `.png/.jpg` (Windows yerleşik OCR) faturanızı sürükleyip bırakın; alanlar otomatik dolar ve belge `dekontlar/` klasörüne eklenir. İnternet bankacılığı satırlarını veya CSV ekstrelerini mükerrer kontrolüyle tek tıkla içeri alın.
+- **Fatura Yönetimi, Ortak Bölüştürücü, Ödeme Takvimi & Sağ Tık Menüsü:** `Tablo Görünümü | Ödeme Takvimi` geçişi, 7 sütunlu `Graphics2D` takvim, 1–4 kişilik **Ortak Fatura Bölüştürücü** ve panoya paylaşım özeti kopyalama, 7 öğeli sağ tık bağlam menüsü, `Ctrl+Z` geri al ve yazdırılabilir **Aylık Ekstre (PDF / HTML)**.
+- **Akıllı Analiz, Hedef Kumbarası (`hedefler.csv`) & Tasarruf Simülatörü:** Kategori tabanlı ay sonu projeksiyonu, 0–100 **Finansal Sağlık Skoru** kadranı, `kWh`/`m³` tüketim vs. tarife zammı ayrıştırması, `MacSliderUI` canlı simülatöre bağlı **Hedef Kumbarası & Gelecek Zaman Makinesi** birikim eğrisi ve **12 Aylık Abonelik & Fatura Enflasyonu**.
+- **Bütçe Limitleri & 4×2 Bento Düzeni:** 2 sütunlu simetrik kategori kartları, sabit/değişken gider duyarlı eşikler ve **Bütçe & Nakit Koruma Özeti** kartı.
+- **Kredi Kartı Ekstre Döngüsü (`hesaplar.csv`) & Taşınabilir `.monetra` Yedek Paketi:** Kredi kartlarında hesap kesimine kalan gün, gelecek ay taahhütlü taksit yükü ve 1 tıkla **`Kart Ekstresi Öde`**; **Ayarlar** üzerinden tüm CSV, ayar ve dekontları tek şifresiz `.monetra` arşivinde dışa/içe aktarma ve tuzlanmış SHA-256 **macOS PIN Kilidi**.
 
 ### Ekran Görüntüleri
 
@@ -64,8 +63,12 @@
 
 | Kısayol / Etkileşim | İşlev |
 | --- | --- |
-| `Ctrl + K` | Hızlı Arama ve Komut Çubuğu (Spotlight) |
-| `Ctrl + Z` | Son fatura işlemini geri al (Undo) |
+| `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`) |
+| `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
+| `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
+| `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |
+| Sürükle & Bırak | PDF/JPG/PNG faturayı pencereye bırakarak otomatik ayrıştır ve ekle |
+| Sağ tık menüsü | Ödendi değiştir, düzenle, dekont aç, paylaşım özeti kopyala, benzerini üret, aboneliğe çevir, sil |
 | Tablo satırına çift tıklama | Seçili faturayı düzenle |
 | `Delete` | Seçili faturayı sil |
 | `Esc` | Açık modal pencereyi kapat |

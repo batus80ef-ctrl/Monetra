@@ -89,8 +89,27 @@ public class Theme {
         PERCENT_FORMAT = new DecimalFormat("'%'#,##0.0", symbols);
     }
 
+    private static volatile boolean privacyMode = false;
+
+    public static boolean isPrivacyMode() {
+        return privacyMode;
+    }
+
+    public static void setPrivacyMode(boolean privacy) {
+        privacyMode = privacy;
+    }
+
+    public static boolean togglePrivacyMode() {
+        privacyMode = !privacyMode;
+        return privacyMode;
+    }
+
     public static synchronized String formatCurrency(double amount) {
         return CURRENCY_FORMAT.format(amount);
+    }
+
+    public static synchronized String displayCurrency(double amount) {
+        return privacyMode ? "••••• ₺" : CURRENCY_FORMAT.format(amount);
     }
 
     public static synchronized String formatPercent(double percent) {

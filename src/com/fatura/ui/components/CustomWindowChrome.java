@@ -16,6 +16,7 @@ public class CustomWindowChrome extends JPanel {
 
     private final JFrame targetFrame;
     private final Runnable onSpotlightRequested;
+    private Runnable onPrivacyToggled;
 
     private boolean isMaximized = false;
     private Rectangle restoredBounds = null;
@@ -23,6 +24,9 @@ public class CustomWindowChrome extends JPanel {
 
     private boolean lightsHovered = false;
     private boolean spotlightHovered = false;
+    private boolean privacyHovered = false;
+    private JComponent privacyEyeIcon;
+    private JPanel privacyPill;
 
     public CustomWindowChrome(JFrame targetFrame, String titleText, Runnable onSpotlightRequested) {
         this.targetFrame = targetFrame;
@@ -122,10 +126,61 @@ public class CustomWindowChrome extends JPanel {
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         add(lblTitle, BorderLayout.CENTER);
 
-        // Right: Spotlight Trigger Pill (Ctrl+K)
-        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 14, 7));
+        // Right: Privacy Eye Toggle (Ctrl+H) + Spotlight Trigger Pill (Ctrl+K)
+        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 7));
         rightBox.setOpaque(false);
-        rightBox.setPreferredSize(new Dimension(170, HEIGHT));
+        rightBox.setPreferredSize(new Dimension(235, HEIGHT));
+
+        privacyPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 3)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.setupAntiAliasing(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                boolean priv = Theme.isPrivacyMode();
+                g2.setColor(priv ? VisualKit.withAlpha(Theme.ACCENT_WARNING, 40)
+                        : (privacyHovered ? Theme.POPUP_HOVER : new Color(0x16, 0x1E, 0x2E)));
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.setColor(priv ? Theme.ACCENT_WARNING : (privacyHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER));
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        privacyPill.setOpaque(false);
+        privacyPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        privacyPill.setToolTipText("Omuz Arkası Gizlilik Modu (Ctrl+H)");
+        privacyEyeIcon = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                VectorIcon.Type t = Theme.isPrivacyMode() ? VectorIcon.Type.EYE_OFF : VectorIcon.Type.EYE;
+                Color c = Theme.isPrivacyMode() ? Theme.ACCENT_WARNING : Theme.TEXT_SECONDARY;
+                VectorIcons.paintIcon(g2, t, 14, 14, c);
+                g2.dispose();
+            }
+        };
+        privacyEyeIcon.setPreferredSize(new Dimension(14, 14));
+        privacyPill.add(privacyEyeIcon);
+        privacyPill.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                privacyHovered = true;
+                privacyPill.repaint();
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                privacyHovered = false;
+                privacyPill.repaint();
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (onPrivacyToggled != null) onPrivacyToggled.run();
+            }
+        });
+        rightBox.add(privacyPill);
 
         JPanel spotlightPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 3)) {
             @Override
@@ -171,6 +226,7 @@ public class CustomWindowChrome extends JPanel {
             }
         });
         rightBox.add(spotlightPill);
+        rightBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
         add(rightBox, BorderLayout.EAST);
 
         // Dragging & Double-click maximize on title bar
@@ -232,6 +288,15 @@ public class CustomWindowChrome extends JPanel {
             }
             isMaximized = false;
         }
+    }
+
+    public void setOnPrivacyToggled(Runnable onPrivacyToggled) {
+        this.onPrivacyToggled = onPrivacyToggled;
+    }
+
+    public void refreshPrivacyState() {
+        if (privacyPill != null) privacyPill.repaint();
+        if (privacyEyeIcon != null) privacyEyeIcon.repaint();
     }
 
     public boolean isMaximized() {

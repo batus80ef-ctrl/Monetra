@@ -208,7 +208,7 @@ public class DonutChartPanel extends ModernCard {
             nameLabel.setFont(Theme.FONT_SMALL_BOLD);
             nameLabel.setForeground(cat == getActiveCategory() ? Theme.TEXT_PRIMARY : Theme.TEXT_PRIMARY);
 
-            JLabel amtLabel = new JLabel(Theme.formatCurrency(amt));
+            JLabel amtLabel = new JLabel(Theme.displayCurrency(amt));
             amtLabel.setFont(Theme.FONT_SMALL_BOLD);
             amtLabel.setForeground(cat == getActiveCategory() ? cat.getColor() : Theme.TEXT_SECONDARY);
 
@@ -409,7 +409,7 @@ public class DonutChartPanel extends ModernCard {
             g2.setFont(Theme.FONT_HEADER);
             g2.setColor(Theme.TEXT_PRIMARY);
             FontMetrics fmAmt = g2.getFontMetrics();
-            String cAmt = Theme.formatCurrency(hAmt);
+            String cAmt = Theme.displayCurrency(hAmt);
             g2.drawString(cAmt, cx - fmAmt.stringWidth(cAmt) / 2, cy + 21);
 
             g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
@@ -427,7 +427,7 @@ public class DonutChartPanel extends ModernCard {
             g2.setFont(Theme.FONT_HEADER);
             g2.setColor(Theme.TEXT_PRIMARY);
             FontMetrics fmAmt = g2.getFontMetrics();
-            String cAmt = Theme.formatCurrency(totalAmount);
+            String cAmt = Theme.displayCurrency(totalAmount);
             g2.drawString(cAmt, cx - fmAmt.stringWidth(cAmt) / 2, cy + fmAmt.getAscent() + 2);
         }
 
@@ -443,7 +443,7 @@ public class DonutChartPanel extends ModernCard {
 
     private void paintEnhancedTooltip(Graphics2D g2, Category cat, double amount, double pct, double limit, int mouseX, int mouseY, int w, int h) {
         String line1 = cat.getDisplayName();
-        String line2 = "Tutar: " + Theme.formatCurrency(amount);
+        String line2 = "Tutar: " + Theme.displayCurrency(amount);
         String line3 = "Pay: " + Theme.formatPercent(pct);
 
         String line4 = "";
@@ -451,10 +451,10 @@ public class DonutChartPanel extends ModernCard {
         if (limit > 0) {
             double usage = (amount / limit) * 100.0;
             if (amount > limit) {
-                line4 = "Bütçe: " + Theme.formatPercent(usage) + " (+" + Theme.formatCurrency(amount - limit) + ")";
+                line4 = "Bütçe: " + Theme.formatPercent(usage) + " (+" + Theme.displayCurrency(amount - limit) + ")";
                 line4Color = Theme.ACCENT_DANGER;
             } else {
-                line4 = "Bütçe: " + Theme.formatPercent(usage) + " (Kalan: " + Theme.formatCurrency(limit - amount) + ")";
+                line4 = "Bütçe: " + Theme.formatPercent(usage) + " (Kalan: " + Theme.displayCurrency(limit - amount) + ")";
                 line4Color = Theme.ACCENT_GREEN;
             }
         }

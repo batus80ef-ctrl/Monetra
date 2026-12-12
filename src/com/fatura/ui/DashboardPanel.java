@@ -32,6 +32,7 @@ public class DashboardPanel extends JPanel {
 
     private JLabel lblMonthlyIncomeVal;
     private JLabel lblNetCashVal;
+    private JLabel lblSafeDailyVal;
     private JLabel lblTotalAssetsVal;
     private JLabel lblCardUsageVal;
     private ModernButton btnFxRates;
@@ -156,24 +157,26 @@ public class DashboardPanel extends JPanel {
         contentContainer.add(kpiRow);
         contentContainer.add(Box.createVerticalStrut(8));
 
-        // 1b. Income, Net Cash Flow, Wallet Assets & Credit Card Usage Glass Strip
+        // 1b. Income, Net Cash Flow, Safe-to-Spend Daily, Wallet Assets & Credit Card Usage Glass Strip
         GlassCard cashflowStrip = new GlassCard(8);
         cashflowStrip.setCornerRadius(14);
         cashflowStrip.setHoverEnabled(true);
         cashflowStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
         cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
         cashflowStrip.setPreferredSize(new Dimension(0, 46));
-        cashflowStrip.setLayout(new GridLayout(1, 4, 12, 0));
+        cashflowStrip.setLayout(new GridLayout(1, 5, 10, 0));
 
-        lblMonthlyIncomeVal = new JLabel(Theme.formatCurrency(0.0));
-        lblNetCashVal = new JLabel(Theme.formatCurrency(0.0));
-        lblTotalAssetsVal = new JLabel(Theme.formatCurrency(0.0));
-        lblCardUsageVal = new JLabel(Theme.formatCurrency(0.0));
+        lblMonthlyIncomeVal = new JLabel(Theme.displayCurrency(0.0));
+        lblNetCashVal = new JLabel(Theme.displayCurrency(0.0));
+        lblSafeDailyVal = new JLabel(Theme.displayCurrency(0.0));
+        lblTotalAssetsVal = new JLabel(Theme.displayCurrency(0.0));
+        lblCardUsageVal = new JLabel(Theme.displayCurrency(0.0));
 
-        cashflowStrip.add(buildCashflowCell("Aylık Gelir", lblMonthlyIncomeVal, Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET));
-        cashflowStrip.add(buildCashflowCell("Net Kalan (%0,0)", lblNetCashVal, Theme.ACCENT_GREEN, VectorIcon.Type.SAVINGS));
-        cashflowStrip.add(buildCashflowCell("Hesap Varlığı", lblTotalAssetsVal, Theme.ACCENT_GREEN, VectorIcon.Type.FORECAST));
-        cashflowStrip.add(buildCashflowCell("Kart Kullanımı", lblCardUsageVal, Theme.ACCENT_WARNING, VectorIcon.Type.BUDGET));
+        cashflowStrip.add(buildCashflowCell("Gelir", lblMonthlyIncomeVal, Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET));
+        cashflowStrip.add(buildCashflowCell("Net (%0,0)", lblNetCashVal, Theme.ACCENT_GREEN, VectorIcon.Type.SAVINGS));
+        cashflowStrip.add(buildCashflowCell("Günlük Limit", lblSafeDailyVal, Theme.PRIMARY_BLUE, VectorIcon.Type.FORECAST));
+        cashflowStrip.add(buildCashflowCell("Hesap Varlığı", lblTotalAssetsVal, Theme.ACCENT_GREEN, VectorIcon.Type.WALLET));
+        cashflowStrip.add(buildCashflowCell("Kart Borcu", lblCardUsageVal, Theme.ACCENT_WARNING, VectorIcon.Type.CARD));
 
         contentContainer.add(cashflowStrip);
         contentContainer.add(Box.createVerticalStrut(8));
@@ -256,7 +259,7 @@ public class DashboardPanel extends JPanel {
 
         // 1. KPI: Total Spending + Sparkline
         double totalSpent = analyzer.getSpendingForPeriod(selectedPeriod);
-        kpiTotalSpent.setValue(Theme.formatCurrency(totalSpent));
+        kpiTotalSpent.setValue(Theme.displayCurrency(totalSpent));
 
         String periodSubtitle = (selectedPeriod != null)
                 ? selectedPeriod.format(SmartAnalyzer.MONTH_FULL_FORMATTER) + " toplamı"
@@ -275,7 +278,7 @@ public class DashboardPanel extends JPanel {
         if (highest.getValue() > 0) {
             Category topCat = highest.getKey();
             kpiHighestCategory.setValue(topCat.getDisplayName());
-            kpiHighestCategory.setSubtitle(Theme.formatCurrency(highest.getValue()) + " harcandı");
+            kpiHighestCategory.setSubtitle(Theme.displayCurrency(highest.getValue()) + " harcandı");
             kpiHighestCategory.setCategoryBadge(topCat);
 
             YearMonth baseYm = analyzer.getCurrentYearMonth();
@@ -295,7 +298,7 @@ public class DashboardPanel extends JPanel {
         // 3. KPI: Budget Usage (glowing multi-stop capsule + 80% tick)
         double usagePct = analyzer.getBudgetUsagePercentage(selectedPeriod);
         kpiBudgetUsage.setValue(Theme.formatPercent(usagePct));
-        kpiBudgetUsage.setSubtitle("Toplam Limit: " + Theme.formatCurrency(analyzer.getTotalMonthlyBudget()));
+        kpiBudgetUsage.setSubtitle("Toplam Limit: " + Theme.displayCurrency(analyzer.getTotalMonthlyBudget()));
         Color barColor = (usagePct > 100) ? Theme.ACCENT_DANGER : (usagePct >= 80 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
         kpiBudgetUsage.setProgress(usagePct, barColor);
 
@@ -303,7 +306,7 @@ public class DashboardPanel extends JPanel {
         int pendingCount = analyzer.getPendingBillsCountForPeriod(selectedPeriod);
         double pendingTotal = analyzer.getPendingBillsTotalForPeriod(selectedPeriod);
         kpiPendingBills.setValue(pendingCount + " Fatura");
-        kpiPendingBills.setSubtitle("Bekleyen: " + Theme.formatCurrency(pendingTotal));
+        kpiPendingBills.setSubtitle("Bekleyen: " + Theme.displayCurrency(pendingTotal));
         YearMonth baseYm = analyzer.getCurrentYearMonth();
         double[] pendingSeries = new double[5];
         for (int i = 0; i < 5; i++) {
@@ -312,25 +315,29 @@ public class DashboardPanel extends JPanel {
         }
         kpiPendingBills.setSparkline(pendingSeries, Theme.ACCENT_WARNING);
 
-        // 5. Update Income / Net Cash Flow / Wallet Assets / Credit Card Strip & FX Capsule
+        // 5. Update Income / Net Cash Flow / Safe-to-Spend / Wallet Assets / Credit Card Strip & FX Capsule
         double income = analyzer.getIncomeForPeriod(selectedPeriod);
         double netCash = analyzer.getNetCashFlowForPeriod(selectedPeriod);
         double savingsRate = analyzer.getSavingsRateForPeriod(selectedPeriod);
+        double safeDaily = analyzer.getSafeToSpendDaily(selectedPeriod);
         double bankAssets = analyzer.getTotalBankAndCashBalance();
         double cardUsed = analyzer.getTotalCreditCardUsed();
         double cardLimit = analyzer.getTotalCreditCardLimit();
 
-        lblMonthlyIncomeVal.setText(Theme.formatCurrency(income));
+        lblMonthlyIncomeVal.setText(Theme.displayCurrency(income));
         lblMonthlyIncomeVal.setForeground(Theme.PRIMARY_BLUE);
 
-        lblNetCashVal.setText((netCash >= 0 ? "+" : "") + Theme.formatCurrency(netCash));
+        lblNetCashVal.setText((netCash >= 0 && !Theme.isPrivacyMode() ? "+" : "") + Theme.displayCurrency(netCash));
         lblNetCashVal.setForeground(netCash >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
-        updateCashflowCellTitle(lblNetCashVal, "Net Kalan (" + Theme.formatPercent(savingsRate) + ")");
+        updateCashflowCellTitle(lblNetCashVal, "Net (" + Theme.formatPercent(savingsRate) + ")");
 
-        lblTotalAssetsVal.setText(Theme.formatCurrency(bankAssets));
+        lblSafeDailyVal.setText(Theme.displayCurrency(safeDaily));
+        lblSafeDailyVal.setForeground(safeDaily > 0 ? Theme.PRIMARY_BLUE : Theme.ACCENT_DANGER);
+
+        lblTotalAssetsVal.setText(Theme.displayCurrency(bankAssets));
         lblTotalAssetsVal.setForeground(bankAssets >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
 
-        lblCardUsageVal.setText(Theme.formatCurrency(cardUsed));
+        lblCardUsageVal.setText(Theme.displayCurrency(cardUsed));
         lblCardUsageVal.setForeground(analyzer.getCreditCardUsagePercent() >= 80 ? Theme.ACCENT_DANGER : Theme.ACCENT_WARNING);
         if (cardLimit > 0) {
             updateCashflowCellTitle(lblCardUsageVal, "Kart (" + Theme.formatPercent(analyzer.getCreditCardUsagePercent()) + ")");
@@ -395,6 +402,18 @@ public class DashboardPanel extends JPanel {
                 alertQueue.add(ins);
             }
         }
+        double shortfall = analyzer.getCashShortfallForPeriod(selectedPeriod);
+        if (shortfall > 0.01) {
+            alertQueue.add(0, new Insight(
+                    Insight.Type.BUDGET_EXCEEDED,
+                    Insight.Severity.DANGER,
+                    "Nakit Açığı Uyarısı (Cash-Flow Runway): " + Theme.displayCurrency(shortfall) + " Eksik",
+                    "Yaklaşan ödenmemiş faturalar için vadesiz banka ve nakit hesaplarınızda "
+                            + Theme.displayCurrency(shortfall) + " eksik kalıyor. Vade çakışmalarını önlemek için ek gelir aktarın veya kredi kartı planlaması yapın.",
+                    null
+            ));
+        }
+
         Insight critical = alertQueue.isEmpty() ? null : alertQueue.get(0);
 
         if (critical != null) {

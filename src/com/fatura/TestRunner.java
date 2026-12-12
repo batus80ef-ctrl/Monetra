@@ -178,6 +178,93 @@ public class TestRunner {
 
             System.out.println("10c. Ctrl+Z Undo, Cuzdan Bakiyesi, FX, Coklu SmartPaste, PIN Kilidi & Abonelik ("
                     + uRepo.getSubscriptions().size() + " kayit): OK");
+
+            // 10d. Phase 1-3 Advanced Tests: Credit Card Cycle, Privacy Mode, Split Bill, Bank Import, Goals, PDF FlateDecode, .monetra Backup
+            com.fatura.model.WalletAccount ccAcc = null;
+            for (com.fatura.model.WalletAccount a : uRepo.getAccounts()) {
+                if (a.isCreditCard()) {
+                    ccAcc = a;
+                    break;
+                }
+            }
+            if (ccAcc == null) {
+                ccAcc = new com.fatura.model.WalletAccount(null, "Bonus Test Kart", com.fatura.model.WalletAccount.TYPE_CARD, 15000.0, 20000.0, 15, 25);
+                uRepo.saveAccount(ccAcc);
+            }
+            long cutoffDays = ccAcc.getDaysUntilStatementCutoff(LocalDate.of(2026, 11, 10));
+            assertTrue(cutoffDays >= 0 && cutoffDays <= 31, "Credit card cutoff days invalid: " + cutoffDays);
+
+            double usedBefore = ccAcc.getCardUsedAmount();
+            if (usedBefore <= 0.01) {
+                uRepo.saveBill(new Bill("CC-PAID", Category.TELEFON, "Turkcell Kart", 600.0, LocalDate.now(),
+                        Bill.STATUS_PAID, "cc test", Bill.PAYMENT_CARD, 0, "TRY", 600.0, ccAcc.getId(), "", 1));
+                ccAcc = uRepo.getAccountById(ccAcc.getId());
+            }
+            double paidCardDebt = uRepo.payCreditCardStatement(ccAcc.getId(), bankAcc.getId());
+            assertTrue(paidCardDebt > 0 && uRepo.getAccountById(ccAcc.getId()).getCardUsedAmount() < 0.01,
+                    "payCreditCardStatement must clear card used debt");
+            uRepo.undoLastBillAction();
+            assertTrue(uRepo.getAccountById(ccAcc.getId()).getCardUsedAmount() > 0.01,
+                    "Undo must restore paid credit card debt");
+
+            // Privacy mode check
+            Theme.setPrivacyMode(true);
+            assertTrue("••••• ₺".equals(Theme.displayCurrency(1234.56)), "Privacy mode must mask currency");
+            Theme.setPrivacyMode(false);
+            assertTrue("1.234,56 ₺".equals(Theme.displayCurrency(1234.56)), "Disabling privacy mode must show currency");
+
+            // Split bill check
+            Bill splitBill = new Bill("SPL-1", Category.INTERNET, "TurkNet Ortak", 350.0, LocalDate.now(),
+                    Bill.STATUS_PENDING, "2 kisi", Bill.PAYMENT_CARD, 0, "TRY", 350.0, "", "", 2);
+            assertTrue(splitBill.isSharedSplit() && Math.abs(splitBill.getTotalBeforeSplit() - 700.0) < 0.01,
+                    "Shared split total before split must be 700");
+            assertTrue(splitBill.buildShareSummaryText().contains("Kişi Sayısı: 2"),
+                    "Share summary text must include split count");
+
+            // BankStatementImporter duplicate & merchant check
+            List<com.fatura.model.BankStatementImporter.StatementRow> bankRows =
+                    com.fatura.model.BankStatementImporter.parseRawRows(
+                            "25.11.2026  IGDAS DOGALGAZ  -2.350,00 TL\n28.11.2026  TurkNet Fiber  -699,90 TL\n15.11.2026  Maas Odemesi  +46.500,00 TL",
+                            rootRepo.getBills(), rootRepo.getIncomes());
+            assertTrue(bankRows.size() == 3, "BankStatementImporter must parse 3 statement lines");
+
+            // SavingsGoal hedefler.csv check
+            com.fatura.model.SavingsGoal g = new com.fatura.model.SavingsGoal(null, "Acil Fon Test", 20000.0, 5000.0, LocalDate.now().plusMonths(4));
+            uRepo.saveGoal(g);
+            CsvRepository gReload = new CsvRepository(undoDir);
+            assertTrue(gReload.getGoals().stream().anyMatch(x -> "Acil Fon Test".equals(x.getName())),
+                    "SavingsGoal must persist in hedefler.csv");
+
+            // Safe-to-Spend & Cash Shortfall & Inflation & Annual Subscription checks
+            SmartAnalyzer uAnalyzer = new SmartAnalyzer(uRepo);
+            assertTrue(uAnalyzer.getAnnualSubscriptionCost() >= 0.0, "Annual sub cost non-negative");
+            assertTrue(uAnalyzer.getSafeToSpendDaily(latest) >= 0.0, "Safe-to-Spend daily non-negative");
+            assertTrue(uAnalyzer.getCashShortfallForPeriod(latest) >= 0.0, "Cash shortfall non-negative");
+
+            // FlateDecode PDF extraction test
+            File tempPdf = new File(undoDir, "test_fatura.pdf");
+            byte[] streamData = "BT /F1 12 Tf (TurkNet Fiber 699,90 TL 22.11.2026) Tj ET".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            java.io.ByteArrayOutputStream compressed = new java.io.ByteArrayOutputStream();
+            try (java.util.zip.DeflaterOutputStream dos = new java.util.zip.DeflaterOutputStream(compressed)) {
+                dos.write(streamData);
+            }
+            java.io.ByteArrayOutputStream pdfBytes = new java.io.ByteArrayOutputStream();
+            pdfBytes.write("%PDF-1.4\n1 0 obj << /Filter /FlateDecode >>\nstream\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            pdfBytes.write(compressed.toByteArray());
+            pdfBytes.write("\nendstream\nendobj\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            Files.write(tempPdf.toPath(), pdfBytes.toByteArray());
+            String pdfExtracted = com.fatura.storage.ReceiptTextExtractor.extractText(tempPdf);
+            assertTrue(pdfExtracted.contains("TurkNet") && pdfExtracted.contains("699,90"),
+                    "PDF FlateDecode extraction failed: " + pdfExtracted);
+
+            // Portable .monetra backup archive round-trip
+            File monetraPack = new File(undoDir, "pack.monetra");
+            com.fatura.storage.BackupArchiveManager.exportArchive(uRepo, monetraPack);
+            assertTrue(monetraPack.exists() && monetraPack.length() > 100, ".monetra ZIP archive must be non-empty");
+            int restoredEntries = com.fatura.storage.BackupArchiveManager.importArchive(uRepo, monetraPack);
+            assertTrue(restoredEntries >= 5, "Expected >= 5 entries restored from .monetra archive, got " + restoredEntries);
+
+            System.out.println("10d. Kart Ekstre, Gizlilik, Ortak Fatura, Banka Ice Aktar, Hedefler, PDF FlateDecode & .monetra: OK");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -234,9 +321,14 @@ public class TestRunner {
                 verifyNoHorizontalOverflow(frame.getContentPane());
 
                 // Verify macOS undecorated modal dialogs instantiate cleanly
-                com.fatura.ui.dialog.BillDialog bd = new com.fatura.ui.dialog.BillDialog(frame, null);
+                com.fatura.ui.dialog.BillDialog bd = new com.fatura.ui.dialog.BillDialog(frame, null, rootRepo);
+                bd.prefillFromExtractedDocument(parsedSms, "");
                 assertTrue(bd.isUndecorated(), "BillDialog must be undecorated");
                 bd.dispose();
+
+                com.fatura.ui.dialog.BankImportDialog bid = new com.fatura.ui.dialog.BankImportDialog(frame, rootRepo);
+                assertTrue(bid.isUndecorated(), "BankImportDialog must be undecorated");
+                bid.dispose();
 
                 com.fatura.ui.dialog.BudgetLimitDialog bld = new com.fatura.ui.dialog.BudgetLimitDialog(frame, null);
                 assertTrue(bld.isUndecorated(), "BudgetLimitDialog must be undecorated");
@@ -258,6 +350,8 @@ public class TestRunner {
                     @Override public void onExportCsv() {}
                     @Override public void onExportHtmlStatement() {}
                     @Override public void onOpenSettings() {}
+                    @Override public void onTogglePrivacy() {}
+                    @Override public void onFilterSmartQuery(String query) {}
                     @Override public void onNavigate(String viewKey) {}
                     @Override public void onOpenBill(String billId) {}
                 });
