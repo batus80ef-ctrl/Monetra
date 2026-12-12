@@ -13,6 +13,7 @@ import com.fatura.ui.dialog.ModernMessageDialog;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.geom.RoundRectangle2D;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -67,7 +68,7 @@ public class BudgetPanel extends JPanel {
         lblPeriodIcon.setIcon(new Icon() {
             @Override
             public void paintIcon(Component c, Graphics g, int x, int y) {
-                VectorIcon.paintIcon((Graphics2D) g, VectorIcon.Type.CALENDAR, 16, 16, Theme.PRIMARY_BLUE);
+                VectorIcons.paintIcon((Graphics2D) g, VectorIcon.Type.CALENDAR, 16, 16, Theme.PRIMARY_BLUE);
             }
             @Override
             public int getIconWidth() { return 16; }
@@ -82,7 +83,7 @@ public class BudgetPanel extends JPanel {
         cmbPeriod.addActionListener(e -> onPeriodSelected());
         rightBox.add(cmbPeriod);
 
-        ModernButton btnNewLimit = new ModernButton("+ Yeni Kategori Limiti", ModernButton.Style.PRIMARY);
+        ModernButton btnNewLimit = new ModernButton("Yeni Kategori Limiti", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnNewLimit.addActionListener(e -> openNewLimitDialog());
         rightBox.add(btnNewLimit);
 
@@ -105,7 +106,7 @@ public class BudgetPanel extends JPanel {
 
         centerContainer.add(summaryCard, BorderLayout.NORTH);
 
-        // 2-Column Compact macOS Grid (~82px height per card -> all 7 categories visible on one screen!)
+        // 2-Column Compact macOS Glass Grid
         cardsGrid = new ViewportWidthPanel(new GridLayout(0, 2, 12, 10));
 
         ViewportWidthPanel scrollContentWrapper = new ViewportWidthPanel(new BorderLayout());
@@ -206,8 +207,9 @@ public class BudgetPanel extends JPanel {
     private ModernCard createCompactBudgetCard(CategoryBudgetStatus st) {
         ModernCard card = new ModernCard(12);
         card.setCornerRadius(16);
-        card.setPreferredSize(new Dimension(0, 86));
-        card.setMinimumSize(new Dimension(0, 82));
+        card.setHoverEnabled(true);
+        card.setPreferredSize(new Dimension(0, 96));
+        card.setMinimumSize(new Dimension(0, 92));
 
         Color statusColor;
         String statusText;
@@ -216,12 +218,12 @@ public class BudgetPanel extends JPanel {
         if (st.getLevel() == CategoryBudgetStatus.Level.DANGER) {
             statusColor = Theme.ACCENT_DANGER;
             statusText = "AŞILDI (" + pctStr + ")";
-            card.setCardBorderColor(Theme.ACCENT_DANGER);
+            card.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_DANGER, 180));
             card.setBorderWidth(1);
         } else if (st.getLevel() == CategoryBudgetStatus.Level.WARNING) {
             statusColor = Theme.ACCENT_WARNING;
             statusText = "UYARI (" + pctStr + ")";
-            card.setCardBorderColor(Theme.ACCENT_WARNING);
+            card.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_WARNING, 165));
             card.setBorderWidth(1);
         } else {
             statusColor = Theme.ACCENT_GREEN;
@@ -232,25 +234,13 @@ public class BudgetPanel extends JPanel {
 
         card.setLayout(new BorderLayout(0, 6));
 
-        // Top Row: Dot + Category + Badge | Edit Icon/Text Button
+        // Top Row: 28x28 Category VectorIcons Badge + Name + Frosted Status Pill | Edit Icon Button
         JPanel topRow = new JPanel(new BorderLayout(6, 0));
         topRow.setOpaque(false);
 
-        JPanel leftTitle = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel leftTitle = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         leftTitle.setOpaque(false);
-
-        JPanel dot = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g;
-                g2.setColor(st.getCategory().getColor());
-                g2.fillOval(0, 4, 10, 10);
-            }
-        };
-        dot.setOpaque(false);
-        dot.setPreferredSize(new Dimension(10, 18));
-        leftTitle.add(dot);
+        leftTitle.add(VectorIcons.createCategoryBadge(st.getCategory(), 26));
 
         JLabel lblCat = new JLabel(st.getCategory().getDisplayName());
         lblCat.setFont(Theme.FONT_HEADER);
@@ -260,11 +250,11 @@ public class BudgetPanel extends JPanel {
         JLabel badge = new JLabel(statusText) {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(new Color(statusColor.getRed(), statusColor.getGreen(), statusColor.getBlue(), 34));
+                VisualKit.applyQualityHints(g2);
+                g2.setColor(VisualKit.withAlpha(statusColor, 32));
                 g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(new Color(statusColor.getRed(), statusColor.getGreen(), statusColor.getBlue(), 130));
+                g2.setColor(VisualKit.withAlpha(statusColor, 130));
                 g2.setStroke(new BasicStroke(1f));
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
                 g2.dispose();
@@ -279,7 +269,7 @@ public class BudgetPanel extends JPanel {
 
         topRow.add(leftTitle, BorderLayout.WEST);
 
-        ModernButton btnEdit = new ModernButton("Düzenle", ModernButton.Style.GHOST);
+        ModernButton btnEdit = new ModernButton("Düzenle", ModernButton.Style.GHOST, VectorIcon.Type.EDIT);
         btnEdit.setFont(Theme.FONT_SMALL_BOLD);
         btnEdit.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
         btnEdit.addActionListener(e -> promptEditLimit(st.getCategory(), st.getLimit()));
@@ -287,31 +277,57 @@ public class BudgetPanel extends JPanel {
 
         card.add(topRow, BorderLayout.NORTH);
 
-        // Progress Bar + Bottom Amounts
+        // Center: Inner-shadowed capsule progress bar + glowing fill + 80% warning threshold notch
         JPanel progressBar = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g;
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
 
                 int w = getWidth();
-                int h = getHeight();
-                int arc = 6;
+                int h = 8;
+                int y = (getHeight() - h) / 2;
+                int arc = h;
+                if (w <= 8) {
+                    g2.dispose();
+                    return;
+                }
 
-                g2.setColor(new Color(0x33, 0x41, 0x55));
-                g2.fillRoundRect(0, 0, w, h, arc, arc);
+                // Inner-shadowed dark track
+                g2.setColor(new Color(0x0A, 0x10, 0x1E));
+                g2.fillRoundRect(0, y, w, h, arc, arc);
+                g2.setColor(new Color(0x23, 0x31, 0x4C));
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, y, w - 1, h - 1, arc, arc);
 
                 double clamped = Math.min(Math.max(st.getPercentage(), 0.0), 100.0);
-                int fillW = (int) ((clamped / 100.0) * w);
+                int fillW = (int) Math.round((clamped / 100.0) * w);
 
-                g2.setColor(statusColor);
-                g2.fillRoundRect(0, 0, fillW, h, arc, arc);
+                if (fillW > 2) {
+                    g2.setColor(VisualKit.withAlpha(statusColor, 55));
+                    g2.fillRoundRect(0, y - 2, fillW, h + 4, arc + 4, arc + 4);
+
+                    Shape oldClip = g2.getClip();
+                    g2.clip(new RoundRectangle2D.Double(0, y, fillW, h, arc, arc));
+                    g2.setPaint(new GradientPaint(0, y, statusColor.darker(), fillW, y, statusColor.brighter()));
+                    g2.fillRect(0, y, fillW, h);
+                    g2.setColor(new Color(255, 255, 255, 70));
+                    g2.fillRect(2, y + 1, Math.max(0, fillW - 4), 2);
+                    g2.setClip(oldClip);
+                }
+
+                // 80% warning threshold notch
+                int x80 = (int) Math.round(w * 0.80);
+                g2.setColor(new Color(248, 250, 252, 185));
+                g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(x80, y - 2, x80, y + h + 2);
+
+                g2.dispose();
             }
         };
         progressBar.setOpaque(false);
-        progressBar.setPreferredSize(new Dimension(0, 7));
-        progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 7));
-
+        progressBar.setPreferredSize(new Dimension(0, 14));
+        progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 14));
         card.add(progressBar, BorderLayout.CENTER);
 
         JPanel bottomRow = new JPanel(new BorderLayout());
@@ -345,10 +361,9 @@ public class BudgetPanel extends JPanel {
         dlg.showModal();
         if (dlg.isConfirmed() && dlg.getSelectedCategory() != null) {
             repository.setBudgetLimit(dlg.getSelectedCategory(), dlg.getSelectedLimit());
-            ModernMessageDialog.show(ownerFrame, "Bütçe Limiti Kaydedildi",
-                    dlg.getSelectedCategory().getDisplayName() + " kategorisi için aylık limit "
-                            + Theme.formatCurrency(dlg.getSelectedLimit()) + " olarak güncellendi.",
-                    ModernMessageDialog.Type.SUCCESS);
+            ToastManager.show(this, "Bütçe Limiti Kaydedildi",
+                    dlg.getSelectedCategory().getDisplayName() + ": " + Theme.formatCurrency(dlg.getSelectedLimit()),
+                    ToastManager.ToastType.SUCCESS);
         }
     }
 
@@ -368,7 +383,9 @@ public class BudgetPanel extends JPanel {
                     return;
                 }
                 repository.setBudgetLimit(category, newLimit);
-                ModernMessageDialog.show(ownerFrame, "Bütçe Güncellendi", category.getDisplayName() + " kategorisi için yeni limit kaydedildi.", ModernMessageDialog.Type.SUCCESS);
+                ToastManager.show(this, "Bütçe Güncellendi",
+                        category.getDisplayName() + " limiti " + Theme.formatCurrency(newLimit) + " yapıldı.",
+                        ToastManager.ToastType.SUCCESS);
             } catch (NumberFormatException ex) {
                 ModernMessageDialog.show(ownerFrame, "Format Hatası", "Lütfen geçerli bir sayı giriniz (Örn: 1500,00).", ModernMessageDialog.Type.ERROR);
             }

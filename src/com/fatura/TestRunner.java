@@ -191,6 +191,11 @@ public class TestRunner {
                 assertTrue(sd.isUndecorated(), "SpotlightDialog must be undecorated");
                 sd.dispose();
 
+                // Verify ToastManager mounts cleanly on POPUP_LAYER without touching DimmingGlassPane
+                com.fatura.ui.components.ToastManager.show(frame, "Dogrulama", "Toast katman testi",
+                        com.fatura.ui.components.ToastManager.ToastType.SUCCESS);
+                assertTrue(frame.getGlassPane() instanceof com.fatura.ui.dialog.DimmingGlassPane, "GlassPane intact after Toast");
+
                 frame.dispose();
             });
             System.out.println("11. MainFrame 1366x768 macOS Chrome + 4 Sekme + Modal Sheet Testi: OK");

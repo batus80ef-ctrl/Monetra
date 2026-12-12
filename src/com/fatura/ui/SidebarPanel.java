@@ -2,6 +2,8 @@ package com.fatura.ui;
 
 import com.fatura.ui.components.AppIconFactory;
 import com.fatura.ui.components.VectorIcon;
+import com.fatura.ui.components.VectorIcons;
+import com.fatura.ui.components.VisualKit;
 
 import javax.swing.*;
 import java.awt.*;
@@ -26,6 +28,7 @@ public class SidebarPanel extends JPanel {
         setPreferredSize(new Dimension(260, 0));
         setMinimumSize(new Dimension(240, 0));
         setBackground(Theme.SIDEBAR_BG);
+        setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, new Color(0x1B, 0x25, 0x3B)));
         setLayout(new BorderLayout());
 
         initUI();
@@ -195,28 +198,37 @@ public class SidebarPanel extends JPanel {
 
         @Override
         protected void paintComponent(Graphics g) {
-            Theme.setupAntiAliasing(g);
-            Graphics2D g2 = (Graphics2D) g;
+            Graphics2D g2 = (Graphics2D) g.create();
+            VisualKit.applyQualityHints(g2);
 
             int w = getWidth();
             int h = getHeight();
 
             if (isActive) {
-                g2.setColor(Theme.SIDEBAR_ACTIVE);
+                g2.setPaint(new GradientPaint(0, 0, new Color(0x1D, 0x2A, 0x42), 0, h, new Color(0x14, 0x1D, 0x31)));
                 g2.fillRoundRect(0, 0, w, h, 12, 12);
 
-                // Electric blue active indicator on left
+                g2.setColor(new Color(255, 255, 255, 28));
+                g2.drawLine(8, 1, w - 9, 1);
+
+                g2.setColor(new Color(56, 189, 248, 85));
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+
+                // Electric blue glowing pill indicator on left
+                g2.setColor(new Color(56, 189, 248, 70));
+                g2.fillRoundRect(1, 8, 5, h - 16, 4, 4);
                 g2.setColor(Theme.PRIMARY_BLUE);
-                g2.fillRoundRect(0, 8, 4, h - 16, 2, 2);
+                g2.fillRoundRect(2, 10, 3, h - 20, 3, 3);
             } else if (isHovered) {
                 g2.setColor(Theme.SIDEBAR_HOVER);
                 g2.fillRoundRect(0, 0, w, h, 12, 12);
             }
 
-            // Draw Vector Icon
+            // Draw crisp 1.8px Vector Icon
             Color iconColor = isActive ? Theme.PRIMARY_BLUE : (isHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
             Graphics2D gIcon = (Graphics2D) g2.create(16, (h - 18) / 2, 18, 18);
-            VectorIcon.paintIcon(gIcon, iconType, 18, 18, iconColor);
+            VectorIcons.paintIcon(gIcon, iconType, 18, 18, iconColor);
             gIcon.dispose();
 
             // Draw Text
@@ -225,6 +237,7 @@ public class SidebarPanel extends JPanel {
             FontMetrics fmText = g2.getFontMetrics();
             int textY = (h - fmText.getHeight()) / 2 + fmText.getAscent();
             g2.drawString(text, 48, textY);
+            g2.dispose();
         }
     }
 }

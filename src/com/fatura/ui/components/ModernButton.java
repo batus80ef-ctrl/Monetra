@@ -6,7 +6,11 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.RoundRectangle2D;
 
+/**
+ * macOS Sonoma / Sequoia button with specular top highlight and optional 1.8px VectorIcon.
+ */
 public class ModernButton extends JButton {
     public enum Style {
         PRIMARY,
@@ -31,6 +35,38 @@ public class ModernButton extends JButton {
         this(text, Style.PRIMARY);
     }
 
+    public ModernButton(String text, Style style, VectorIcon.Type iconType) {
+        this(text, style);
+        setLeadingIcon(iconType);
+    }
+
+    public void setLeadingIcon(VectorIcon.Type iconType) {
+        if (iconType == null) {
+            setIcon(null);
+            return;
+        }
+        setIconTextGap(7);
+        setIcon(new Icon() {
+            @Override
+            public void paintIcon(Component c, Graphics g, int x, int y) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.translate(x, y);
+                VectorIcons.paintIcon(g2, iconType, 14, 14, c.getForeground());
+                g2.dispose();
+            }
+
+            @Override
+            public int getIconWidth() {
+                return 14;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return 14;
+            }
+        });
+    }
+
     private void init() {
         setContentAreaFilled(false);
         setFocusPainted(false);
@@ -38,7 +74,7 @@ public class ModernButton extends JButton {
         setOpaque(false);
         setFont(Theme.FONT_BODY_BOLD);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
+        setBorder(BorderFactory.createEmptyBorder(8, 15, 8, 15));
 
         updateColors();
 
@@ -92,7 +128,7 @@ public class ModernButton extends JButton {
         }
         switch (style) {
             case PRIMARY:
-                setForeground(new Color(0x0F, 0x17, 0x2A));
+                setForeground(new Color(0x09, 0x11, 0x20));
                 break;
             case SUCCESS:
             case DANGER:
@@ -106,57 +142,104 @@ public class ModernButton extends JButton {
 
     @Override
     protected void paintComponent(Graphics g) {
-        Theme.setupAntiAliasing(g);
         Graphics2D g2 = (Graphics2D) g.create();
+        VisualKit.applyQualityHints(g2);
 
-        Color bg;
+        Color topColor;
+        Color botColor;
         Color border = null;
 
         if (!isEnabled()) {
-            bg = new Color(0x1E, 0x29, 0x3B, 140);
+            topColor = new Color(0x1E, 0x29, 0x3B, 140);
+            botColor = new Color(0x16, 0x20, 0x32, 140);
             border = new Color(0x33, 0x41, 0x55, 110);
         } else {
             switch (style) {
                 case PRIMARY:
-                    if (isPressed) bg = Theme.PRIMARY_BLUE_HOVER.darker();
-                    else if (isHovered) bg = Theme.PRIMARY_BLUE_HOVER;
-                    else bg = Theme.PRIMARY_BLUE;
+                    if (isPressed) {
+                        topColor = new Color(0x02, 0x84, 0xC7);
+                        botColor = new Color(0x03, 0x69, 0xA1);
+                    } else if (isHovered) {
+                        topColor = new Color(0x7D, 0xD3, 0xFC);
+                        botColor = Theme.PRIMARY_BLUE;
+                    } else {
+                        topColor = new Color(0x56, 0xCC, 0xFA);
+                        botColor = new Color(0x0E, 0xA5, 0xE9);
+                    }
+                    border = new Color(255, 255, 255, 45);
                     break;
                 case SUCCESS:
-                    if (isPressed) bg = new Color(0x05, 0x96, 0x69).darker();
-                    else if (isHovered) bg = new Color(0x05, 0x96, 0x69);
-                    else bg = Theme.ACCENT_GREEN;
+                    if (isPressed) {
+                        topColor = new Color(0x04, 0x78, 0x57);
+                        botColor = new Color(0x06, 0x5F, 0x46);
+                    } else if (isHovered) {
+                        topColor = new Color(0x34, 0xD3, 0x99);
+                        botColor = Theme.ACCENT_GREEN;
+                    } else {
+                        topColor = Theme.ACCENT_GREEN;
+                        botColor = new Color(0x05, 0x96, 0x69);
+                    }
+                    border = new Color(255, 255, 255, 32);
                     break;
                 case DANGER:
-                    if (isPressed) bg = new Color(0xDC, 0x26, 0x26).darker();
-                    else if (isHovered) bg = new Color(0xDC, 0x26, 0x26);
-                    else bg = Theme.ACCENT_DANGER;
+                    if (isPressed) {
+                        topColor = new Color(0xB9, 0x1C, 0x1C);
+                        botColor = new Color(0x99, 0x1B, 0x1B);
+                    } else if (isHovered) {
+                        topColor = new Color(0xF8, 0x71, 0x71);
+                        botColor = Theme.ACCENT_DANGER;
+                    } else {
+                        topColor = Theme.ACCENT_DANGER;
+                        botColor = new Color(0xDC, 0x26, 0x26);
+                    }
+                    border = new Color(255, 255, 255, 28);
                     break;
                 case SECONDARY:
-                    if (isPressed) bg = new Color(0x47, 0x55, 0x69);
-                    else if (isHovered) bg = new Color(0x3B, 0x47, 0x58);
-                    else bg = Theme.CARD_BORDER;
+                    if (isPressed) {
+                        topColor = new Color(0x28, 0x35, 0x4B);
+                        botColor = new Color(0x1E, 0x29, 0x3B);
+                    } else if (isHovered) {
+                        topColor = new Color(0x33, 0x42, 0x5B);
+                        botColor = new Color(0x24, 0x31, 0x46);
+                    } else {
+                        topColor = new Color(0x27, 0x34, 0x49);
+                        botColor = new Color(0x1C, 0x26, 0x38);
+                    }
+                    border = isHovered ? new Color(56, 189, 248, 95) : new Color(0x33, 0x41, 0x55);
                     break;
                 case GHOST:
                 default:
-                    if (isPressed) bg = new Color(0x33, 0x41, 0x55, 120);
-                    else if (isHovered) bg = new Color(0x33, 0x41, 0x55, 80);
-                    else bg = new Color(0, 0, 0, 0);
-                    border = Theme.CARD_BORDER;
+                    if (isPressed) {
+                        topColor = new Color(0x22, 0x2E, 0x44, 200);
+                        botColor = new Color(0x18, 0x22, 0x34, 200);
+                    } else if (isHovered) {
+                        topColor = new Color(0x1E, 0x29, 0x3B, 175);
+                        botColor = new Color(0x14, 0x1D, 0x2E, 175);
+                    } else {
+                        topColor = new Color(0x14, 0x1C, 0x2D, 90);
+                        botColor = new Color(0x0E, 0x15, 0x24, 90);
+                    }
+                    border = isHovered ? new Color(56, 189, 248, 95) : new Color(0x2A, 0x36, 0x4F);
                     break;
             }
         }
 
         int width = getWidth();
         int height = getHeight();
+        RoundRectangle2D rect = new RoundRectangle2D.Double(0, 0, width - 1, height - 1, cornerRadius, cornerRadius);
 
-        g2.setColor(bg);
-        g2.fillRoundRect(0, 0, width - 1, height - 1, cornerRadius, cornerRadius);
+        g2.setPaint(new GradientPaint(0, 0, topColor, 0, height, botColor));
+        g2.fill(rect);
+
+        if (isEnabled() && style != Style.GHOST) {
+            g2.setColor(new Color(255, 255, 255, 36));
+            g2.drawLine(6, 1, width - 7, 1);
+        }
 
         if (border != null) {
             g2.setColor(border);
-            g2.setStroke(new BasicStroke(1));
-            g2.drawRoundRect(0, 0, width - 1, height - 1, cornerRadius, cornerRadius);
+            g2.setStroke(new BasicStroke(1.0f));
+            g2.draw(rect);
         }
 
         g2.dispose();

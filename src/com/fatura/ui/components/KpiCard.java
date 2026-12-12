@@ -1,66 +1,113 @@
 package com.fatura.ui.components;
 
+import com.fatura.model.Category;
 import com.fatura.ui.Theme;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.geom.CubicCurve2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 
+/**
+ * macOS Glass KPI Card featuring:
+ * - Top-right 28x28 translucent category/status vector icon badge
+ * - Bold KPI figure + subtitle
+ * - CubicCurve2D Mini-Sparkline with area gradient & glowing endpoint OR glowing multi-stop progress capsule with 80% tick
+ */
 public class KpiCard extends ModernCard {
     private final JLabel lblTitle;
     private final JLabel lblValue;
     private final JLabel lblSubtitle;
+    private final JPanel badgeSlot;
     private final JPanel bottomPanel;
     private Color accentColor = Theme.PRIMARY_BLUE;
-    private Double progressValue = null; // if non-null, renders custom progress bar
+    private VectorIcon.Type iconType = VectorIcon.Type.WALLET;
+    private Category badgeCategory = null;
+    private Double progressValue = null;
+    private double[] sparklineData = null;
+    private Color sparklineColor = Theme.PRIMARY_BLUE;
 
     public KpiCard(String title, String initialValue, String subtitle, Color accentColor) {
-        super(16);
-        this.accentColor = accentColor;
-        setLayout(new BorderLayout(0, 8));
-        setMinimumSize(new Dimension(0, 110));
+        this(title, initialValue, subtitle, accentColor, VectorIcon.Type.WALLET);
+    }
 
-        // Top Header with indicator dot and title
-        JPanel topRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    public KpiCard(String title, String initialValue, String subtitle, Color accentColor, VectorIcon.Type iconType) {
+        super(12);
+        this.accentColor = accentColor != null ? accentColor : Theme.PRIMARY_BLUE;
+        this.iconType = iconType != null ? iconType : VectorIcon.Type.WALLET;
+
+        setBorder(BorderFactory.createEmptyBorder(12, 16, 10, 16));
+        setCornerRadius(16);
+        setHoverEnabled(true);
+        setLayout(new BorderLayout(0, 4));
+        setMinimumSize(new Dimension(0, 136));
+
+        // Top row: Left title + Right 28x28 rounded vector icon badge
+        JPanel topRow = new JPanel(new BorderLayout(8, 0));
         topRow.setOpaque(false);
-
-        // Accent indicator dot
-        JPanel dot = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g;
-                g2.setColor(accentColor);
-                g2.fillOval(0, 4, 10, 10);
-            }
-        };
-        dot.setOpaque(false);
-        dot.setPreferredSize(new Dimension(10, 18));
-        topRow.add(dot);
 
         lblTitle = new JLabel(title);
         lblTitle.setFont(Theme.FONT_BODY_BOLD);
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
-        topRow.add(lblTitle);
+        topRow.add(lblTitle, BorderLayout.WEST);
+
+        badgeSlot = new JPanel(new BorderLayout());
+        badgeSlot.setOpaque(false);
+        badgeSlot.setPreferredSize(new Dimension(28, 28));
+        rebuildBadge();
+        topRow.add(badgeSlot, BorderLayout.EAST);
 
         add(topRow, BorderLayout.NORTH);
 
-        // Center: Big value
-        lblValue = new JLabel(initialValue);
-        lblValue.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 23));
-        lblValue.setForeground(Theme.TEXT_PRIMARY);
-        add(lblValue, BorderLayout.CENTER);
+        // Center: Big KPI value + concise subtitle
+        JPanel centerStack = new JPanel();
+        centerStack.setOpaque(false);
+        centerStack.setLayout(new BoxLayout(centerStack, BoxLayout.Y_AXIS));
 
-        // Bottom: subtitle and/or progress bar
-        bottomPanel = new JPanel();
-        bottomPanel.setOpaque(false);
-        bottomPanel.setLayout(new BoxLayout(bottomPanel, BoxLayout.Y_AXIS));
+        lblValue = new JLabel(initialValue);
+        lblValue.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 22));
+        lblValue.setForeground(Theme.TEXT_PRIMARY);
+        lblValue.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         lblSubtitle = new JLabel(subtitle);
         lblSubtitle.setFont(Theme.FONT_SMALL);
         lblSubtitle.setForeground(Theme.TEXT_MUTED);
-        bottomPanel.add(lblSubtitle);
+        lblSubtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        centerStack.add(lblValue);
+        centerStack.add(Box.createVerticalStrut(1));
+        centerStack.add(lblSubtitle);
+        add(centerStack, BorderLayout.CENTER);
+
+        // Bottom: Mini-Sparkline or Glowing Capsule Progress Bar
+        bottomPanel = new JPanel(new BorderLayout());
+        bottomPanel.setOpaque(false);
+        bottomPanel.setPreferredSize(new Dimension(0, 22));
         add(bottomPanel, BorderLayout.SOUTH);
+    }
+
+    private void rebuildBadge() {
+        badgeSlot.removeAll();
+        if (badgeCategory != null) {
+            badgeSlot.add(VectorIcons.createCategoryBadge(badgeCategory, 28), BorderLayout.CENTER);
+        } else {
+            badgeSlot.add(VectorIcons.createAccentBadge(iconType, accentColor, 28), BorderLayout.CENTER);
+        }
+        badgeSlot.revalidate();
+        badgeSlot.repaint();
+    }
+
+    public void setIconType(VectorIcon.Type type) {
+        this.badgeCategory = null;
+        this.iconType = type;
+        rebuildBadge();
+    }
+
+    public void setCategoryBadge(Category category) {
+        this.badgeCategory = category;
+        rebuildBadge();
     }
 
     public void setValue(String value) {
@@ -73,45 +120,173 @@ public class KpiCard extends ModernCard {
         repaint();
     }
 
+    public void setSparkline(double[] points, Color lineColor) {
+        this.sparklineData = points;
+        this.sparklineColor = (lineColor != null) ? lineColor : accentColor;
+        this.progressValue = null;
+
+        bottomPanel.removeAll();
+        bottomPanel.setPreferredSize(new Dimension(0, 22));
+        bottomPanel.add(new SparklineCanvas(), BorderLayout.CENTER);
+        bottomPanel.revalidate();
+        repaint();
+    }
+
     public void setProgress(Double progressPercentage, Color barColor) {
         this.progressValue = progressPercentage;
-        bottomPanel.removeAll();
+        this.sparklineData = null;
 
-        // Progress bar component
+        bottomPanel.removeAll();
+        bottomPanel.setPreferredSize(new Dimension(0, 18));
+
         JPanel progressBar = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
                 if (progressValue == null) return;
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g;
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
 
                 int w = getWidth();
-                int h = getHeight();
-                int arc = 6;
+                int h = 8;
+                int y = (getHeight() - h) / 2;
+                int arc = h;
 
-                // Track
-                g2.setColor(new Color(0x33, 0x41, 0x55));
-                g2.fillRoundRect(0, 0, w, h, arc, arc);
+                if (w <= 8) {
+                    g2.dispose();
+                    return;
+                }
 
-                // Fill
+                // Inner-shadowed dark glass track
+                RoundRectangle2D trackShape = new RoundRectangle2D.Double(0, y, w, h, arc, arc);
+                g2.setColor(new Color(0x0B, 0x11, 0x20));
+                g2.fill(trackShape);
+                g2.setColor(new Color(0x23, 0x31, 0x4B));
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.draw(new RoundRectangle2D.Double(0.5, y + 0.5, w - 1, h - 1, arc, arc));
+
                 double clamped = Math.min(Math.max(progressValue, 0.0), 100.0);
-                int fillW = (int) ((clamped / 100.0) * w);
+                int fillW = (int) Math.round((clamped / 100.0) * w);
 
-                Color fill = (barColor != null) ? barColor : (clamped >= 100 ? Theme.ACCENT_DANGER : (clamped >= 80 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN));
-                g2.setColor(fill);
-                g2.fillRoundRect(0, 0, fillW, h, arc, arc);
+                if (fillW > 2) {
+                    // Subtle glow under bar
+                    Color glowColor = (barColor != null) ? barColor
+                            : (clamped >= 100 ? Theme.ACCENT_DANGER : (clamped >= 80 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN));
+                    g2.setColor(VisualKit.withAlpha(glowColor, 55));
+                    g2.fillRoundRect(0, y - 2, fillW, h + 4, arc + 4, arc + 4);
+
+                    // Glowing multi-stop capsule (#10B981 -> #F59E0B -> #EF4444)
+                    Shape oldClip = g2.getClip();
+                    g2.clip(new RoundRectangle2D.Double(0, y, fillW, h, arc, arc));
+                    LinearGradientPaint multiStop = new LinearGradientPaint(
+                            0f, y, Math.max(w, 10f), y,
+                            new float[]{0.0f, 0.72f, 1.0f},
+                            new Color[]{Theme.ACCENT_GREEN, Theme.ACCENT_WARNING, Theme.ACCENT_DANGER}
+                    );
+                    g2.setPaint(multiStop);
+                    g2.fillRect(0, y, fillW, h);
+
+                    // Subtle top glass sheen inside capsule
+                    g2.setColor(new Color(255, 255, 255, 70));
+                    g2.fillRect(1, y + 1, Math.max(0, fillW - 2), 2);
+                    g2.setClip(oldClip);
+                }
+
+                // 80% warning threshold notch
+                int x80 = (int) Math.round(w * 0.80);
+                g2.setColor(new Color(248, 250, 252, 200));
+                g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(x80, y - 2, x80, y + h + 2);
+
+                g2.dispose();
             }
         };
         progressBar.setOpaque(false);
-        progressBar.setPreferredSize(new Dimension(100, 8));
-        progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 8));
-
-        bottomPanel.add(Box.createVerticalStrut(4));
-        bottomPanel.add(progressBar);
-        bottomPanel.add(Box.createVerticalStrut(4));
-        bottomPanel.add(lblSubtitle);
-
+        bottomPanel.add(progressBar, BorderLayout.CENTER);
         bottomPanel.revalidate();
         repaint();
+    }
+
+    private class SparklineCanvas extends JComponent {
+        SparklineCanvas() {
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            if (sparklineData == null || sparklineData.length < 2) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            VisualKit.applyQualityHints(g2);
+
+            int w = getWidth();
+            int h = getHeight();
+            if (w < 20 || h < 12) {
+                g2.dispose();
+                return;
+            }
+
+            double min = Double.MAX_VALUE;
+            double max = -Double.MAX_VALUE;
+            for (double v : sparklineData) {
+                min = Math.min(min, v);
+                max = Math.max(max, v);
+            }
+            double span = max - min;
+            if (span < 1e-6) span = Math.max(1.0, max);
+
+            int padX = 4;
+            int padTop = 4;
+            int padBot = 3;
+            double plotW = w - padX * 2.0 - 4.0;
+            double plotH = h - padTop - padBot;
+
+            int n = sparklineData.length;
+            double[] xs = new double[n];
+            double[] ys = new double[n];
+            for (int i = 0; i < n; i++) {
+                xs[i] = padX + (plotW * i) / (n - 1);
+                double norm = (max - min < 1e-6) ? 0.5 : (sparklineData[i] - min) / span;
+                ys[i] = padTop + plotH * (1.0 - norm);
+            }
+
+            Path2D linePath = new Path2D.Double();
+            Path2D areaPath = new Path2D.Double();
+            linePath.moveTo(xs[0], ys[0]);
+            areaPath.moveTo(xs[0], h - 1);
+            areaPath.lineTo(xs[0], ys[0]);
+
+            for (int i = 0; i < n - 1; i++) {
+                double cx = (xs[i] + xs[i + 1]) / 2.0;
+                CubicCurve2D seg = new CubicCurve2D.Double(xs[i], ys[i], cx, ys[i], cx, ys[i + 1], xs[i + 1], ys[i + 1]);
+                linePath.append(seg, true);
+                areaPath.curveTo(cx, ys[i], cx, ys[i + 1], xs[i + 1], ys[i + 1]);
+            }
+
+            areaPath.lineTo(xs[n - 1], h - 1);
+            areaPath.closePath();
+
+            // Transparent vertical gradient area fill beneath sparkline
+            g2.setPaint(new GradientPaint(
+                    0, padTop, VisualKit.withAlpha(sparklineColor, 68),
+                    0, h, VisualKit.withAlpha(sparklineColor, 0)
+            ));
+            g2.fill(areaPath);
+
+            // Smooth sparkline curve
+            g2.setColor(sparklineColor);
+            g2.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(linePath);
+
+            // Glowing accent dot at final point
+            double lastX = xs[n - 1];
+            double lastY = ys[n - 1];
+            g2.setColor(VisualKit.withAlpha(sparklineColor, 85));
+            g2.fill(new Ellipse2D.Double(lastX - 5, lastY - 5, 10, 10));
+            g2.setColor(sparklineColor);
+            g2.fill(new Ellipse2D.Double(lastX - 2.6, lastY - 2.6, 5.2, 5.2));
+            g2.setColor(Color.WHITE);
+            g2.fill(new Ellipse2D.Double(lastX - 1.1, lastY - 1.1, 2.2, 2.2));
+
+            g2.dispose();
+        }
     }
 }

@@ -12,8 +12,22 @@ import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
 
+/**
+ * macOS Glass Monthly Trend Bar Chart:
+ * - 10px rounded top vertical ocean-glass gradient bars (#38BDF8 -> #1D4ED8)
+ * - 2px bright top glass highlight strip + soft outer glow on peak / hovered bar
+ * - Dashed horizontal average reference line with dark glass right-end pill badge
+ * - Interactive hover tooltip with % change vs previous month & bill count
+ * - Smooth easeOutCubic transition when toggling 'Sabit Kirayı Gizle'
+ */
 public class MonthlyTrendBarChartPanel extends ModernCard {
     private List<MonthlyBarStats> barStats = new ArrayList<>();
+    private double[] startTotals = new double[0];
+    private double[] displayTotals = new double[0];
+    private double[] targetTotals = new double[0];
+    private javax.swing.Timer animTimer;
+    private boolean animateNextUpdate = false;
+
     private int hoveredBarIndex = -1;
     private Point hoverPoint = null;
 
@@ -23,8 +37,10 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
     public MonthlyTrendBarChartPanel() {
         super(18);
+        setCornerRadius(16);
+        setHoverEnabled(true);
         setLayout(new BorderLayout());
-        setMinimumSize(new Dimension(0, 280));
+        setMinimumSize(new Dimension(0, 290));
 
         // Header Row: Left Title + Right macOS Toggle Switch
         JPanel headerRow = new JPanel(new BorderLayout(8, 0));
@@ -44,6 +60,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
         toggleHideRent = new MacToggleSwitch("Sabit Kirayı Gizle");
         toggleHideRent.addActionListener(e -> {
+            animateNextUpdate = true;
             if (onHideRentChanged != null) {
                 onHideRentChanged.accept(toggleHideRent.isSelected());
             }
@@ -91,7 +108,37 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
     public void setBarStats(List<MonthlyBarStats> stats) {
         this.barStats = (stats != null) ? new ArrayList<>(stats) : new ArrayList<>();
-        repaint();
+        int n = barStats.size();
+        double[] nextTargets = new double[n];
+        for (int i = 0; i < n; i++) {
+            nextTargets[i] = barStats.get(i).total;
+        }
+
+        if (animateNextUpdate && displayTotals.length == n && !GraphicsEnvironment.isHeadless()) {
+            animateNextUpdate = false;
+            startTotals = Arrays.copyOf(displayTotals, n);
+            targetTotals = nextTargets;
+            if (animTimer != null && animTimer.isRunning()) {
+                animTimer.stop();
+            }
+            animTimer = VisualKit.animateEaseOutCubic(280, p -> {
+                for (int i = 0; i < n; i++) {
+                    displayTotals[i] = startTotals[i] + (targetTotals[i] - startTotals[i]) * p;
+                }
+                canvas.repaint();
+            }, () -> {
+                displayTotals = Arrays.copyOf(targetTotals, n);
+                canvas.repaint();
+            });
+        } else {
+            animateNextUpdate = false;
+            if (animTimer != null && animTimer.isRunning()) {
+                animTimer.stop();
+            }
+            targetTotals = nextTargets;
+            displayTotals = Arrays.copyOf(nextTargets, n);
+            repaint();
+        }
     }
 
     public void setData(Map<String, Double> data) {
@@ -105,8 +152,8 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
     }
 
     private void paintChart(Graphics g) {
-        Theme.setupAntiAliasing(g);
         Graphics2D g2 = (Graphics2D) g.create();
+        VisualKit.applyQualityHints(g2);
 
         int width = canvas.getWidth();
         int height = canvas.getHeight();
@@ -114,7 +161,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         int leftMargin = 48;
         int rightMargin = 16;
         int topMargin = 34;
-        int bottomMargin = 46;
+        int bottomMargin = 44;
 
         int chartW = width - leftMargin - rightMargin;
         int chartH = height - topMargin - bottomMargin;
@@ -124,7 +171,24 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             return;
         }
 
-        double maxVal = barStats.stream().mapToDouble(s -> s.total).max().orElse(1000.0);
+        double maxVal = 0.0;
+        int peakIndex = -1;
+        double peakVal = -1.0;
+        double sumDisplayed = 0.0;
+        int nonZeroCount = 0;
+
+        for (int i = 0; i < displayTotals.length; i++) {
+            double v = displayTotals[i];
+            if (v > maxVal) maxVal = v;
+            if (v > peakVal) {
+                peakVal = v;
+                peakIndex = i;
+            }
+            if (v > 0) {
+                sumDisplayed += v;
+                nonZeroCount++;
+            }
+        }
         if (maxVal <= 0) maxVal = 1000.0;
         maxVal = Math.ceil(maxVal * 1.18);
 
@@ -136,7 +200,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             double lineVal = (maxVal / 3.0) * i;
             int y = topMargin + chartH - (int) ((lineVal / maxVal) * chartH);
 
-            g2.setColor(new Color(0x33, 0x41, 0x55, 110));
+            g2.setColor(new Color(0x33, 0x41, 0x55, 95));
             g2.setStroke(new BasicStroke(1.0f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10.0f, new float[]{4.0f, 4.0f}, 0.0f));
             g2.drawLine(leftMargin, y, leftMargin + chartW, y);
 
@@ -156,14 +220,14 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         }
 
         int slotWidth = chartW / barCount;
-        int barWidth = Math.min(Math.max(slotWidth - 24, 20), 48);
+        int barWidth = Math.min(Math.max(slotWidth - 24, 22), 48);
 
         MonthlyBarStats hoveredStats = null;
         Double prevAmount = null;
 
         for (int i = 0; i < barStats.size(); i++) {
             MonthlyBarStats st = barStats.get(i);
-            double amt = st.total;
+            double amt = (i < displayTotals.length) ? displayTotals[i] : st.total;
             int barHeight = (int) ((amt / maxVal) * chartH);
             if (barHeight < 4 && amt > 0) barHeight = 4;
 
@@ -171,6 +235,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             int y = topMargin + chartH - barHeight;
 
             boolean isHovered = (i == hoveredBarIndex);
+            boolean isPeak = (i == peakIndex && amt > 0);
             if (isHovered) {
                 hoveredStats = st;
                 if (i > 0) {
@@ -178,23 +243,30 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
                 }
             }
 
-            // 8px rounded top gradient bar
-            Color colorTop = isHovered ? new Color(0x7D, 0xD3, 0xFC) : Theme.PRIMARY_BLUE;
-            Color colorBottom = isHovered ? new Color(0x02, 0x84, 0xC7) : new Color(0x03, 0x69, 0xA1);
+            // Soft outer glow on hovered or peak bar
+            if ((isHovered || isPeak) && barHeight > 4) {
+                g2.setColor(new Color(56, 189, 248, isHovered ? 52 : 28));
+                g2.fillRoundRect(x - 3, y - 2, barWidth + 6, barHeight + 4, 14, 14);
+            }
+
+            // 10px rounded top vertical ocean-glass gradient (#38BDF8 -> #1D4ED8)
+            Color colorTop = isHovered ? new Color(0x7D, 0xD3, 0xFC) : new Color(0x38, 0xBD, 0xF8);
+            Color colorBottom = isHovered ? new Color(0x25, 0x63, 0xEB) : new Color(0x1D, 0x4E, 0xD8);
 
             GradientPaint gradient = new GradientPaint(x, y, colorTop, x, topMargin + chartH, colorBottom);
             g2.setPaint(gradient);
 
-            RoundRectangle2D.Double roundBar = new RoundRectangle2D.Double(x, y, barWidth, barHeight + 8, 8, 8);
+            RoundRectangle2D.Double roundBar = new RoundRectangle2D.Double(x, y, barWidth, barHeight + 10, 10, 10);
             Shape oldClip = g2.getClip();
             g2.clipRect(leftMargin, topMargin - 20, chartW, chartH + 20);
             g2.fill(roundBar);
             g2.setClip(oldClip);
 
+            // 2px crisp bright glass highlight along top edge of bar
             if (amt > 0) {
-                g2.setColor(isHovered ? Color.WHITE : new Color(0xBA, 0xE6, 0xFD, 180));
-                g2.setStroke(new BasicStroke(1.8f));
-                g2.drawLine(x + 4, y, x + barWidth - 4, y);
+                g2.setColor(isHovered ? Color.WHITE : new Color(0xE0, 0xF2, 0xFE, 215));
+                g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(x + 4, y + 1, x + barWidth - 4, y + 1);
             }
 
             // Value label above bar
@@ -210,6 +282,35 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             String monthName = st.label;
             int monthW = fmBold.stringWidth(monthName);
             g2.drawString(monthName, x + (barWidth - monthW) / 2, topMargin + chartH + 24);
+        }
+
+        // Horizontal dashed average reference line across chart + right-aligned dark glass badge
+        if (nonZeroCount > 0) {
+            double avg = sumDisplayed / barCount;
+            int avgY = topMargin + chartH - (int) ((avg / maxVal) * chartH);
+            if (avgY >= topMargin && avgY <= topMargin + chartH - 4) {
+                g2.setColor(new Color(0x38, 0xBD, 0xF8, 130));
+                g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f, new float[]{5f, 5f}, 0f));
+                g2.drawLine(leftMargin, avgY, leftMargin + chartW, avgY);
+
+                g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+                FontMetrics fmAvg = g2.getFontMetrics();
+                String avgText = "Ort: " + Theme.formatCurrency(avg);
+                int pillW = fmAvg.stringWidth(avgText) + 14;
+                int pillH = 18;
+                int pillX = leftMargin + chartW - pillW - 2;
+                int pillY = avgY - pillH - 3;
+                if (pillY < topMargin - 2) pillY = avgY + 3;
+
+                g2.setColor(new Color(12, 18, 32, 228));
+                g2.fillRoundRect(pillX, pillY, pillW, pillH, 8, 8);
+                g2.setColor(new Color(56, 189, 248, 125));
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(pillX, pillY, pillW, pillH, 8, 8);
+
+                g2.setColor(Theme.PRIMARY_BLUE);
+                g2.drawString(avgText, pillX + 7, pillY + 13);
+            }
         }
 
         // Floating glass tooltip
@@ -232,7 +333,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         if (prevAmt != null && prevAmt > 0) {
             double diff = st.total - prevAmt;
             double pct = (diff / prevAmt) * 100.0;
-            line5 = "Değişim: " + Theme.formatSignedPercent(pct);
+            line5 = "Önceki Aya Göre: " + Theme.formatSignedPercent(pct);
             diffColor = (diff > 0) ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN;
         }
 
@@ -254,8 +355,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         if (tipY + tipH > h - 8) tipY = h - tipH - 8;
         if (tipY < 8) tipY = 8;
 
-        // Floating glass container
-        g2.setColor(new Color(14, 20, 34, 238));
+        g2.setColor(new Color(12, 18, 32, 242));
         g2.fillRoundRect(tipX, tipY, tipW, tipH, 12, 12);
 
         g2.setColor(Theme.POPUP_BORDER);
@@ -286,25 +386,27 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         int leftMargin = 48;
         int rightMargin = 16;
         int topMargin = 34;
-        int bottomMargin = 46;
+        int bottomMargin = 44;
 
         int chartW = width - leftMargin - rightMargin;
         int chartH = height - topMargin - bottomMargin;
-
         int barCount = barStats.size();
-        if (barCount == 0 || chartW <= 0) return;
+
+        if (barCount == 0 || chartW <= 0 || chartH <= 0) return;
 
         int slotWidth = chartW / barCount;
-        int newHover = -1;
+        int found = -1;
 
-        if (p.x >= leftMargin && p.x <= leftMargin + chartW && p.y >= topMargin - 15 && p.y <= topMargin + chartH + 35) {
-            newHover = (p.x - leftMargin) / slotWidth;
-            if (newHover >= barCount) newHover = -1;
+        if (p.x >= leftMargin && p.x <= leftMargin + chartW && p.y >= topMargin - 10 && p.y <= topMargin + chartH + 20) {
+            int idx = (p.x - leftMargin) / slotWidth;
+            if (idx >= 0 && idx < barCount) {
+                found = idx;
+            }
         }
 
-        if (newHover != hoveredBarIndex) {
-            hoveredBarIndex = newHover;
-            canvas.repaint();
+        if (found != hoveredBarIndex) {
+            hoveredBarIndex = found;
         }
+        canvas.repaint();
     }
 }

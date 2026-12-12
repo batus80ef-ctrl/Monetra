@@ -10,14 +10,25 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Point2D;
 import java.util.*;
 import java.util.List;
 
+/**
+ * macOS Storage / Apple Fitness styled Donut Chart:
+ * - RadialGradientPaint light depth per slice
+ * - 2px crisp dark separator gap (#11192B) between slices
+ * - Hover or click expands slice outward (+6px) with soft glow and center category vector badge
+ * - Interactive legend with category VectorIcons, proportional slim progress bars, and right-aligned amounts
+ */
 public class DonutChartPanel extends ModernCard {
+    private static final Color SEPARATOR_BG = new Color(0x11, 0x19, 0x2B);
+
     private Map<Category, Double> data = new EnumMap<>(Category.class);
     private Map<Category, Double> budgetLimits = new EnumMap<>(Category.class);
     private double totalAmount = 0.0;
     private Category hoveredCategory = null;
+    private Category selectedCategory = null;
     private Point hoverPoint = null;
 
     private final JPanel chartCanvas;
@@ -25,10 +36,12 @@ public class DonutChartPanel extends ModernCard {
 
     public DonutChartPanel() {
         super(18);
+        setCornerRadius(16);
+        setHoverEnabled(true);
         setLayout(new BorderLayout(10, 0));
-        setMinimumSize(new Dimension(0, 280));
+        setMinimumSize(new Dimension(0, 290));
 
-        // Header Title with Icon
+        // Header Title with VectorIcon
         JPanel titlePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         titlePanel.setOpaque(false);
         titlePanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
@@ -42,7 +55,7 @@ public class DonutChartPanel extends ModernCard {
 
         add(titlePanel, BorderLayout.NORTH);
 
-        // Content split: Left is canvas (44%), Right is legend (56%) - zero scrollbars
+        // Content split: Left canvas (44%), Right legend (56%) - zero scrollbars
         JPanel contentPanel = new JPanel(new GridBagLayout());
         contentPanel.setOpaque(false);
 
@@ -58,8 +71,9 @@ public class DonutChartPanel extends ModernCard {
             }
         };
         chartCanvas.setOpaque(false);
-        chartCanvas.setPreferredSize(new Dimension(210, 230));
-        chartCanvas.setMinimumSize(new Dimension(160, 180));
+        chartCanvas.setPreferredSize(new Dimension(215, 235));
+        chartCanvas.setMinimumSize(new Dimension(160, 185));
+        chartCanvas.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
         chartCanvas.addMouseMotionListener(new MouseAdapter() {
             @Override
@@ -69,6 +83,14 @@ public class DonutChartPanel extends ModernCard {
             }
         });
         chartCanvas.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                Category hit = findSliceAt(e.getPoint());
+                selectedCategory = (hit == selectedCategory) ? null : hit;
+                chartCanvas.repaint();
+                updateLegendHighlight();
+            }
+
             @Override
             public void mouseExited(MouseEvent e) {
                 hoveredCategory = null;
@@ -85,7 +107,7 @@ public class DonutChartPanel extends ModernCard {
         legendPanel = new JPanel();
         legendPanel.setOpaque(false);
         legendPanel.setLayout(new BoxLayout(legendPanel, BoxLayout.Y_AXIS));
-        legendPanel.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 2));
+        legendPanel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 2));
 
         JPanel legendWrapper = new JPanel(new GridBagLayout());
         legendWrapper.setOpaque(false);
@@ -103,10 +125,16 @@ public class DonutChartPanel extends ModernCard {
         add(contentPanel, BorderLayout.CENTER);
     }
 
+    private Category getActiveCategory() {
+        return (hoveredCategory != null) ? hoveredCategory : selectedCategory;
+    }
+
     public void setData(Map<Category, Double> categoryAmounts) {
         this.data = (categoryAmounts != null) ? new EnumMap<>(categoryAmounts) : new EnumMap<>(Category.class);
         this.totalAmount = data.values().stream().mapToDouble(Double::doubleValue).sum();
-
+        if (selectedCategory != null && data.getOrDefault(selectedCategory, 0.0) <= 0) {
+            selectedCategory = null;
+        }
         updateLegend();
         repaint();
     }
@@ -114,6 +142,15 @@ public class DonutChartPanel extends ModernCard {
     public void setBudgetLimits(Map<Category, Double> limits) {
         this.budgetLimits = (limits != null) ? new EnumMap<>(limits) : new EnumMap<>(Category.class);
         repaint();
+    }
+
+    private List<Map.Entry<Category, Double>> getSortedPositiveEntries() {
+        List<Map.Entry<Category, Double>> sorted = new ArrayList<>();
+        for (Map.Entry<Category, Double> e : data.entrySet()) {
+            if (e.getValue() > 0) sorted.add(e);
+        }
+        sorted.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        return sorted;
     }
 
     private void updateLegend() {
@@ -128,62 +165,90 @@ public class DonutChartPanel extends ModernCard {
             return;
         }
 
-        List<Map.Entry<Category, Double>> sorted = new ArrayList<>(data.entrySet());
-        sorted.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        List<Map.Entry<Category, Double>> sorted = getSortedPositiveEntries();
 
         for (Map.Entry<Category, Double> entry : sorted) {
-            if (entry.getValue() <= 0) continue;
-
             Category cat = entry.getKey();
             double amt = entry.getValue();
             double pct = (amt / totalAmount) * 100.0;
 
-            JPanel itemRow = new JPanel(new BorderLayout(6, 0)) {
+            JPanel itemRow = new JPanel(new BorderLayout(8, 2)) {
                 @Override
                 protected void paintComponent(Graphics g) {
-                    if (cat == hoveredCategory) {
-                        Theme.setupAntiAliasing(g);
+                    if (cat == getActiveCategory()) {
                         Graphics2D g2 = (Graphics2D) g.create();
-                        g2.setColor(new Color(0x22, 0x2D, 0x42));
-                        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                        VisualKit.applyQualityHints(g2);
+                        g2.setColor(VisualKit.withAlpha(cat.getColor(), 26));
+                        g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                        g2.setColor(VisualKit.withAlpha(cat.getColor(), 95));
+                        g2.setStroke(new BasicStroke(1.0f));
+                        g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                         g2.dispose();
                     }
                     super.paintComponent(g);
                 }
             };
+            itemRow.setName(cat.name());
             itemRow.setOpaque(false);
-            itemRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+            itemRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 33));
             itemRow.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
             itemRow.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-            JPanel dot = new JPanel() {
-                @Override
-                protected void paintComponent(Graphics g) {
-                    Theme.setupAntiAliasing(g);
-                    Graphics2D g2 = (Graphics2D) g;
-                    g2.setColor(cat.getColor());
-                    g2.fillOval(1, 5, 10, 10);
-                }
-            };
-            dot.setOpaque(false);
-            dot.setPreferredSize(new Dimension(12, 20));
+            // Left: 22x22 category VectorIcon glass badge
+            itemRow.add(VectorIcons.createCategoryBadge(cat, 22), BorderLayout.WEST);
+
+            // Right-side Stack: Top labels (name + pct | currency) + bottom slim proportional bar
+            JPanel rightStack = new JPanel(new BorderLayout(0, 2));
+            rightStack.setOpaque(false);
+
+            JPanel textLine = new JPanel(new BorderLayout(4, 0));
+            textLine.setOpaque(false);
 
             JLabel nameLabel = new JLabel(cat.getDisplayName() + " (" + Theme.formatPercent(pct) + ")");
             nameLabel.setFont(Theme.FONT_SMALL_BOLD);
-            nameLabel.setForeground(cat == hoveredCategory ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
+            nameLabel.setForeground(cat == getActiveCategory() ? Theme.TEXT_PRIMARY : Theme.TEXT_PRIMARY);
 
             JLabel amtLabel = new JLabel(Theme.formatCurrency(amt));
             amtLabel.setFont(Theme.FONT_SMALL_BOLD);
-            amtLabel.setForeground(cat == hoveredCategory ? Theme.PRIMARY_BLUE : Theme.TEXT_SECONDARY);
+            amtLabel.setForeground(cat == getActiveCategory() ? cat.getColor() : Theme.TEXT_SECONDARY);
 
-            itemRow.add(dot, BorderLayout.WEST);
-            itemRow.add(nameLabel, BorderLayout.CENTER);
-            itemRow.add(amtLabel, BorderLayout.EAST);
+            textLine.add(nameLabel, BorderLayout.WEST);
+            textLine.add(amtLabel, BorderLayout.EAST);
+            rightStack.add(textLine, BorderLayout.CENTER);
+
+            JComponent slimBar = new JComponent() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    int bw = getWidth();
+                    int bh = 3;
+                    g2.setColor(new Color(0x1E, 0x29, 0x3B));
+                    g2.fillRoundRect(0, 0, bw, bh, bh, bh);
+
+                    int fillW = Math.max(4, (int) Math.round((pct / 100.0) * bw));
+                    g2.setPaint(new GradientPaint(0, 0, cat.getColor().brighter(), fillW, 0, cat.getColor()));
+                    g2.fillRoundRect(0, 0, fillW, bh, bh, bh);
+                    g2.dispose();
+                }
+            };
+            slimBar.setOpaque(false);
+            slimBar.setPreferredSize(new Dimension(0, 4));
+            rightStack.add(slimBar, BorderLayout.SOUTH);
+
+            itemRow.add(rightStack, BorderLayout.CENTER);
 
             itemRow.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseEntered(MouseEvent e) {
                     hoveredCategory = cat;
+                    chartCanvas.repaint();
+                    updateLegendHighlight();
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    selectedCategory = (selectedCategory == cat) ? null : cat;
                     chartCanvas.repaint();
                     updateLegendHighlight();
                 }
@@ -205,30 +270,37 @@ public class DonutChartPanel extends ModernCard {
     }
 
     private void updateLegendHighlight() {
+        Category active = getActiveCategory();
         for (Component comp : legendPanel.getComponents()) {
             if (comp instanceof JPanel) {
                 JPanel row = (JPanel) comp;
                 row.repaint();
-                Component[] children = row.getComponents();
-                if (children.length >= 3 && children[1] instanceof JLabel && children[2] instanceof JLabel) {
-                    JLabel nameLbl = (JLabel) children[1];
-                    JLabel amtLbl = (JLabel) children[2];
-                    boolean matches = (hoveredCategory != null && nameLbl.getText().startsWith(hoveredCategory.getDisplayName()));
-                    nameLbl.setForeground(matches ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
-                    amtLbl.setForeground(matches ? Theme.PRIMARY_BLUE : Theme.TEXT_SECONDARY);
+                String name = row.getName();
+                boolean matches = (active != null && active.name().equals(name));
+                if (row.getComponentCount() >= 2 && row.getComponent(1) instanceof JPanel) {
+                    JPanel rightStack = (JPanel) row.getComponent(1);
+                    if (rightStack.getComponentCount() >= 1 && rightStack.getComponent(0) instanceof JPanel) {
+                        JPanel textLine = (JPanel) rightStack.getComponent(0);
+                        if (textLine.getComponentCount() >= 2) {
+                            JLabel nameLbl = (JLabel) textLine.getComponent(0);
+                            JLabel amtLbl = (JLabel) textLine.getComponent(1);
+                            nameLbl.setForeground(matches ? Color.WHITE : Theme.TEXT_PRIMARY);
+                            amtLbl.setForeground(matches ? active.getColor() : Theme.TEXT_SECONDARY);
+                        }
+                    }
                 }
             }
         }
     }
 
     private void paintDonut(Graphics g) {
-        Theme.setupAntiAliasing(g);
         Graphics2D g2 = (Graphics2D) g.create();
+        VisualKit.applyQualityHints(g2);
 
         int w = chartCanvas.getWidth();
         int h = chartCanvas.getHeight();
 
-        int size = Math.min(w, h) - 22;
+        int size = Math.min(w, h) - 24;
         if (size <= 24) {
             g2.dispose();
             return;
@@ -237,7 +309,7 @@ public class DonutChartPanel extends ModernCard {
         int cx = w / 2;
         int cy = h / 2;
         int radius = size / 2;
-        int holeRadius = (int) (radius * 0.62);
+        int holeRadius = (int) (radius * 0.61);
 
         if (totalAmount <= 0) {
             g2.setColor(Theme.CARD_BORDER);
@@ -253,85 +325,104 @@ public class DonutChartPanel extends ModernCard {
             return;
         }
 
+        List<Map.Entry<Category, Double>> sorted = getSortedPositiveEntries();
+        Category active = getActiveCategory();
         double currentAngle = 90.0;
         Shape innerCircle = new Ellipse2D.Double(cx - holeRadius, cy - holeRadius, holeRadius * 2, holeRadius * 2);
 
-        for (Map.Entry<Category, Double> entry : data.entrySet()) {
+        // Draw slices with RadialGradientPaint + 2px dark separator gap (#11192B)
+        for (Map.Entry<Category, Double> entry : sorted) {
             double amt = entry.getValue();
-            if (amt <= 0) continue;
-
             double sweepAngle = (amt / totalAmount) * 360.0;
             Category cat = entry.getKey();
-            boolean isHovered = (cat == hoveredCategory);
+            boolean isActive = (cat == active);
 
-            long activeSlices = data.values().stream().filter(v -> v > 0).count();
-            double gap = (activeSlices > 1) ? 2.0 : 0.0;
-            double effectiveSweep = Math.max(0.5, sweepAngle - gap);
-
-            int expand = isHovered ? 7 : 0;
-            Shape sliceOuter = new Ellipse2D.Double(cx - radius - expand, cy - radius - expand, (radius + expand) * 2, (radius + expand) * 2);
-            Shape sliceInner = new Ellipse2D.Double(cx - holeRadius, cy - holeRadius, holeRadius * 2, holeRadius * 2);
+            int expand = isActive ? 6 : 0;
+            int rExt = radius + expand;
+            Shape sliceOuter = new Ellipse2D.Double(cx - rExt, cy - rExt, rExt * 2, rExt * 2);
 
             Arc2D.Double arc = new Arc2D.Double(
-                    cx - radius - expand, cy - radius - expand,
-                    (radius + expand) * 2, (radius + expand) * 2,
-                    currentAngle - (gap / 2.0), -effectiveSweep,
+                    cx - rExt, cy - rExt,
+                    rExt * 2, rExt * 2,
+                    currentAngle, -sweepAngle,
                     Arc2D.PIE
             );
 
             Area sliceArea = new Area(arc);
             sliceArea.intersect(new Area(sliceOuter));
-            sliceArea.subtract(new Area(sliceInner));
+            sliceArea.subtract(new Area(innerCircle));
 
-            // Soft outer glow for hovered slice
-            if (isHovered) {
-                g2.setColor(new Color(cat.getColor().getRed(), cat.getColor().getGreen(), cat.getColor().getBlue(), 75));
-                g2.setStroke(new BasicStroke(4f));
+            // Glow halo on hovered/selected slice
+            if (isActive) {
+                g2.setColor(VisualKit.withAlpha(cat.getColor(), 78));
+                g2.setStroke(new BasicStroke(5.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.draw(sliceArea);
             }
 
-            g2.setColor(isHovered ? cat.getColor().brighter() : cat.getColor());
+            // RadialGradientPaint depth per slice
+            Color base = cat.getColor();
+            Color innerTone = isActive ? base.brighter() : VisualKit.interpolate(base, Color.WHITE, 0.18);
+            Color outerTone = isActive ? base : VisualKit.interpolate(base, Color.BLACK, 0.22);
+
+            float innerStop = Math.max(0.1f, Math.min(0.85f, (float) holeRadius / Math.max(1f, rExt)));
+            RadialGradientPaint sliceGrad = new RadialGradientPaint(
+                    new Point2D.Float(cx, cy),
+                    Math.max(10f, rExt),
+                    new float[]{0.0f, innerStop, 0.82f, 1.0f},
+                    new Color[]{innerTone, innerTone, base, outerTone}
+            );
+            g2.setPaint(sliceGrad);
             g2.fill(sliceArea);
+
+            // Uniform 2px dark separator (#11192B) around each slice when multiple slices exist
+            if (sorted.size() > 1) {
+                g2.setColor(SEPARATOR_BG);
+                g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.draw(sliceArea);
+            }
 
             currentAngle -= sweepAngle;
         }
 
-        // Center hole
-        g2.setColor(Theme.CARD_BG);
+        // Center hole surface + crisp inner glass ring
+        g2.setPaint(new GradientPaint(0, cy - holeRadius, new Color(0x13, 0x1C, 0x30), 0, cy + holeRadius, new Color(0x0D, 0x14, 0x24)));
         g2.fill(innerCircle);
 
-        g2.setColor(hoveredCategory != null ? hoveredCategory.getColor() : Theme.CARD_BORDER);
+        g2.setColor(active != null ? VisualKit.withAlpha(active.getColor(), 190) : Theme.GLASS_BORDER);
         g2.setStroke(new BasicStroke(1.3f));
         g2.draw(innerCircle);
 
-        // Center text: Category Name + Amount + Percentage (when hovered) or Total
-        if (hoveredCategory != null) {
-            double hAmt = data.getOrDefault(hoveredCategory, 0.0);
+        // Center content: Category icon + name + amount + % OR Total
+        if (active != null) {
+            double hAmt = data.getOrDefault(active, 0.0);
             double hPct = (totalAmount > 0) ? (hAmt / totalAmount) * 100.0 : 0.0;
 
+            int badgeSize = (holeRadius >= 46) ? 24 : 18;
+            VectorIcons.paintCategoryBadge(g2, active, cx - badgeSize / 2, cy - badgeSize - 10, badgeSize);
+
             g2.setFont(Theme.FONT_SMALL_BOLD);
-            g2.setColor(hoveredCategory.getColor());
+            g2.setColor(active.getColor());
             FontMetrics fmTitle = g2.getFontMetrics();
-            String cTitle = hoveredCategory.getDisplayName();
-            g2.drawString(cTitle, cx - fmTitle.stringWidth(cTitle) / 2, cy - 12);
+            String cTitle = active.getDisplayName();
+            g2.drawString(cTitle, cx - fmTitle.stringWidth(cTitle) / 2, cy + 4);
 
             g2.setFont(Theme.FONT_HEADER);
             g2.setColor(Theme.TEXT_PRIMARY);
             FontMetrics fmAmt = g2.getFontMetrics();
             String cAmt = Theme.formatCurrency(hAmt);
-            g2.drawString(cAmt, cx - fmAmt.stringWidth(cAmt) / 2, cy + 6);
+            g2.drawString(cAmt, cx - fmAmt.stringWidth(cAmt) / 2, cy + 21);
 
-            g2.setFont(Theme.FONT_SMALL_BOLD);
+            g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
             g2.setColor(Theme.TEXT_SECONDARY);
             FontMetrics fmPct = g2.getFontMetrics();
             String cPct = Theme.formatPercent(hPct);
-            g2.drawString(cPct, cx - fmPct.stringWidth(cPct) / 2, cy + 23);
+            g2.drawString(cPct, cx - fmPct.stringWidth(cPct) / 2, cy + 35);
         } else {
             g2.setFont(Theme.FONT_SMALL_BOLD);
             g2.setColor(Theme.TEXT_MUTED);
             FontMetrics fmTitle = g2.getFontMetrics();
             String cTitle = "Toplam";
-            g2.drawString(cTitle, cx - fmTitle.stringWidth(cTitle) / 2, cy - 4);
+            g2.drawString(cTitle, cx - fmTitle.stringWidth(cTitle) / 2, cy - 5);
 
             g2.setFont(Theme.FONT_HEADER);
             g2.setColor(Theme.TEXT_PRIMARY);
@@ -385,12 +476,12 @@ public class DonutChartPanel extends ModernCard {
         if (tipY + tipH > h - 6) tipY = h - tipH - 6;
         if (tipY < 6) tipY = 6;
 
-        g2.setColor(new Color(0x09, 0x0D, 0x16, 242));
-        g2.fillRoundRect(tipX, tipY, tipW, tipH, 10, 10);
+        g2.setColor(new Color(0x0B, 0x11, 0x20, 244));
+        g2.fillRoundRect(tipX, tipY, tipW, tipH, 11, 11);
 
         g2.setColor(cat.getColor());
         g2.setStroke(new BasicStroke(1.2f));
-        g2.drawRoundRect(tipX, tipY, tipW, tipH, 10, 10);
+        g2.drawRoundRect(tipX, tipY, tipW, tipH, 11, 11);
 
         g2.setColor(cat.getColor());
         g2.drawString(line1, tipX + 12, tipY + 16);
@@ -407,51 +498,47 @@ public class DonutChartPanel extends ModernCard {
         }
     }
 
-    private void checkHover(Point p) {
-        if (totalAmount <= 0) return;
+    private Category findSliceAt(Point p) {
+        if (totalAmount <= 0) return null;
 
         int w = chartCanvas.getWidth();
         int h = chartCanvas.getHeight();
         int cx = w / 2;
         int cy = h / 2;
-        int size = Math.min(w, h) - 22;
+        int size = Math.min(w, h) - 24;
         int radius = size / 2;
-        int holeRadius = (int) (radius * 0.62);
+        int holeRadius = (int) (radius * 0.61);
 
         double dist = p.distance(cx, cy);
         if (dist < holeRadius || dist > radius + 10) {
-            if (hoveredCategory != null) {
-                hoveredCategory = null;
-                chartCanvas.repaint();
-                updateLegendHighlight();
-            }
-            return;
+            return null;
         }
 
         double dx = p.x - cx;
         double dy = p.y - cy;
-        double rad = Math.atan2(dy, dx);
-        double deg = Math.toDegrees(rad);
+        double deg = Math.toDegrees(Math.atan2(dy, dx));
         if (deg < 0) deg += 360;
 
         double clockwiseFromTop = (deg + 90) % 360;
-
         double currentAngle = 0.0;
-        Category found = null;
-        for (Map.Entry<Category, Double> entry : data.entrySet()) {
-            if (entry.getValue() <= 0) continue;
+        for (Map.Entry<Category, Double> entry : getSortedPositiveEntries()) {
             double sweep = (entry.getValue() / totalAmount) * 360.0;
             if (clockwiseFromTop >= currentAngle && clockwiseFromTop < currentAngle + sweep) {
-                found = entry.getKey();
-                break;
+                return entry.getKey();
             }
             currentAngle += sweep;
         }
+        return null;
+    }
 
+    private void checkHover(Point p) {
+        Category found = findSliceAt(p);
         if (found != hoveredCategory) {
             hoveredCategory = found;
             chartCanvas.repaint();
             updateLegendHighlight();
+        } else if (found != null) {
+            chartCanvas.repaint();
         }
     }
 }

@@ -55,6 +55,9 @@ public class BillTablePanel extends JPanel {
     private ModernButton btnEdit;
     private ModernButton btnDelete;
 
+    private CardLayout tableAreaLayout;
+    private JPanel tableAreaHost;
+
     private final String[] COLUMN_NAMES = {
             "ID", "Kategori", "Fatura / Kurum", "Tutar", "Son Ödeme Tarihi", "Durum", "Açıklama"
     };
@@ -99,10 +102,10 @@ public class BillTablePanel extends JPanel {
         JPanel primaryBtnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         primaryBtnRow.setOpaque(false);
 
-        ModernButton btnCopyFixed = new ModernButton("Sabit Faturaları Yeni Aya Kopyala", ModernButton.Style.SECONDARY);
+        ModernButton btnCopyFixed = new ModernButton("Sabit Faturaları Yeni Aya Kopyala", ModernButton.Style.SECONDARY, VectorIcon.Type.COPY);
         btnCopyFixed.addActionListener(e -> triggerCopyFixedBills());
 
-        ModernButton btnAdd = new ModernButton("+ Yeni Fatura", ModernButton.Style.PRIMARY);
+        ModernButton btnAdd = new ModernButton("Yeni Fatura", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnAdd.addActionListener(e -> openNewBillDialog());
 
         primaryBtnRow.add(btnCopyFixed);
@@ -119,15 +122,15 @@ public class BillTablePanel extends JPanel {
         JPanel rowActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         rowActions.setOpaque(false);
 
-        btnMarkPaid = new ModernButton("Ödendi İşaretle", ModernButton.Style.SUCCESS);
+        btnMarkPaid = new ModernButton("Ödendi İşaretle", ModernButton.Style.SUCCESS, VectorIcon.Type.CHECK);
         btnMarkPaid.addActionListener(e -> onMarkAsPaid());
         btnMarkPaid.setEnabled(false);
 
-        btnEdit = new ModernButton("Düzenle", ModernButton.Style.SECONDARY);
+        btnEdit = new ModernButton("Düzenle", ModernButton.Style.SECONDARY, VectorIcon.Type.EDIT);
         btnEdit.addActionListener(e -> onEditBill());
         btnEdit.setEnabled(false);
 
-        btnDelete = new ModernButton("Sil", ModernButton.Style.DANGER);
+        btnDelete = new ModernButton("Sil", ModernButton.Style.DANGER, VectorIcon.Type.TRASH);
         btnDelete.addActionListener(e -> onDeleteBill());
         btnDelete.setEnabled(false);
 
@@ -139,10 +142,10 @@ public class BillTablePanel extends JPanel {
         JPanel fileActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         fileActions.setOpaque(false);
 
-        ModernButton btnImport = new ModernButton("CSV İçe Aktar", ModernButton.Style.GHOST);
+        ModernButton btnImport = new ModernButton("CSV İçe Aktar", ModernButton.Style.GHOST, VectorIcon.Type.IMPORT);
         btnImport.addActionListener(e -> triggerImportCsv());
 
-        ModernButton btnExport = new ModernButton("Rapor / CSV Al", ModernButton.Style.SECONDARY);
+        ModernButton btnExport = new ModernButton("Rapor / CSV Al", ModernButton.Style.SECONDARY, VectorIcon.Type.EXPORT);
         btnExport.addActionListener(e -> triggerExportReport());
 
         fileActions.add(btnImport);
@@ -300,13 +303,20 @@ public class BillTablePanel extends JPanel {
         JScrollPane scrollPane = new JScrollPane(table);
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(true);
-        scrollPane.getViewport().setBackground(Theme.CARD_BG);
+        scrollPane.getViewport().setBackground(new Color(0x10, 0x18, 0x2A));
         scrollPane.setBorder(BorderFactory.createEmptyBorder());
         scrollPane.setViewportBorder(null);
         scrollPane.getVerticalScrollBar().setUI(new ModernScrollBarUI());
         scrollPane.getHorizontalScrollBar().setUI(new ModernScrollBarUI());
 
-        tableCard.add(scrollPane, BorderLayout.CENTER);
+        tableAreaLayout = new CardLayout();
+        tableAreaHost = new JPanel(tableAreaLayout);
+        tableAreaHost.setOpaque(false);
+        tableAreaHost.add(scrollPane, "TABLE");
+        tableAreaHost.add(createEmptyStatePanel(), "EMPTY");
+        tableAreaLayout.show(tableAreaHost, "TABLE");
+
+        tableCard.add(tableAreaHost, BorderLayout.CENTER);
         add(tableCard, BorderLayout.CENTER);
 
         // SOUTH: Footer Stats
@@ -539,6 +549,10 @@ public class BillTablePanel extends JPanel {
             }
         }
 
+        if (tableAreaLayout != null && tableAreaHost != null) {
+            tableAreaLayout.show(tableAreaHost, visibleRows == 0 ? "EMPTY" : "TABLE");
+        }
+
         String overdueNote = (overdueCount > 0) ? String.format(" | %d Fatura Gecikmiş", overdueCount) : "";
         lblFooterStats.setText(String.format("Gösterilen: %d fatura | Filtrelenen Toplam: %s%s",
                 visibleRows, Theme.formatCurrency(sum), overdueNote));
@@ -548,11 +562,64 @@ public class BillTablePanel extends JPanel {
         }
     }
 
+    private JPanel createEmptyStatePanel() {
+        JPanel wrapper = new JPanel(new GridBagLayout());
+        wrapper.setOpaque(false);
+
+        GlassCard card = new GlassCard(26);
+        card.setCornerRadius(16);
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setPreferredSize(new Dimension(420, 220));
+
+        JComponent iconBadge = VectorIcons.createAccentBadge(VectorIcon.Type.EMPTY_DOC, Theme.PRIMARY_BLUE, 48);
+        iconBadge.setAlignmentX(Component.CENTER_ALIGNMENT);
+        card.add(iconBadge);
+        card.add(Box.createVerticalStrut(14));
+
+        JLabel title = new JLabel("Eşleşen Fatura Bulunamadı");
+        title.setFont(Theme.FONT_SUBTITLE);
+        title.setForeground(Theme.TEXT_PRIMARY);
+        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+        card.add(title);
+        card.add(Box.createVerticalStrut(6));
+
+        JLabel sub = new JLabel("Arama terimini veya filtreleri temizleyerek tüm faturaları görüntüleyebilirsiniz.");
+        sub.setFont(Theme.FONT_SMALL);
+        sub.setForeground(Theme.TEXT_SECONDARY);
+        sub.setAlignmentX(Component.CENTER_ALIGNMENT);
+        card.add(sub);
+        card.add(Box.createVerticalStrut(16));
+
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
+        btnRow.setOpaque(false);
+        btnRow.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        ModernButton btnResetFilters = new ModernButton("Filtreleri Temizle", ModernButton.Style.SECONDARY);
+        btnResetFilters.addActionListener(e -> {
+            txtSearch.setText("");
+            cmbPeriodFilter.setSelectedIndex(0);
+            cmbCategoryFilter.setSelectedIndex(0);
+            cmbStatusFilter.setSelectedIndex(0);
+        });
+        ModernButton btnNewEmpty = new ModernButton("Yeni Fatura", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
+        btnNewEmpty.addActionListener(e -> openNewBillDialog());
+
+        btnRow.add(btnResetFilters);
+        btnRow.add(btnNewEmpty);
+        card.add(btnRow);
+
+        wrapper.add(card);
+        return wrapper;
+    }
+
     public void openNewBillDialog() {
         BillDialog dialog = new BillDialog(ownerFrame, null);
         dialog.showModal();
         if (dialog.isConfirmed() && dialog.getResultBill() != null) {
             repository.saveBill(dialog.getResultBill());
+            ToastManager.show(this, "Fatura Eklendi",
+                    "'" + dialog.getResultBill().getTitle() + "' kaydedildi.",
+                    ToastManager.ToastType.SUCCESS);
         }
     }
 
@@ -578,6 +645,9 @@ public class BillTablePanel extends JPanel {
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
                 repository.saveBill(dialog.getResultBill());
+                ToastManager.show(this, "Fatura Güncellendi",
+                        "'" + dialog.getResultBill().getTitle() + "' değişiklikleri kaydedildi.",
+                        ToastManager.ToastType.SUCCESS);
             }
         }
     }
@@ -594,6 +664,9 @@ public class BillTablePanel extends JPanel {
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
                 repository.saveBill(dialog.getResultBill());
+                ToastManager.show(this, "Fatura Güncellendi",
+                        "'" + dialog.getResultBill().getTitle() + "' değişiklikleri kaydedildi.",
+                        ToastManager.ToastType.SUCCESS);
             }
         }
     }
@@ -609,11 +682,15 @@ public class BillTablePanel extends JPanel {
             if (!bill.isPaid()) {
                 bill.setStatus(Bill.STATUS_PAID);
                 repository.saveBill(bill);
-                ModernMessageDialog.show(ownerFrame, "Ödeme Kaydedildi", "'" + bill.getTitle() + "' faturası ödendi olarak işaretlendi.", ModernMessageDialog.Type.SUCCESS);
+                ToastManager.show(this, "Ödeme Kaydedildi",
+                        "'" + bill.getTitle() + "' ödendi olarak işaretlendi.",
+                        ToastManager.ToastType.SUCCESS);
             } else {
                 bill.setStatus(Bill.STATUS_PENDING);
                 repository.saveBill(bill);
-                ModernMessageDialog.show(ownerFrame, "Durum Güncellendi", "'" + bill.getTitle() + "' faturası tekrar bekliyor durumuna alındı.", ModernMessageDialog.Type.INFO);
+                ToastManager.show(this, "Durum Güncellendi",
+                        "'" + bill.getTitle() + "' bekliyor durumuna alındı.",
+                        ToastManager.ToastType.INFO);
             }
         }
     }
@@ -636,6 +713,9 @@ public class BillTablePanel extends JPanel {
 
         if (confirmed) {
             repository.deleteBill(id);
+            ToastManager.show(this, "Fatura Silindi",
+                    "'" + title + "' kalıcı olarak kaldırıldı.",
+                    ToastManager.ToastType.INFO);
         }
     }
 
@@ -658,14 +738,14 @@ public class BillTablePanel extends JPanel {
             YearMonth targetMonth = YearMonth.parse(targetInput.trim());
             int copied = repository.copyFixedBillsToMonth(targetMonth);
             if (copied > 0) {
-                ModernMessageDialog.show(ownerFrame, "Sabit Faturalar Kopyalandı",
-                        String.format("%s dönemine %d adet sabit fatura 'Bekliyor' durumuyla eklendi.",
+                ToastManager.show(this, "Sabit Faturalar Kopyalandı",
+                        String.format("%s dönemine %d sabit fatura eklendi.",
                                 targetMonth.format(SmartAnalyzer.MONTH_FULL_FORMATTER), copied),
-                        ModernMessageDialog.Type.SUCCESS);
+                        ToastManager.ToastType.SUCCESS);
             } else {
-                ModernMessageDialog.show(ownerFrame, "Kopyalanacak Kayıt Yok",
-                        "Bu dönemde tüm sabit faturalar zaten mevcut veya kopyalanacak sabit fatura bulunamadı.",
-                        ModernMessageDialog.Type.INFO);
+                ToastManager.show(this, "Kopyalanacak Kayıt Yok",
+                        "Seçili dönemde tüm sabit faturalar zaten mevcut.",
+                        ToastManager.ToastType.INFO);
             }
         } catch (Exception ex) {
             ModernMessageDialog.show(ownerFrame, "Geçersiz Dönem Formatı",
@@ -684,9 +764,9 @@ public class BillTablePanel extends JPanel {
             File selected = fileChooser.getSelectedFile();
             try {
                 int count = repository.importBillsFromCsv(selected);
-                ModernMessageDialog.show(ownerFrame, "İçe Aktarma Tamamlandı",
-                        count + " adet fatura kaydı başarıyla içe aktarıldı ve kaydedildi.",
-                        ModernMessageDialog.Type.SUCCESS);
+                ToastManager.show(this, "İçe Aktarma Tamamlandı",
+                        count + " fatura kaydı başarıyla içe aktarıldı.",
+                        ToastManager.ToastType.SUCCESS);
             } catch (Exception ex) {
                 ModernMessageDialog.show(ownerFrame, "İçe Aktarma Hatası",
                         "CSV dosyası okunurken bir hata oluştu:\n" + ex.getMessage(),
@@ -749,9 +829,9 @@ public class BillTablePanel extends JPanel {
                     writer.newLine();
                 }
 
-                ModernMessageDialog.show(ownerFrame, "Rapor Kaydedildi",
-                        "Finansal rapor başarıyla kaydedildi:\n" + targetFile.getAbsolutePath(),
-                        ModernMessageDialog.Type.SUCCESS);
+                ToastManager.show(this, "Rapor Kaydedildi",
+                        targetFile.getName() + " başarıyla oluşturuldu.",
+                        ToastManager.ToastType.SUCCESS);
 
             } catch (Exception ex) {
                 ModernMessageDialog.show(ownerFrame, "Kayıt Hatası",

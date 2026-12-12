@@ -12,6 +12,10 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
+/**
+ * macOS styled dark table with VectorIcons category badges, frosted glass status pills,
+ * and a crisp 3px left blue accent indicator bar on the active/selected row.
+ */
 public class ModernTable extends JTable {
     private int hoveredRow = -1;
 
@@ -22,14 +26,14 @@ public class ModernTable extends JTable {
 
     private void init() {
         setOpaque(true);
-        setBackground(Theme.CARD_BG);
+        setBackground(new Color(0x10, 0x18, 0x2A));
         setForeground(Theme.TEXT_PRIMARY);
-        setGridColor(new Color(0x33, 0x41, 0x55, 100));
+        setGridColor(new Color(0x23, 0x30, 0x4A, 120));
         setShowVerticalLines(false);
         setShowHorizontalLines(true);
-        setRowHeight(44);
+        setRowHeight(46);
         setFont(Theme.FONT_BODY);
-        setSelectionBackground(new Color(0x38, 0xBD, 0xF8, 55));
+        setSelectionBackground(new Color(56, 189, 248, 36));
         setSelectionForeground(Theme.TEXT_PRIMARY);
         setIntercellSpacing(new Dimension(0, 1));
         setFillsViewportHeight(true);
@@ -38,7 +42,7 @@ public class ModernTable extends JTable {
         // Header Styling
         JTableHeader header = getTableHeader();
         header.setOpaque(true);
-        header.setBackground(Theme.BG_DARK);
+        header.setBackground(new Color(0x0B, 0x11, 0x20));
         header.setForeground(Theme.TEXT_SECONDARY);
         header.setFont(Theme.FONT_HEADER);
         header.setPreferredSize(new Dimension(header.getWidth(), 42));
@@ -49,11 +53,11 @@ public class ModernTable extends JTable {
             public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 JLabel label = (JLabel) super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
                 label.setOpaque(true);
-                label.setBackground(Theme.BG_DARK);
+                label.setBackground(new Color(0x0B, 0x11, 0x20));
                 label.setForeground(Theme.TEXT_SECONDARY);
                 label.setFont(Theme.FONT_HEADER);
                 label.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(0, 0, 2, 0, Theme.CARD_BORDER),
+                        BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0x26, 0x33, 0x4E)),
                         BorderFactory.createEmptyBorder(8, 12, 8, 12)
                 ));
                 if (column == 3) {
@@ -79,7 +83,6 @@ public class ModernTable extends JTable {
             }
         });
 
-        // Hover effect
         addMouseMotionListener(new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
@@ -97,6 +100,21 @@ public class ModernTable extends JTable {
                 repaint();
             }
         });
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        // 3px vibrant sky-blue left accent bar on selected row
+        int selectedRow = getSelectedRow();
+        if (selectedRow >= 0 && selectedRow < getRowCount()) {
+            Rectangle rowRect = getCellRect(selectedRow, 0, true);
+            Graphics2D g2 = (Graphics2D) g.create();
+            VisualKit.applyQualityHints(g2);
+            g2.setColor(Theme.PRIMARY_BLUE);
+            g2.fillRoundRect(1, rowRect.y + 4, 3, Math.max(8, rowRect.height - 8), 3, 3);
+            g2.dispose();
+        }
     }
 
     @Override
@@ -121,12 +139,12 @@ public class ModernTable extends JTable {
 
     public Color getRowBackgroundColor(int row, boolean isSelected) {
         if (isSelected) {
-            return new Color(0x1E, 0x3A, 0x5F);
+            return new Color(0x16, 0x2B, 0x48);
         }
         if (row == hoveredRow) {
-            return Theme.CARD_HOVER;
+            return new Color(0x19, 0x25, 0x3D);
         }
-        return (row % 2 == 0) ? Theme.CARD_BG : new Color(0x18, 0x22, 0x34);
+        return (row % 2 == 0) ? new Color(0x11, 0x19, 0x2B) : new Color(0x0E, 0x15, 0x25);
     }
 
     @Override
@@ -146,25 +164,13 @@ public class ModernTable extends JTable {
             panel.setOpaque(true);
 
             Category cat = (value instanceof Category) ? (Category) value : Category.fromString(String.valueOf(value));
-
-            JPanel dot = new JPanel() {
-                @Override
-                protected void paintComponent(Graphics g) {
-                    Theme.setupAntiAliasing(g);
-                    Graphics2D g2 = (Graphics2D) g;
-                    g2.setColor(cat.getColor());
-                    g2.fillOval(0, 3, 10, 10);
-                }
-            };
-            dot.setOpaque(false);
-            dot.setPreferredSize(new Dimension(10, 16));
+            panel.add(VectorIcons.createCategoryBadge(cat, 22));
 
             JLabel label = new JLabel(cat.getDisplayName());
             label.setFont(Theme.FONT_BODY_BOLD);
             label.setForeground(Theme.TEXT_PRIMARY);
-
-            panel.add(dot);
             panel.add(label);
+
             return panel;
         }
     }
@@ -196,46 +202,54 @@ public class ModernTable extends JTable {
     public static class StatusBadgeRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-            JPanel container = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 9));
+            JPanel container = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 10));
             container.setOpaque(true);
 
             String status = (value != null) ? value.toString() : Bill.STATUS_PENDING;
             boolean isPaid = Bill.STATUS_PAID.equalsIgnoreCase(status);
             boolean isOverdue = Bill.STATUS_OVERDUE.equalsIgnoreCase(status);
 
-            Color bg;
-            Color fg;
-            if (isPaid) {
-                bg = Theme.BADGE_GREEN_BG;
-                fg = Theme.BADGE_GREEN_FG;
-            } else if (isOverdue) {
-                bg = Theme.BADGE_RED_BG;
-                fg = Theme.BADGE_RED_FG;
-            } else {
-                // Pending (not overdue) -> Blue badge
-                bg = Theme.BADGE_BLUE_BG;
-                fg = Theme.BADGE_BLUE_FG;
-            }
+            Color fg = isPaid ? Theme.BADGE_GREEN_FG : (isOverdue ? Theme.BADGE_RED_FG : Theme.BADGE_BLUE_FG);
 
-            JPanel pill = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 2)) {
+            JPanel pill = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 3)) {
                 @Override
                 protected void paintComponent(Graphics g) {
-                    Theme.setupAntiAliasing(g);
-                    Graphics2D g2 = (Graphics2D) g;
-                    g2.setColor(bg);
-                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
-                    g2.setColor(new Color(fg.getRed(), fg.getGreen(), fg.getBlue(), 90));
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    int w = getWidth();
+                    int h = getHeight();
+                    g2.setColor(VisualKit.withAlpha(fg, 30));
+                    g2.fillRoundRect(0, 0, w, h, h, h);
+                    g2.setColor(VisualKit.withAlpha(fg, 115));
                     g2.setStroke(new BasicStroke(1.0f));
-                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+                    g2.drawRoundRect(0, 0, w - 1, h - 1, h, h);
+                    g2.dispose();
                 }
             };
             pill.setOpaque(false);
+            pill.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 5));
+
+            JComponent statusDot = new JComponent() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    g2.setColor(VisualKit.withAlpha(fg, 90));
+                    g2.fillOval(0, 0, 8, 8);
+                    g2.setColor(fg);
+                    g2.fillOval(1, 1, 6, 6);
+                    g2.dispose();
+                }
+            };
+            statusDot.setOpaque(false);
+            statusDot.setPreferredSize(new Dimension(8, 8));
 
             JLabel label = new JLabel(status);
             label.setFont(Theme.FONT_SMALL_BOLD);
             label.setForeground(fg);
-            pill.add(label);
 
+            pill.add(statusDot);
+            pill.add(label);
             container.add(pill);
             return container;
         }

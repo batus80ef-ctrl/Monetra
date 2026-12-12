@@ -1,6 +1,7 @@
 package com.fatura.ui;
 
 import com.fatura.ui.components.ModernScrollBarUI;
+import com.fatura.ui.components.VisualKit;
 
 import javax.swing.*;
 import javax.swing.plaf.ColorUIResource;
@@ -105,11 +106,7 @@ public class Theme {
 
     public static void setupAntiAliasing(Graphics g) {
         if (g instanceof Graphics2D) {
-            Graphics2D g2 = (Graphics2D) g;
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            VisualKit.applyQualityHints((Graphics2D) g);
         }
     }
 

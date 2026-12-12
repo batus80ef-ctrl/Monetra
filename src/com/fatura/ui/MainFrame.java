@@ -4,6 +4,7 @@ import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.storage.CsvRepository;
 import com.fatura.ui.components.AppIconFactory;
 import com.fatura.ui.components.CustomWindowChrome;
+import com.fatura.ui.components.VisualKit;
 import com.fatura.ui.dialog.DimmingGlassPane;
 import com.fatura.ui.dialog.SpotlightDialog;
 
@@ -82,8 +83,17 @@ public class MainFrame extends JFrame {
         bodyPanel.add(sidebarPanel, BorderLayout.WEST);
 
         cardLayout = new CardLayout();
-        mainContentPanel = new JPanel(cardLayout);
-        mainContentPanel.setOpaque(false);
+        mainContentPanel = new JPanel(cardLayout) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.paintAmbientBackground(g2, getWidth(), getHeight());
+                g2.dispose();
+            }
+        };
+        mainContentPanel.setOpaque(true);
+        mainContentPanel.setBackground(Theme.BG_DARK);
 
         dashboardPanel = new DashboardPanel(analyzer, repository, this);
         billTablePanel = new BillTablePanel(repository, this);

@@ -135,7 +135,18 @@ public class Bill {
         if (dateStr == null || dateStr.trim().isEmpty()) {
             throw new IllegalArgumentException("Tarih boş olamaz.");
         }
-        return LocalDate.parse(dateStr.trim(), FLEXIBLE_DATE_FORMATTER);
+        String trimmed = dateStr.trim();
+        DateTimeFormatter[] formatters = {
+                FLEXIBLE_DATE_FORMATTER,
+                DateTimeFormatter.ofPattern("d.M.yyyy"),
+                DateTimeFormatter.ofPattern("d/M/yyyy")
+        };
+        for (DateTimeFormatter fmt : formatters) {
+            try {
+                return LocalDate.parse(trimmed, fmt);
+            } catch (Exception ignored) {}
+        }
+        return LocalDate.parse(trimmed, FLEXIBLE_DATE_FORMATTER);
     }
 
     public static double parseFlexibleAmount(String raw) {

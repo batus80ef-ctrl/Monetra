@@ -6,9 +6,13 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
 
 /**
- * Apple Health / macOS widget quality circular gauge with soft glow, smooth gradient arc, and needle.
+ * Apple Health / macOS widget quality circular gauge:
+ * - Multi-stop segment interpolation (#EF4444 -> #F59E0B -> #10B981) inside dark glass groove
+ * - Radial scale tick marks every 5 units (0..100)
+ * - Soft ambient center glow in active score color + metallic pivot ring + needle
  */
 public class HealthScoreGauge extends JPanel {
     private int score = 75;
@@ -17,8 +21,8 @@ public class HealthScoreGauge extends JPanel {
 
     public HealthScoreGauge() {
         setOpaque(false);
-        setPreferredSize(new Dimension(210, 165));
-        setMinimumSize(new Dimension(160, 140));
+        setPreferredSize(new Dimension(210, 170));
+        setMinimumSize(new Dimension(160, 145));
     }
 
     public void setScore(int score, String statusText, Color scoreColor) {
@@ -32,11 +36,18 @@ public class HealthScoreGauge extends JPanel {
         return score;
     }
 
+    private Color colorForFraction(double t) {
+        if (t <= 0.5) {
+            return VisualKit.interpolate(Theme.ACCENT_DANGER, Theme.ACCENT_WARNING, t / 0.5);
+        }
+        return VisualKit.interpolate(Theme.ACCENT_WARNING, Theme.ACCENT_GREEN, (t - 0.5) / 0.5);
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
-        Theme.setupAntiAliasing(g);
         Graphics2D g2 = (Graphics2D) g.create();
+        VisualKit.applyQualityHints(g2);
 
         int w = getWidth();
         int h = getHeight();
@@ -58,56 +69,81 @@ public class HealthScoreGauge extends JPanel {
         double startAngle = 200.0;
         double totalSweep = 220.0;
 
-        // 1. Track groove
-        g2.setColor(new Color(0x28, 0x35, 0x48, 170));
+        // Soft ambient center glow tinted with active score color
+        RadialGradientPaint centerGlow = new RadialGradientPaint(
+                new Point2D.Float(cx, cy),
+                Math.max(20f, r * 0.95f),
+                new float[]{0.0f, 0.55f, 1.0f},
+                new Color[]{
+                        VisualKit.withAlpha(scoreColor, 38),
+                        VisualKit.withAlpha(scoreColor, 14),
+                        VisualKit.withAlpha(scoreColor, 0)
+                }
+        );
+        g2.setPaint(centerGlow);
+        g2.fillOval(cx - r, cy - r, r * 2, r * 2);
+
+        // 1. Dark glass inner-shadowed channel groove
+        g2.setColor(new Color(0x0B, 0x11, 0x20, 220));
+        g2.setStroke(new BasicStroke(strokeWidth + 3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.draw(new Arc2D.Double(arcX, arcY, r * 2, r * 2, startAngle, -totalSweep, Arc2D.OPEN));
+
+        g2.setColor(new Color(0x22, 0x30, 0x4A, 210));
         g2.setStroke(new BasicStroke(strokeWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g2.draw(new Arc2D.Double(arcX, arcY, r * 2, r * 2, startAngle, -totalSweep, Arc2D.OPEN));
 
-        // 2. Active arc with subtle Apple Health-style multi-pass glow
-        double activeSweep = (score / 100.0) * totalSweep;
-        if (activeSweep > 0) {
-            Arc2D.Double activeArc = new Arc2D.Double(arcX, arcY, r * 2, r * 2, startAngle, -activeSweep, Arc2D.OPEN);
+        // 2. Smooth multi-stop segment interpolation (#EF4444 -> #F59E0B -> #10B981)
+        double activeRatio = score / 100.0;
+        double activeSweep = activeRatio * totalSweep;
 
-            // Soft outer glow pass
-            g2.setColor(new Color(scoreColor.getRed(), scoreColor.getGreen(), scoreColor.getBlue(), 42));
-            g2.setStroke(new BasicStroke(strokeWidth + 7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.draw(activeArc);
+        if (activeSweep > 0.5) {
+            int segments = Math.max(16, (int) Math.round(activeRatio * 88));
+            double segSweep = activeSweep / segments;
 
-            // Crisp gradient arc
-            GradientPaint arcGrad = new GradientPaint(
-                    arcX, cy, scoreColor.darker(),
-                    arcX + r * 2, cy, scoreColor.brighter()
-            );
-            g2.setPaint(arcGrad);
+            // Soft outer glow pass along active arc
+            g2.setColor(VisualKit.withAlpha(scoreColor, 38));
+            g2.setStroke(new BasicStroke(strokeWidth + 8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(new Arc2D.Double(arcX, arcY, r * 2, r * 2, startAngle, -activeSweep, Arc2D.OPEN));
+
             g2.setStroke(new BasicStroke(strokeWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.draw(activeArc);
+            for (int i = 0; i < segments; i++) {
+                double t = ((i + 0.5) / segments) * activeRatio;
+                g2.setColor(colorForFraction(t));
+                double aStart = startAngle - i * segSweep;
+                // Slight overlap (+0.35 deg) prevents anti-aliasing seams between segments
+                g2.draw(new Arc2D.Double(arcX, arcY, r * 2, r * 2, aStart, -(segSweep + 0.35), Arc2D.OPEN));
+            }
         }
 
-        // 3. Subtle tick marks (0, 25, 50, 75, 100)
-        g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        for (int t = 0; t <= 4; t++) {
-            double frac = t / 4.0;
+        // 3. Radial scale tick marks every 5 units (0, 5, 10, ..., 100)
+        for (int u = 0; u <= 100; u += 5) {
+            boolean isMajor = (u % 25 == 0);
+            double frac = u / 100.0;
             double deg = startAngle - frac * totalSweep;
             double rad = Math.toRadians(deg);
-            int x1 = cx + (int) Math.round(Math.cos(rad) * (r - 13));
-            int y1 = cy - (int) Math.round(Math.sin(rad) * (r - 13));
-            int x2 = cx + (int) Math.round(Math.cos(rad) * (r - 17));
-            int y2 = cy - (int) Math.round(Math.sin(rad) * (r - 17));
-            g2.setColor(new Color(148, 163, 184, 120));
+
+            int outerR = r - 11;
+            int innerR = isMajor ? r - 17 : r - 14;
+            int x1 = cx + (int) Math.round(Math.cos(rad) * outerR);
+            int y1 = cy - (int) Math.round(Math.sin(rad) * outerR);
+            int x2 = cx + (int) Math.round(Math.cos(rad) * innerR);
+            int y2 = cy - (int) Math.round(Math.sin(rad) * innerR);
+
+            g2.setStroke(new BasicStroke(isMajor ? 1.5f : 1.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.setColor(isMajor ? new Color(203, 213, 225, 165) : new Color(148, 163, 184, 95));
             g2.drawLine(x1, y1, x2, y2);
         }
 
-        // 4. Sleek Needle (İbre)
+        // 4. Sleek Needle + Metallic Ring Pivot Hub
         double needleDeg = startAngle - activeSweep;
         double needleRad = Math.toRadians(needleDeg);
         double perpRad = needleRad + Math.PI / 2.0;
 
         double tipLen = r - 16;
-        double baseOffset = 3.5;
+        double baseOffset = 3.4;
 
         double tipX = cx + Math.cos(needleRad) * tipLen;
         double tipY = cy - Math.sin(needleRad) * tipLen;
-
         double leftX = cx + Math.cos(perpRad) * baseOffset;
         double leftY = cy - Math.sin(perpRad) * baseOffset;
         double rightX = cx - Math.cos(perpRad) * baseOffset;
@@ -119,15 +155,16 @@ public class HealthScoreGauge extends JPanel {
         needle.lineTo(rightX, rightY);
         needle.closePath();
 
-        g2.setColor(new Color(scoreColor.getRed(), scoreColor.getGreen(), scoreColor.getBlue(), 220));
+        g2.setColor(VisualKit.withAlpha(scoreColor, 230));
         g2.fill(needle);
 
-        // Pivot hub
-        g2.setColor(Theme.CARD_BG);
+        // Metallic outer hub ring + dark inner core + bright pin
+        g2.setPaint(new GradientPaint(cx - 9, cy - 9, new Color(0xE2, 0xE8, 0xF0), cx + 9, cy + 9, new Color(0x64, 0x74, 0x8B)));
         g2.fillOval(cx - 9, cy - 9, 18, 18);
+        g2.setColor(new Color(0x0E, 0x15, 0x26));
+        g2.fillOval(cx - 6, cy - 6, 12, 12);
         g2.setColor(scoreColor);
-        g2.setStroke(new BasicStroke(2.0f));
-        g2.drawOval(cx - 9, cy - 9, 18, 18);
+        g2.fillOval(cx - 3, cy - 3, 6, 6);
 
         // 5. Numeric Score & Pill Status Badge
         g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 28));
@@ -136,7 +173,6 @@ public class HealthScoreGauge extends JPanel {
         String scoreStr = String.valueOf(score);
         g2.drawString(scoreStr, cx - fmScore.stringWidth(scoreStr) / 2, cy + 33);
 
-        // Pill badge for status text
         g2.setFont(Theme.FONT_SMALL_BOLD);
         FontMetrics fmStatus = g2.getFontMetrics();
         String badgeStr = statusText + " • " + score + "/100";
@@ -145,9 +181,9 @@ public class HealthScoreGauge extends JPanel {
         int pillX = cx - pillW / 2;
         int pillY = cy + 40;
 
-        g2.setColor(new Color(scoreColor.getRed(), scoreColor.getGreen(), scoreColor.getBlue(), 34));
+        g2.setColor(VisualKit.withAlpha(scoreColor, 34));
         g2.fillRoundRect(pillX, pillY, pillW, pillH, pillH, pillH);
-        g2.setColor(new Color(scoreColor.getRed(), scoreColor.getGreen(), scoreColor.getBlue(), 130));
+        g2.setColor(VisualKit.withAlpha(scoreColor, 140));
         g2.setStroke(new BasicStroke(1.0f));
         g2.drawRoundRect(pillX, pillY, pillW - 1, pillH - 1, pillH, pillH);
 

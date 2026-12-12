@@ -86,6 +86,8 @@ public class SmartInsightsPanel extends JPanel {
 
         // Left Card: Finansal Sağlık Skoru (0-100) + 3-bullet summary
         ModernCard healthCard = new ModernCard(18);
+        healthCard.setCornerRadius(16);
+        healthCard.setHoverEnabled(true);
         healthCard.setLayout(new BorderLayout(0, 8));
         healthCard.setMinimumSize(new Dimension(0, 315));
 
@@ -129,15 +131,9 @@ public class SmartInsightsPanel extends JPanel {
             dot.setPreferredSize(new Dimension(10, 16));
             bRow.add(dot, BorderLayout.WEST);
 
-            JTextArea txtBullet = new JTextArea(bullet);
+            WrappedTextArea txtBullet = new WrappedTextArea(bullet, 380);
             txtBullet.setFont(Theme.FONT_SMALL);
             txtBullet.setForeground(Theme.TEXT_SECONDARY);
-            txtBullet.setOpaque(false);
-            txtBullet.setEditable(false);
-            txtBullet.setFocusable(false);
-            txtBullet.setLineWrap(true);
-            txtBullet.setWrapStyleWord(true);
-            txtBullet.setBorder(BorderFactory.createEmptyBorder());
             bRow.add(txtBullet, BorderLayout.CENTER);
 
             bulletsPanel.add(bRow);

@@ -88,12 +88,15 @@ public class DashboardPanel extends JPanel {
         cmbPeriod.addActionListener(e -> onPeriodSelected());
         actionBox.add(cmbPeriod);
 
-        ModernButton btnQuickAdd = new ModernButton("+ Yeni Fatura Ekle", ModernButton.Style.PRIMARY);
+        ModernButton btnQuickAdd = new ModernButton("Yeni Fatura Ekle", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnQuickAdd.addActionListener(e -> {
             BillDialog dialog = new BillDialog(ownerFrame, null);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
                 repository.saveBill(dialog.getResultBill());
+                ToastManager.show(this, "Fatura Kaydedildi",
+                        "'" + dialog.getResultBill().getTitle() + "' eklendi.",
+                        ToastManager.ToastType.SUCCESS);
             }
         });
         actionBox.add(btnQuickAdd);
@@ -109,13 +112,13 @@ public class DashboardPanel extends JPanel {
         JPanel kpiRow = new JPanel(new GridLayout(1, 4, 12, 0));
         kpiRow.setOpaque(false);
         kpiRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
-        kpiRow.setPreferredSize(new Dimension(0, 120));
+        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 146));
+        kpiRow.setPreferredSize(new Dimension(0, 146));
 
-        kpiTotalSpent = new KpiCard("Toplam Harcama", Theme.formatCurrency(0.0), "Seçili dönem toplamı", Theme.PRIMARY_BLUE);
-        kpiHighestCategory = new KpiCard("En Yüksek Kategori", "-", "En fazla harcanan kalem", Theme.ACCENT_PURPLE);
-        kpiBudgetUsage = new KpiCard("Bütçe Kullanımı", Theme.formatPercent(0.0), "Aylık limit durumu", Theme.ACCENT_GREEN);
-        kpiPendingBills = new KpiCard("Ödenmemiş Faturalar", "0 Fatura", "Bekleyen ödemeler", Theme.ACCENT_WARNING);
+        kpiTotalSpent = new KpiCard("Toplam Harcama", Theme.formatCurrency(0.0), "Seçili dönem toplamı", Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET);
+        kpiHighestCategory = new KpiCard("En Yüksek Kategori", "-", "En fazla harcanan kalem", Theme.ACCENT_PURPLE, VectorIcon.Type.ANALYTICS);
+        kpiBudgetUsage = new KpiCard("Bütçe Kullanımı", Theme.formatPercent(0.0), "Aylık limit durumu", Theme.ACCENT_GREEN, VectorIcon.Type.BUDGET);
+        kpiPendingBills = new KpiCard("Ödenmemiş Faturalar", "0 Fatura", "Bekleyen ödemeler", Theme.ACCENT_WARNING, VectorIcon.Type.CALENDAR);
 
         kpiRow.add(kpiTotalSpent);
         kpiRow.add(kpiHighestCategory);
@@ -201,7 +204,7 @@ public class DashboardPanel extends JPanel {
             initPeriods(selectedPeriod);
         }
 
-        // 1. KPI: Total Spending
+        // 1. KPI: Total Spending + Sparkline
         double totalSpent = analyzer.getSpendingForPeriod(selectedPeriod);
         kpiTotalSpent.setValue(Theme.formatCurrency(totalSpent));
 
@@ -210,28 +213,54 @@ public class DashboardPanel extends JPanel {
                 : "Tüm ayların toplamı";
         kpiTotalSpent.setSubtitle(periodSubtitle);
 
-        // 2. KPI: Highest Category
+        List<SmartAnalyzer.MonthlyBarStats> barStats = analyzer.getMonthlyBarStats(5, false);
+        double[] totalSeries = new double[barStats.size()];
+        for (int i = 0; i < barStats.size(); i++) {
+            totalSeries[i] = barStats.get(i).total;
+        }
+        kpiTotalSpent.setSparkline(totalSeries, Theme.PRIMARY_BLUE);
+
+        // 2. KPI: Highest Category + Category Vector Badge + Category Sparkline
         Map.Entry<Category, Double> highest = analyzer.getHighestExpenseCategoryForPeriod(selectedPeriod);
         if (highest.getValue() > 0) {
-            kpiHighestCategory.setValue(highest.getKey().getDisplayName());
+            Category topCat = highest.getKey();
+            kpiHighestCategory.setValue(topCat.getDisplayName());
             kpiHighestCategory.setSubtitle(Theme.formatCurrency(highest.getValue()) + " harcandı");
+            kpiHighestCategory.setCategoryBadge(topCat);
+
+            YearMonth baseYm = analyzer.getCurrentYearMonth();
+            double[] catSeries = new double[5];
+            for (int i = 0; i < 5; i++) {
+                YearMonth ym = baseYm.minusMonths(4 - i);
+                catSeries[i] = analyzer.getCategorySpendingForPeriod(ym).getOrDefault(topCat, 0.0);
+            }
+            kpiHighestCategory.setSparkline(catSeries, topCat.getColor());
         } else {
             kpiHighestCategory.setValue("Veri Yok");
             kpiHighestCategory.setSubtitle("Henüz harcama yok");
+            kpiHighestCategory.setIconType(VectorIcon.Type.ANALYTICS);
+            kpiHighestCategory.setSparkline(new double[]{0, 0, 0, 0, 0}, Theme.ACCENT_PURPLE);
         }
 
-        // 3. KPI: Budget Usage (formatted tr-TR e.g. %57,8)
+        // 3. KPI: Budget Usage (glowing multi-stop capsule + 80% tick)
         double usagePct = analyzer.getBudgetUsagePercentage(selectedPeriod);
         kpiBudgetUsage.setValue(Theme.formatPercent(usagePct));
         kpiBudgetUsage.setSubtitle("Toplam Limit: " + Theme.formatCurrency(analyzer.getTotalMonthlyBudget()));
         Color barColor = (usagePct > 100) ? Theme.ACCENT_DANGER : (usagePct >= 80 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
         kpiBudgetUsage.setProgress(usagePct, barColor);
 
-        // 4. KPI: Pending Bills
+        // 4. KPI: Pending Bills + Pending Sparkline
         int pendingCount = analyzer.getPendingBillsCountForPeriod(selectedPeriod);
         double pendingTotal = analyzer.getPendingBillsTotalForPeriod(selectedPeriod);
         kpiPendingBills.setValue(pendingCount + " Fatura");
         kpiPendingBills.setSubtitle("Bekleyen: " + Theme.formatCurrency(pendingTotal));
+        YearMonth baseYm = analyzer.getCurrentYearMonth();
+        double[] pendingSeries = new double[5];
+        for (int i = 0; i < 5; i++) {
+            YearMonth ym = baseYm.minusMonths(4 - i);
+            pendingSeries[i] = analyzer.getPendingBillsTotalForPeriod(ym);
+        }
+        kpiPendingBills.setSparkline(pendingSeries, Theme.ACCENT_WARNING);
 
         // 5. Update Charts
         chartPanel.refreshForPeriod(selectedPeriod);
