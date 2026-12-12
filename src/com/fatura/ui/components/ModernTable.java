@@ -198,7 +198,20 @@ public class ModernTable extends JTable {
                 pills.setOpaque(false);
 
                 if (item.hasReceipt) {
-                    pills.add(createMiniPill("Dekont", Theme.ACCENT_GREEN));
+                    JLabel rec = createMiniPill("Dekont", Theme.ACCENT_GREEN);
+                    rec.setIconTextGap(4);
+                    rec.setIcon(new Icon() {
+                        @Override
+                        public void paintIcon(Component c, Graphics g, int x, int y) {
+                            Graphics2D g2 = (Graphics2D) g.create();
+                            g2.translate(x, y);
+                            VectorIcons.paintIcon(g2, VectorIcon.Type.BILLS, 10, 10, Theme.ACCENT_GREEN);
+                            g2.dispose();
+                        }
+                        @Override public int getIconWidth() { return 10; }
+                        @Override public int getIconHeight() { return 10; }
+                    });
+                    pills.add(rec);
                 }
                 if (!item.foreignTag.isEmpty()) {
                     pills.add(createMiniPill(item.foreignTag, Theme.ACCENT_WARNING));

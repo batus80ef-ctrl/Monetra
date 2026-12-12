@@ -109,13 +109,23 @@ public class AppConfig {
         }
     }
 
+    public synchronized double getCachedGoldGramRate() {
+        try {
+            double v = Double.parseDouble(props.getProperty("rate.gold", "2985.00"));
+            return v > 100.0 ? v : 2985.00;
+        } catch (Exception e) {
+            return 2985.00;
+        }
+    }
+
     public synchronized String getRateUpdatedTimestamp() {
         return props.getProperty("rate.updated", "Önbellek");
     }
 
-    public synchronized void saveRates(double usdTry, double eurTry, String updatedLabel) {
+    public synchronized void saveRates(double usdTry, double eurTry, double goldGramTry, String updatedLabel) {
         props.setProperty("rate.usd", String.valueOf(usdTry));
         props.setProperty("rate.eur", String.valueOf(eurTry));
+        props.setProperty("rate.gold", String.valueOf(goldGramTry));
         props.setProperty("rate.updated", updatedLabel != null ? updatedLabel : "");
         save();
     }

@@ -796,8 +796,14 @@ public class BillTablePanel extends JPanel {
         if (bill != null) {
             if (!bill.isPaid()) {
                 if (bill.getAccountId().isEmpty()) {
-                    com.fatura.model.WalletAccount defAcc = repository.getDefaultBankAccount();
-                    if (defAcc != null) bill.setAccountId(defAcc.getId());
+                    List<com.fatura.model.WalletAccount> accs = repository.getAccounts();
+                    if (accs.size() > 1) {
+                        String chosenId = promptAccountSelection(bill, accs);
+                        if (chosenId == null) return; // cancelled
+                        bill.setAccountId(chosenId);
+                    } else if (!accs.isEmpty()) {
+                        bill.setAccountId(accs.get(0).getId());
+                    }
                 }
                 bill.setStatus(Bill.STATUS_PAID);
                 repository.saveBill(bill);
@@ -814,6 +820,53 @@ public class BillTablePanel extends JPanel {
                         ToastManager.ToastType.INFO);
             }
         }
+    }
+
+    private String promptAccountSelection(Bill bill, List<com.fatura.model.WalletAccount> accounts) {
+        final String[] resultId = {null};
+        JDialog dlg = new JDialog(ownerFrame, "Ödeme Hesabı Seçin", true);
+        dlg.setUndecorated(true);
+        dlg.setBackground(new Color(0, 0, 0, 0));
+
+        ModernCard card = new ModernCard(20);
+        card.setCornerRadius(16);
+        card.setCardBackground(Theme.MODAL_BG);
+        card.setCardBorderColor(Theme.GLASS_BORDER);
+        card.setLayout(new BorderLayout(0, 12));
+
+        JLabel title = new JLabel("'" + bill.getTitle() + "' Ödemesi — Hesap Seçin");
+        title.setFont(Theme.FONT_SUBTITLE);
+        title.setForeground(Theme.TEXT_PRIMARY);
+        card.add(title, BorderLayout.NORTH);
+
+        ModernComboBox<String> cmb = new ModernComboBox<>();
+        for (com.fatura.model.WalletAccount a : accounts) {
+            cmb.addItem(a.getName() + " (" + Theme.formatCurrency(a.getBalance()) + ")");
+        }
+        card.add(cmb, BorderLayout.CENTER);
+
+        JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        btns.setOpaque(false);
+        ModernButton btnCancel = new ModernButton("İptal", ModernButton.Style.GHOST);
+        btnCancel.addActionListener(e -> dlg.dispose());
+        ModernButton btnOk = new ModernButton("Öde ve Düş (" + Theme.formatCurrency(bill.getAmount()) + ")", ModernButton.Style.SUCCESS, VectorIcon.Type.CHECK);
+        btnOk.addActionListener(e -> {
+            int idx = cmb.getSelectedIndex();
+            if (idx >= 0 && idx < accounts.size()) {
+                resultId[0] = accounts.get(idx).getId();
+            }
+            dlg.dispose();
+        });
+        btns.add(btnCancel);
+        btns.add(btnOk);
+        card.add(btns, BorderLayout.SOUTH);
+
+        dlg.add(card);
+        dlg.setSize(450, 175);
+        dlg.setLocationRelativeTo(ownerFrame);
+        com.fatura.ui.dialog.ModalSheetHelper.installEscapeClose(dlg, dlg::dispose);
+        com.fatura.ui.dialog.ModalSheetHelper.showDimmed(ownerFrame, dlg);
+        return resultId[0];
     }
 
     private void onDeleteBill() {

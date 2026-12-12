@@ -24,6 +24,7 @@ public class ExchangeRateService {
     private final AppConfig config;
     private volatile double usdToTry;
     private volatile double eurToTry;
+    private volatile double goldGramTry;
     private volatile boolean liveOnline = false;
     private volatile String statusLabel;
 
@@ -31,11 +32,13 @@ public class ExchangeRateService {
         this.config = config;
         this.usdToTry = (config != null) ? config.getCachedUsdRate() : 34.80;
         this.eurToTry = (config != null) ? config.getCachedEurRate() : 37.40;
+        this.goldGramTry = (config != null) ? config.getCachedGoldGramRate() : 2985.00;
         this.statusLabel = (config != null) ? config.getRateUpdatedTimestamp() : "Önbellek";
     }
 
     public double getUsdToTry() { return usdToTry; }
     public double getEurToTry() { return eurToTry; }
+    public double getGoldGramTry() { return goldGramTry; }
     public boolean isLiveOnline() { return liveOnline; }
     public String getStatusLabel() { return statusLabel; }
 
@@ -66,14 +69,18 @@ public class ExchangeRateService {
         return CompletableFuture.supplyAsync(() -> {
             Double fetchedUsd = fetchRateAgainstTry("https://open.er-api.com/v6/latest/USD");
             Double fetchedEur = fetchRateAgainstTry("https://open.er-api.com/v6/latest/EUR");
+            Double fetchedXauTry = fetchRateAgainstTry("https://open.er-api.com/v6/latest/XAU");
 
             if (fetchedUsd != null && fetchedUsd > 1.0 && fetchedEur != null && fetchedEur > 1.0) {
                 this.usdToTry = round2(fetchedUsd);
                 this.eurToTry = round2(fetchedEur);
+                if (fetchedXauTry != null && fetchedXauTry > 1000.0) {
+                    this.goldGramTry = round2(fetchedXauTry / 31.1034768);
+                }
                 this.liveOnline = true;
                 this.statusLabel = "Canlı • " + DateTimeFormatter.ofPattern("HH:mm").format(LocalTime.now());
                 if (config != null) {
-                    config.saveRates(this.usdToTry, this.eurToTry, this.statusLabel);
+                    config.saveRates(this.usdToTry, this.eurToTry, this.goldGramTry, this.statusLabel);
                 }
                 if (onSuccessUiCallback != null) {
                     javax.swing.SwingUtilities.invokeLater(onSuccessUiCallback);

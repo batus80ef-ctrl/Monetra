@@ -167,26 +167,23 @@ public class MainFrame extends JFrame {
 
     @Override
     public void setVisible(boolean b) {
+        if (b && !Boolean.getBoolean("monetra.testMode") && !startupDialogsChecked) {
+            startupDialogsChecked = true;
+            AppConfig cfg = repository.getConfig();
+            if (cfg.hasPin()) {
+                showPinLock(this::checkOnboardingAfterUnlock);
+            } else {
+                SwingUtilities.invokeLater(this::checkOnboardingAfterUnlock);
+            }
+            // Background FX rate refresh
+            repository.getExchangeRateService().refreshAsync(() -> {
+                repository.recalculateForeignCurrencyBills();
+                if (dashboardPanel != null) dashboardPanel.refresh();
+            });
+        }
         super.setVisible(b);
-        if (b && !Boolean.getBoolean("monetra.testMode")) {
-            if (activeTrayIcon == null) {
-                installStartupTrayAlert();
-            }
-            if (!startupDialogsChecked) {
-                startupDialogsChecked = true;
-                // Background FX rate refresh
-                repository.getExchangeRateService().refreshAsync(() -> {
-                    repository.recalculateForeignCurrencyBills();
-                    if (dashboardPanel != null) dashboardPanel.refresh();
-                });
-
-                AppConfig cfg = repository.getConfig();
-                if (cfg.hasPin()) {
-                    showPinLock(() -> checkOnboardingAfterUnlock());
-                } else {
-                    SwingUtilities.invokeLater(this::checkOnboardingAfterUnlock);
-                }
-            }
+        if (b && !Boolean.getBoolean("monetra.testMode") && activeTrayIcon == null) {
+            installStartupTrayAlert();
         }
     }
 

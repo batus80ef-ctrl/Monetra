@@ -372,7 +372,8 @@ public class SettingsDialog extends JDialog {
 
         ExchangeRateService fx = repository.getExchangeRateService();
         lblFxStatus = new JLabel(String.format(Theme.TR_LOCALE,
-                "USD/TRY: %.2f ₺  •  EUR/TRY: %.2f ₺  (%s)", fx.getUsdToTry(), fx.getEurToTry(), fx.getStatusLabel()));
+                "USD: %.2f ₺  •  EUR: %.2f ₺  •  Gram Altın: %.2f ₺  (%s)",
+                fx.getUsdToTry(), fx.getEurToTry(), fx.getGoldGramTry(), fx.getStatusLabel()));
         lblFxStatus.setFont(Theme.FONT_SUBTITLE);
         lblFxStatus.setForeground(Theme.PRIMARY_BLUE);
         lblFxStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -390,14 +391,16 @@ public class SettingsDialog extends JDialog {
                 repository.recalculateForeignCurrencyBills();
                 btnRefresh.setText("Kurları Şimdi Güncelle");
                 lblFxStatus.setText(String.format(Theme.TR_LOCALE,
-                        "USD/TRY: %.2f ₺  •  EUR/TRY: %.2f ₺  (%s)", fx.getUsdToTry(), fx.getEurToTry(), fx.getStatusLabel()));
+                        "USD: %.2f ₺  •  EUR: %.2f ₺  •  Gram Altın: %.2f ₺  (%s)",
+                        fx.getUsdToTry(), fx.getEurToTry(), fx.getGoldGramTry(), fx.getStatusLabel()));
                 if (getOwner() != null) ToastManager.show(getOwner(), "Döviz Kurları Güncellendi", fx.getStatusLabel(), ToastManager.ToastType.SUCCESS);
             }).thenAccept(ok -> {
                 if (!ok) {
                     SwingUtilities.invokeLater(() -> {
                         btnRefresh.setText("Kurları Şimdi Güncelle");
                         lblFxStatus.setText(String.format(Theme.TR_LOCALE,
-                                "USD/TRY: %.2f ₺  •  EUR/TRY: %.2f ₺  (%s)", fx.getUsdToTry(), fx.getEurToTry(), fx.getStatusLabel()));
+                                "USD: %.2f ₺  •  EUR: %.2f ₺  •  Gram Altın: %.2f ₺  (%s)",
+                                fx.getUsdToTry(), fx.getEurToTry(), fx.getGoldGramTry(), fx.getStatusLabel()));
                     });
                 }
             });

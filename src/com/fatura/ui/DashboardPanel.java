@@ -338,8 +338,10 @@ public class DashboardPanel extends JPanel {
 
         if (btnFxRates != null && repository.getExchangeRateService() != null) {
             com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
-            btnFxRates.setText(String.format(Theme.TR_LOCALE, "USD ₺%.2f • EUR ₺%.2f", fx.getUsdToTry(), fx.getEurToTry()));
-            btnFxRates.setToolTipText("Kur durumu: " + fx.getStatusLabel() + " (Yenilemek için tıklayın)");
+            btnFxRates.setText(String.format(Theme.TR_LOCALE, "USD ₺%.2f • EUR ₺%.2f • Altın ₺%.0f",
+                    fx.getUsdToTry(), fx.getEurToTry(), fx.getGoldGramTry()));
+            btnFxRates.setToolTipText(String.format(Theme.TR_LOCALE,
+                    "Kur durumu: %s | Gram Altın: %.2f ₺ (Yenilemek için tıklayın)", fx.getStatusLabel(), fx.getGoldGramTry()));
         }
 
         // 6. Update Charts

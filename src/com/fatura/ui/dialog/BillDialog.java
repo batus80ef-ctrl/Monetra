@@ -247,11 +247,27 @@ public class BillDialog extends JDialog {
         // Receipt attachment row (Row 8)
         JPanel receiptRow = new JPanel(new BorderLayout(8, 0));
         receiptRow.setOpaque(false);
+        JPanel receiptBtns = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        receiptBtns.setOpaque(false);
         ModernButton btnAttach = new ModernButton("Dekont Ekle (PDF/JPG/PNG)", ModernButton.Style.SECONDARY, VectorIcon.Type.IMPORT);
         btnAttach.setFont(Theme.FONT_SMALL_BOLD);
         btnAttach.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         btnAttach.addActionListener(e -> onAttachReceipt(existingBill));
-        receiptRow.add(btnAttach, BorderLayout.WEST);
+        ModernButton btnViewRec = new ModernButton("Aç", ModernButton.Style.GHOST, VectorIcon.Type.BILLS);
+        btnViewRec.setFont(Theme.FONT_SMALL_BOLD);
+        btnViewRec.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        btnViewRec.addActionListener(e -> {
+            if (repository != null && !currentReceiptPath.isEmpty()) {
+                if (!repository.openReceipt(currentReceiptPath)) {
+                    showError("Ekli dekont açılamadı: " + currentReceiptPath);
+                }
+            } else {
+                showError("Henüz ekli bir dekont dosyası yok.");
+            }
+        });
+        receiptBtns.add(btnAttach);
+        receiptBtns.add(btnViewRec);
+        receiptRow.add(receiptBtns, BorderLayout.WEST);
         receiptRow.add(lblReceiptFile, BorderLayout.CENTER);
         addFormRow(formGrid, gbc, 8, "Fatura / Dekont Belgesi:", receiptRow);
 
