@@ -13,6 +13,7 @@ import com.fatura.ui.components.ToastManager;
 import com.fatura.ui.components.VisualKit;
 import com.fatura.ui.dialog.BankImportDialog;
 import com.fatura.ui.dialog.BillDialog;
+import com.fatura.ui.dialog.DebtLedgerDialog;
 import com.fatura.ui.dialog.DimmingGlassPane;
 import com.fatura.ui.dialog.PinLockOverlay;
 import com.fatura.ui.dialog.SettingsDialog;
@@ -45,6 +46,9 @@ public class MainFrame extends JFrame {
     private PinLockOverlay pinLockOverlay;
     private FileDropOverlay fileDropOverlay;
     private boolean startupDialogsChecked = false;
+    private long lastActivityMillis = System.currentTimeMillis();
+    private javax.swing.Timer inactivityTimer;
+    public static final long INACTIVITY_LOCK_TIMEOUT_MS = 5L * 60L * 1000L;
 
     public MainFrame() {
         super("Monetra — Kişisel Finans & Fatura İstihbaratı");
@@ -56,6 +60,7 @@ public class MainFrame extends JFrame {
         initUI();
         initGlobalShortcuts();
         initFileDropTarget();
+        initInactivityAutoLock();
         installEdgeResizer();
 
         this.repository.addListener(this::onDataChanged);
@@ -309,10 +314,9 @@ public class MainFrame extends JFrame {
                 dlg.prefillFromExtractedDocument(parsed, savedReceiptPath);
                 dlg.showModal();
                 if (dlg.isConfirmed() && dlg.getResultBill() != null) {
-                    Bill saved = dlg.getResultBill();
-                    repository.saveBill(saved);
+                    BillDialog.persistBillAndSplit(repository, dlg);
                     ToastManager.show(MainFrame.this, "Fatura & Dekont Kaydedildi",
-                            "'" + saved.getTitle() + "' kaydedildi.",
+                            "'" + dlg.getResultBill().getTitle() + "' kaydedildi.",
                             ToastManager.ToastType.SUCCESS);
                 }
             }
@@ -388,8 +392,34 @@ public class MainFrame extends JFrame {
         dlg.showModal();
     }
 
+    private void initInactivityAutoLock() {
+        Toolkit.getDefaultToolkit().addAWTEventListener(event -> lastActivityMillis = System.currentTimeMillis(),
+                AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
+        inactivityTimer = new javax.swing.Timer(15000, e -> {
+            if (!Boolean.getBoolean("monetra.testMode") && isVisible()) {
+                triggerInactivityLockIfNeeded(System.currentTimeMillis(), INACTIVITY_LOCK_TIMEOUT_MS);
+            }
+        });
+        inactivityTimer.start();
+    }
+
+    public boolean triggerInactivityLockIfNeeded(long nowMillis, long timeoutMillis) {
+        if (repository.getConfig().hasPin()
+                && pinLockOverlay == null
+                && (nowMillis - lastActivityMillis) >= timeoutMillis) {
+            showPinLock(null);
+            return true;
+        }
+        return false;
+    }
+
+    public void setLastActivityMillisForTest(long ts) {
+        this.lastActivityMillis = ts;
+    }
+
     @Override
     public void dispose() {
+        if (inactivityTimer != null) inactivityTimer.stop();
         persistWindowBounds();
         removeTrayIcon();
         super.dispose();
@@ -479,6 +509,11 @@ public class MainFrame extends JFrame {
             @Override
             public void onOpenSettings() {
                 openSettings();
+            }
+
+            @Override
+            public void onOpenDebtLedger() {
+                new DebtLedgerDialog(MainFrame.this, repository).showModal();
             }
 
             @Override

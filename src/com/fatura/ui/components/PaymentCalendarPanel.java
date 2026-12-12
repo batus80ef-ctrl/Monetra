@@ -127,7 +127,7 @@ public class PaymentCalendarPanel extends JPanel {
         // If selectedDate has no bills yet on first load, pick first day with a bill in activeMonth
         List<Bill> monthBills = getMonthBills();
         if (selectedDate == null || !YearMonth.from(selectedDate).equals(activeMonth)) {
-            selectedDate = monthBills.isEmpty() ? activeMonth.atDay(1) : monthBills.get(0).getDueDate();
+            selectedDate = monthBills.isEmpty() ? activeMonth.atDay(1) : monthBills.get(0).getEffectiveBusinessDueDate();
         }
         gridCanvas.repaint();
         refreshDayDrawer();
@@ -136,11 +136,12 @@ public class PaymentCalendarPanel extends JPanel {
     private List<Bill> getMonthBills() {
         List<Bill> res = new ArrayList<>();
         for (Bill b : repository.getBills()) {
-            if (b.getDueDate() != null && YearMonth.from(b.getDueDate()).equals(activeMonth)) {
+            LocalDate effDate = b.getEffectiveBusinessDueDate();
+            if (effDate != null && YearMonth.from(effDate).equals(activeMonth)) {
                 res.add(b);
             }
         }
-        res.sort(Comparator.comparing(Bill::getDueDate));
+        res.sort(Comparator.comparing(Bill::getEffectiveBusinessDueDate));
         return res;
     }
 
@@ -152,7 +153,7 @@ public class PaymentCalendarPanel extends JPanel {
 
         List<Bill> dayBills = new ArrayList<>();
         for (Bill b : repository.getBills()) {
-            if (selectedDate.equals(b.getDueDate())) {
+            if (selectedDate.equals(b.getEffectiveBusinessDueDate())) {
                 dayBills.add(b);
             }
         }
@@ -183,7 +184,8 @@ public class PaymentCalendarPanel extends JPanel {
                 JLabel lt = new JLabel(b.getTitle());
                 lt.setFont(Theme.FONT_BODY_BOLD);
                 lt.setForeground(Theme.TEXT_PRIMARY);
-                JLabel ls = new JLabel(Theme.formatCurrency(b.getAmount()) + "  •  " + eff);
+                String shiftNote = b.isShiftedToBusinessDay() ? " • İş gününe kaydı" : "";
+                JLabel ls = new JLabel(Theme.displayCurrency(b.getAmount()) + "  •  " + eff + shiftNote);
                 ls.setFont(Theme.FONT_SMALL_BOLD);
                 ls.setForeground(stColor);
                 info.add(lt);
@@ -274,7 +276,7 @@ public class PaymentCalendarPanel extends JPanel {
 
             Map<LocalDate, List<Bill>> byDate = new HashMap<>();
             for (Bill b : getMonthBills()) {
-                byDate.computeIfAbsent(b.getDueDate(), k -> new ArrayList<>()).add(b);
+                byDate.computeIfAbsent(b.getEffectiveBusinessDueDate(), k -> new ArrayList<>()).add(b);
             }
 
             LocalDate first = activeMonth.atDay(1);

@@ -10,6 +10,7 @@ import com.fatura.storage.StatementExporter;
 import com.fatura.ui.components.*;
 import com.fatura.ui.dialog.BankImportDialog;
 import com.fatura.ui.dialog.BillDialog;
+import com.fatura.ui.dialog.DebtLedgerDialog;
 import com.fatura.ui.dialog.ModernConfirmDialog;
 import com.fatura.ui.dialog.ModernMessageDialog;
 import com.fatura.ui.dialog.SubscriptionManagerDialog;
@@ -160,6 +161,12 @@ public class BillTablePanel extends JPanel {
         rowActions.add(btnMarkPaid);
         rowActions.add(btnEdit);
         rowActions.add(btnDelete);
+
+        ModernButton btnDebtLedger = new ModernButton("Borç / Alacak", ModernButton.Style.SECONDARY, VectorIcon.Type.WALLET);
+        btnDebtLedger.setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        btnDebtLedger.addActionListener(e -> triggerOpenDebtLedger());
+        rowActions.add(btnDebtLedger);
+
         actionBar.add(rowActions, BorderLayout.WEST);
 
         JPanel fileActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
@@ -768,11 +775,16 @@ public class BillTablePanel extends JPanel {
         BillDialog dialog = new BillDialog(ownerFrame, null, repository);
         dialog.showModal();
         if (dialog.isConfirmed() && dialog.getResultBill() != null) {
-            repository.saveBill(dialog.getResultBill());
+            BillDialog.persistBillAndSplit(repository, dialog);
+            String extra = dialog.getResultBill().isSharedSplit() ? " (Alacak borc_alacak.csv defterine eklendi)" : "";
             ToastManager.show(this, "Fatura Eklendi",
-                    "'" + dialog.getResultBill().getTitle() + "' kaydedildi.",
+                    "'" + dialog.getResultBill().getTitle() + "' kaydedildi" + extra + ".",
                     ToastManager.ToastType.SUCCESS);
         }
+    }
+
+    public void triggerOpenDebtLedger() {
+        new DebtLedgerDialog(ownerFrame, repository).showModal();
     }
 
     public void selectAndOpenBill(String billId) {
@@ -796,7 +808,7 @@ public class BillTablePanel extends JPanel {
             BillDialog dialog = new BillDialog(ownerFrame, bill, repository);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
-                repository.saveBill(dialog.getResultBill());
+                BillDialog.persistBillAndSplit(repository, dialog);
                 ToastManager.show(this, "Fatura Güncellendi",
                         "'" + dialog.getResultBill().getTitle() + "' değişiklikleri kaydedildi.",
                         ToastManager.ToastType.SUCCESS);
@@ -815,7 +827,7 @@ public class BillTablePanel extends JPanel {
             BillDialog dialog = new BillDialog(ownerFrame, bill, repository);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
-                repository.saveBill(dialog.getResultBill());
+                BillDialog.persistBillAndSplit(repository, dialog);
                 ToastManager.show(this, "Fatura Güncellendi",
                         "'" + dialog.getResultBill().getTitle() + "' değişiklikleri kaydedildi.",
                         ToastManager.ToastType.SUCCESS);

@@ -262,9 +262,51 @@ public class TestRunner {
             com.fatura.storage.BackupArchiveManager.exportArchive(uRepo, monetraPack);
             assertTrue(monetraPack.exists() && monetraPack.length() > 100, ".monetra ZIP archive must be non-empty");
             int restoredEntries = com.fatura.storage.BackupArchiveManager.importArchive(uRepo, monetraPack);
-            assertTrue(restoredEntries >= 5, "Expected >= 5 entries restored from .monetra archive, got " + restoredEntries);
+            assertTrue(restoredEntries >= 7, "Expected >= 7 entries restored from .monetra archive, got " + restoredEntries);
+
+            // 10e. New Enterprise Features: Hesap Hareketleri Ledger, Partial Card Pay, Weekend Shift, Runway, 50/30/20, Debt Ledger, 240kWh Tariff
+            double preBankBal = uRepo.getAccountById(bankAcc.getId()).getBalance();
+            uRepo.saveBill(new Bill("LEDGER-1", Category.ELEKTRIK, "CK Ledger Test", 500.0, LocalDate.of(2026, 11, 21),
+                    Bill.STATUS_PAID, "auto", Bill.PAYMENT_AUTO, 260.0, "TRY", 500.0, bankAcc.getId(), "", 1));
+            assertTrue(uRepo.getTransactionsForAccount(bankAcc.getId()).stream()
+                            .anyMatch(t -> t.getDescription().contains("CK Ledger Test")),
+                    "AccountTransaction ledger must log paid bill in hesap_hareketleri.csv");
+            assertTrue(Math.abs(uRepo.getAccountById(bankAcc.getId()).getBalance() - (preBankBal - 500.0)) < 0.01,
+                    "Ledger test bill must deduct bank balance");
+
+            // Weekend Saturday (2026-11-21) auto-pay shift -> Monday (2026-11-23)
+            Bill satAuto = uRepo.getBillById("LEDGER-1");
+            assertTrue(satAuto.isShiftedToBusinessDay() && satAuto.getEffectiveBusinessDueDate().equals(LocalDate.of(2026, 11, 23)),
+                    "Saturday auto-payment must shift to Monday business day");
+
+            // Partial 50% credit card payment + ledger entry
+            double cardDebtStart = uRepo.getAccountById(ccAcc.getId()).getCardUsedAmount();
+            double halfPay = cardDebtStart * 0.50;
+            double paidPartial = uRepo.payCreditCardStatement(ccAcc.getId(), bankAcc.getId(), halfPay);
+            assertTrue(Math.abs(paidPartial - halfPay) < 0.05 && uRepo.getAccountById(ccAcc.getId()).getCardUsedAmount() > 0.01,
+                    "Partial credit card payment must reduce debt proportionally");
+
+            // Debt / Receivable ledger (borc_alacak.csv) + shared bill split creation + settle
+            uRepo.recordSharedBillReceivable(splitBill, "Ahmet Test");
+            com.fatura.model.DebtEntry ahmetDebt = uRepo.getDebtEntries().stream()
+                    .filter(d -> "Ahmet Test".equals(d.getPersonName()))
+                    .findFirst().orElse(null);
+            assertTrue(ahmetDebt != null && Math.abs(ahmetDebt.getAmount() - 350.0) < 0.01,
+                    "Shared bill split=2 must record receivable in borc_alacak.csv");
+            double beforeSettleBal = uRepo.getAccountById(bankAcc.getId()).getBalance();
+            assertTrue(uRepo.settleDebtEntry(ahmetDebt.getId(), bankAcc.getId()), "settleDebtEntry must succeed");
+            assertTrue(Math.abs(uRepo.getAccountById(bankAcc.getId()).getBalance() - (beforeSettleBal + 350.0)) < 0.01,
+                    "Settling receivable must credit bank account and log ledger entry");
+
+            // Financial Runway + 50/30/20 rule + 240 kWh Tiered Electric Tariff insight
+            assertTrue(uAnalyzer.getFinancialRunwayMonths() > 0, "Financial Runway must be positive with bank+cash balances");
+            SmartAnalyzer.BudgetRuleBreakdown rule = analyzer.getBudgetRuleBreakdown(latest);
+            assertTrue(rule.needsPct > 0 && rule.wantsPct >= 0, "50/30/20 breakdown must be calculated");
+            assertTrue(insights.stream().anyMatch(i -> i.getTitle().contains("240 kWh")),
+                    "240 kWh tiered electric tariff warning must be generated");
 
             System.out.println("10d. Kart Ekstre, Gizlilik, Ortak Fatura, Banka Ice Aktar, Hedefler, PDF FlateDecode & .monetra: OK");
+            System.out.println("10e. Hesap Hareketleri, Kismi Kart Odeme, Hafta Sonu Is Gunu, Runway, 50/30/20, Borc/Alacak & 240 kWh: OK");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -342,6 +384,15 @@ public class TestRunner {
                 assertTrue(setDlg.isUndecorated(), "SettingsDialog must be undecorated");
                 setDlg.dispose();
 
+                com.fatura.ui.dialog.AccountLedgerDialog ald = new com.fatura.ui.dialog.AccountLedgerDialog(
+                        frame, rootRepo.getDefaultBankAccount(), rootRepo);
+                assertTrue(ald.isUndecorated(), "AccountLedgerDialog must be undecorated");
+                ald.dispose();
+
+                com.fatura.ui.dialog.DebtLedgerDialog dld = new com.fatura.ui.dialog.DebtLedgerDialog(frame, rootRepo);
+                assertTrue(dld.isUndecorated(), "DebtLedgerDialog must be undecorated");
+                dld.dispose();
+
                 com.fatura.ui.dialog.SpotlightDialog sd = new com.fatura.ui.dialog.SpotlightDialog(frame, rootRepo, new com.fatura.ui.dialog.SpotlightDialog.CommandHandler() {
                     @Override public void onNewBill() {}
                     @Override public void onNewIncome() {}
@@ -350,6 +401,7 @@ public class TestRunner {
                     @Override public void onExportCsv() {}
                     @Override public void onExportHtmlStatement() {}
                     @Override public void onOpenSettings() {}
+                    @Override public void onOpenDebtLedger() {}
                     @Override public void onTogglePrivacy() {}
                     @Override public void onFilterSmartQuery(String query) {}
                     @Override public void onNavigate(String viewKey) {}

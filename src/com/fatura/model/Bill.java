@@ -216,6 +216,23 @@ public class Bill {
         return dueDate != null ? dueDate.format(DATE_FORMATTER) : "";
     }
 
+    /**
+     * Shifts automatic payments falling on Saturday/Sunday to the next Monday business day.
+     */
+    public LocalDate getEffectiveBusinessDueDate() {
+        if (dueDate == null) return null;
+        if (!isAutomaticPayment()) return dueDate;
+        java.time.DayOfWeek dow = dueDate.getDayOfWeek();
+        if (dow == java.time.DayOfWeek.SATURDAY) return dueDate.plusDays(2);
+        if (dow == java.time.DayOfWeek.SUNDAY) return dueDate.plusDays(1);
+        return dueDate;
+    }
+
+    public boolean isShiftedToBusinessDay() {
+        LocalDate eff = getEffectiveBusinessDueDate();
+        return eff != null && dueDate != null && !eff.equals(dueDate);
+    }
+
     public String toCsvLine() {
         // ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu;KisiSayisi
         String consStr = (consumptionAmount > 0)

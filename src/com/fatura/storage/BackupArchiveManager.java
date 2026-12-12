@@ -19,6 +19,8 @@ public final class BackupArchiveManager {
             "abonelikler.csv",
             "hesaplar.csv",
             "hedefler.csv",
+            "hesap_hareketleri.csv",
+            "borc_alacak.csv",
             "config.properties"
     };
 

@@ -47,6 +47,7 @@ public class BillDialog extends JDialog {
     private final ModernComboBox<String> cmbPaymentMethod;
     private final ModernComboBox<String> cmbAccount;
     private final ModernComboBox<String> cmbSplitCount;
+    private final ModernTextField txtSharedPerson;
     private final JLabel lblMySharePreview;
     private final List<WalletAccount> accountChoices = new ArrayList<>();
     private final JLabel lblConsumption;
@@ -178,6 +179,8 @@ public class BillDialog extends JDialog {
                 "3 Kişi (Eşit Bölüştür)",
                 "4 Kişi (Eşit Bölüştür)"
         });
+        txtSharedPerson = new ModernTextField("Ortak kişi adı (Örn: Ahmet)");
+        txtSharedPerson.setPreferredSize(new Dimension(165, 34));
         lblMySharePreview = new JLabel("Sizin Payınız: -");
         lblMySharePreview.setFont(Theme.FONT_SMALL_BOLD);
         lblMySharePreview.setForeground(Theme.PRIMARY_BLUE);
@@ -261,12 +264,18 @@ public class BillDialog extends JDialog {
         JPanel splitTop = new JPanel(new BorderLayout(6, 0));
         splitTop.setOpaque(false);
         splitTop.add(cmbSplitCount, BorderLayout.CENTER);
+
+        JPanel splitRight = new JPanel(new BorderLayout(6, 0));
+        splitRight.setOpaque(false);
+        splitRight.add(txtSharedPerson, BorderLayout.CENTER);
         ModernButton btnCopyShare = new ModernButton("Paylaşım Özeti", ModernButton.Style.GHOST, VectorIcon.Type.COPY);
         btnCopyShare.setFont(Theme.FONT_SMALL_BOLD);
         btnCopyShare.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
         btnCopyShare.setToolTipText("Ortak fatura paylaşım özetini panoya kopyala");
         btnCopyShare.addActionListener(e -> copyShareSummaryToClipboard());
-        splitTop.add(btnCopyShare, BorderLayout.EAST);
+        splitRight.add(btnCopyShare, BorderLayout.EAST);
+
+        splitTop.add(splitRight, BorderLayout.EAST);
         splitCol.add(splitTop, BorderLayout.CENTER);
         splitCol.add(lblMySharePreview, BorderLayout.SOUTH);
         addFormRow(formGrid, gbc, 6, "Ortak Fatura / Kişi Sayısı:", splitCol);
@@ -695,6 +704,7 @@ public class BillDialog extends JDialog {
     private void updateSharePreview() {
         if (lblMySharePreview == null) return;
         int splitCount = Math.max(1, cmbSplitCount.getSelectedIndex() + 1);
+        txtSharedPerson.setVisible(splitCount > 1);
         String currency = (String) cmbCurrency.getSelectedItem();
         try {
             double raw = Bill.parseFlexibleAmount(txtAmount.getText());
@@ -763,5 +773,18 @@ public class BillDialog extends JDialog {
 
     public Bill getResultBill() {
         return resultBill;
+    }
+
+    public String getSharedPersonName() {
+        return txtSharedPerson != null ? txtSharedPerson.getText().trim() : "";
+    }
+
+    public static void persistBillAndSplit(CsvRepository repo, BillDialog dlg) {
+        if (repo == null || dlg == null || !dlg.isConfirmed() || dlg.getResultBill() == null) return;
+        Bill bill = dlg.getResultBill();
+        repo.saveBill(bill);
+        if (bill.isSharedSplit()) {
+            repo.recordSharedBillReceivable(bill, dlg.getSharedPersonName());
+        }
     }
 }

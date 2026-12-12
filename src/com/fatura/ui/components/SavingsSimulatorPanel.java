@@ -344,10 +344,10 @@ public class SavingsSimulatorPanel extends ModernCard {
      * macOS Sonoma / Sequoia custom slider UI:
      * 8px inner-shadowed dark glass track + vibrant category gradient fill + 18px white thumb with drop shadow.
      */
-    private static class MacSliderUI extends BasicSliderUI {
+    public static class MacSliderUI extends BasicSliderUI {
         private final Color trackAccent;
 
-        MacSliderUI(JSlider b, Color accent) {
+        public MacSliderUI(JSlider b, Color accent) {
             super(b);
             this.trackAccent = (accent != null) ? accent : Theme.PRIMARY_BLUE;
         }

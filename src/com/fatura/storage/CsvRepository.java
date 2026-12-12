@@ -24,6 +24,8 @@ public class CsvRepository {
     private static final String SUBSCRIPTION_FILE_NAME = "abonelikler.csv";
     private static final String ACCOUNTS_FILE_NAME = "hesaplar.csv";
     private static final String GOALS_FILE_NAME = "hedefler.csv";
+    private static final String TRANSACTIONS_FILE_NAME = "hesap_hareketleri.csv";
+    private static final String DEBTS_FILE_NAME = "borc_alacak.csv";
     private static final String BACKUP_DIR_NAME = "backups";
     private static final String RECEIPTS_DIR_NAME = "dekontlar";
     private static final int MAX_BACKUPS_PER_TYPE = 5;
@@ -35,19 +37,28 @@ public class CsvRepository {
     private static final String SUBSCRIPTION_HEADER = "ID;Kategori;Baslik;Tutar;Gun;OdemeYontemi;Aktif;OdenenTaksit;ToplamTaksit;ParaBirimi";
     private static final String ACCOUNTS_HEADER = "ID;HesapAdi;Tur;Bakiye;Limit;HesapKesimGunu;SonOdemeGunu";
     private static final String GOALS_HEADER = "ID;HedefAdi;HedefTutar;BirikenTutar;HedefTarih";
+    private static final String TRANSACTIONS_HEADER = "ID;TarihSaat;HesapID;HesapAdi;IslemTuru;Aciklama;Tutar;YeniBakiye";
+    private static final String DEBTS_HEADER = "ID;KisiAdi;Tur;Aciklama;Tutar;VadeTarihi;Durum;IlgiliFaturaID";
     private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
 
     private static final class UndoSnapshot {
         final String actionDescription;
         final List<Bill> billsCopy;
         final List<WalletAccount> accountsCopy;
+        final List<AccountTransaction> transactionsCopy;
+        final List<DebtEntry> debtsCopy;
 
-        UndoSnapshot(String actionDescription, List<Bill> srcBills, List<WalletAccount> srcAccounts) {
+        UndoSnapshot(String actionDescription, List<Bill> srcBills, List<WalletAccount> srcAccounts,
+                     List<AccountTransaction> srcTx, List<DebtEntry> srcDebts) {
             this.actionDescription = actionDescription;
             this.billsCopy = new ArrayList<>(srcBills.size());
             for (Bill b : srcBills) this.billsCopy.add(b.copy());
             this.accountsCopy = new ArrayList<>(srcAccounts.size());
             for (WalletAccount a : srcAccounts) this.accountsCopy.add(a.copy());
+            this.transactionsCopy = new ArrayList<>(srcTx.size());
+            for (AccountTransaction t : srcTx) this.transactionsCopy.add(t.copy());
+            this.debtsCopy = new ArrayList<>(srcDebts.size());
+            for (DebtEntry d : srcDebts) this.debtsCopy.add(d.copy());
         }
     }
 
@@ -58,6 +69,8 @@ public class CsvRepository {
     private final File subscriptionFile;
     private final File accountsFile;
     private final File goalsFile;
+    private final File transactionsFile;
+    private final File debtsFile;
     private final File backupDir;
     private final File receiptsDir;
 
@@ -70,6 +83,8 @@ public class CsvRepository {
     private final List<Subscription> subscriptions = new ArrayList<>();
     private final List<WalletAccount> accounts = new ArrayList<>();
     private final List<SavingsGoal> goals = new ArrayList<>();
+    private final List<AccountTransaction> transactions = new ArrayList<>();
+    private final List<DebtEntry> debtEntries = new ArrayList<>();
     private final Deque<UndoSnapshot> undoStack = new ArrayDeque<>();
     private final List<DataChangeListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -88,6 +103,8 @@ public class CsvRepository {
         this.subscriptionFile = new File(this.baseDir, SUBSCRIPTION_FILE_NAME);
         this.accountsFile = new File(this.baseDir, ACCOUNTS_FILE_NAME);
         this.goalsFile = new File(this.baseDir, GOALS_FILE_NAME);
+        this.transactionsFile = new File(this.baseDir, TRANSACTIONS_FILE_NAME);
+        this.debtsFile = new File(this.baseDir, DEBTS_FILE_NAME);
         this.backupDir = new File(this.baseDir, BACKUP_DIR_NAME);
         this.receiptsDir = new File(this.baseDir, RECEIPTS_DIR_NAME);
 
@@ -128,6 +145,16 @@ public class CsvRepository {
             createDefaultGoalsFile();
         }
         loadGoals();
+
+        if (!transactionsFile.exists()) {
+            createDefaultTransactionsFile();
+        }
+        loadTransactions();
+
+        if (!debtsFile.exists()) {
+            createDefaultDebtEntriesFile();
+        }
+        loadDebtEntries();
     }
 
     public synchronized void reloadAllData() {
@@ -138,6 +165,8 @@ public class CsvRepository {
         loadSubscriptions();
         loadAccounts();
         loadGoals();
+        loadTransactions();
+        loadDebtEntries();
         notifyListeners();
     }
 
@@ -214,10 +243,14 @@ public class CsvRepository {
         incomes.clear();
         subscriptions.clear();
         goals.clear();
+        transactions.clear();
+        debtEntries.clear();
         persistBills();
         persistIncomes();
         persistSubscriptions();
         persistGoals();
+        persistTransactions();
+        persistDebtEntries();
         notifyListeners();
     }
 
@@ -363,7 +396,7 @@ public class CsvRepository {
         if (undoStack.size() >= MAX_UNDO_HISTORY) {
             undoStack.removeLast();
         }
-        undoStack.push(new UndoSnapshot(description, bills, accounts));
+        undoStack.push(new UndoSnapshot(description, bills, accounts, transactions, debtEntries));
     }
 
     public synchronized boolean canUndo() {
@@ -379,8 +412,14 @@ public class CsvRepository {
         for (Bill b : snap.billsCopy) bills.add(b.copy());
         accounts.clear();
         for (WalletAccount a : snap.accountsCopy) accounts.add(a.copy());
+        transactions.clear();
+        for (AccountTransaction t : snap.transactionsCopy) transactions.add(t.copy());
+        debtEntries.clear();
+        for (DebtEntry d : snap.debtsCopy) debtEntries.add(d.copy());
         persistBills();
         persistAccounts();
+        persistTransactions();
+        persistDebtEntries();
         notifyListeners();
         return snap.actionDescription;
     }
@@ -451,6 +490,7 @@ public class CsvRepository {
         persistBills();
         if (accountsChanged) {
             persistAccounts();
+            persistTransactions();
         }
         notifyListeners();
     }
@@ -462,6 +502,8 @@ public class CsvRepository {
             WalletAccount oldAcc = getAccountById(oldBill.getAccountId());
             if (oldAcc != null) {
                 oldAcc.setBalance(oldAcc.getBalance() + oldBill.getAmount());
+                recordLedgerEntry(oldAcc, AccountTransaction.TYPE_ADJUST,
+                        "İptal / Değişiklik İadesi: " + oldBill.getTitle(), oldBill.getAmount());
                 changed = true;
             }
         }
@@ -470,6 +512,8 @@ public class CsvRepository {
             WalletAccount newAcc = getAccountById(newBill.getAccountId());
             if (newAcc != null) {
                 newAcc.setBalance(newAcc.getBalance() - newBill.getAmount());
+                recordLedgerEntry(newAcc, AccountTransaction.TYPE_BILL,
+                        newBill.getTitle() + " (" + newBill.getCategory().getDisplayName() + ")", -newBill.getAmount());
                 changed = true;
             }
         }
@@ -485,13 +529,18 @@ public class CsvRepository {
             WalletAccount acc = getAccountById(existing.getAccountId());
             if (acc != null) {
                 acc.setBalance(acc.getBalance() + existing.getAmount());
+                recordLedgerEntry(acc, AccountTransaction.TYPE_ADJUST,
+                        "Silinen Fatura İadesi: " + existing.getTitle(), existing.getAmount());
                 accChanged = true;
             }
         }
         boolean removed = bills.removeIf(b -> b.getId().equals(id));
         if (removed) {
             persistBills();
-            if (accChanged) persistAccounts();
+            if (accChanged) {
+                persistAccounts();
+                persistTransactions();
+            }
             notifyListeners();
         }
         return removed;
@@ -1094,19 +1143,235 @@ public class CsvRepository {
 
     public synchronized double payCreditCardStatement(String cardAccountId, String sourceBankAccountId) {
         WalletAccount card = getAccountById(cardAccountId);
+        if (card == null || !card.isCreditCard()) return 0.0;
+        return payCreditCardStatement(cardAccountId, sourceBankAccountId, card.getCardUsedAmount());
+    }
+
+    public synchronized double payCreditCardStatement(String cardAccountId, String sourceBankAccountId, double payAmount) {
+        WalletAccount card = getAccountById(cardAccountId);
         WalletAccount bank = getAccountById(sourceBankAccountId);
         if (card == null || !card.isCreditCard() || bank == null || bank.isCreditCard()) {
             return 0.0;
         }
         double debt = card.getCardUsedAmount();
-        if (debt <= 0.01) return 0.0;
+        double actualPay = Math.min(debt, Math.max(0.0, payAmount));
+        if (actualPay <= 0.01) return 0.0;
 
         pushUndoSnapshot("Kredi kartı ekstresi ödemesi (" + card.getName() + ") geri alındı");
-        bank.setBalance(bank.getBalance() - debt);
-        card.setBalance(card.getLimit());
+        bank.setBalance(bank.getBalance() - actualPay);
+        card.setBalance(Math.min(card.getLimit(), card.getBalance() + actualPay));
+
+        String modeTag = (actualPay + 0.05 >= debt) ? "Tam Ekstre Ödemesi" : "Kısmi / Asgari Ekstre Ödemesi";
+        recordLedgerEntry(bank, AccountTransaction.TYPE_CARD_PAY,
+                card.getName() + " — " + modeTag, -actualPay);
+        recordLedgerEntry(card, AccountTransaction.TYPE_CARD_PAY,
+                bank.getName() + " hesabından " + modeTag, actualPay);
+
         persistAccounts();
+        persistTransactions();
         notifyListeners();
-        return debt;
+        return actualPay;
+    }
+
+    // --- ACCOUNT TRANSACTIONS LEDGER (hesap_hareketleri.csv) ---
+
+    private void recordLedgerEntry(WalletAccount account, String type, String desc, double amount) {
+        if (account == null) return;
+        AccountTransaction tx = new AccountTransaction(
+                null, LocalDateTime.now(), account.getId(), account.getName(),
+                type, desc, amount, account.getBalance()
+        );
+        transactions.add(0, tx);
+    }
+
+    public synchronized void recordIncomeToAccount(Income income, String accountId) {
+        if (income == null) return;
+        saveIncome(income);
+        WalletAccount target = (accountId != null && !accountId.isEmpty()) ? getAccountById(accountId) : getDefaultBankAccount();
+        if (target != null && !target.isCreditCard() && Income.STATUS_RECEIVED.equals(income.getStatus())) {
+            pushUndoSnapshot("Gelir girişi (" + income.getSource() + ") geri alındı");
+            target.setBalance(target.getBalance() + income.getAmount());
+            recordLedgerEntry(target, AccountTransaction.TYPE_INCOME, income.getSource() + " (" + income.getMonth() + ")", income.getAmount());
+            persistAccounts();
+            persistTransactions();
+            notifyListeners();
+        }
+    }
+
+    public synchronized List<AccountTransaction> getTransactions() {
+        return new ArrayList<>(transactions);
+    }
+
+    public synchronized List<AccountTransaction> getTransactionsForAccount(String accountId) {
+        List<AccountTransaction> res = new ArrayList<>();
+        for (AccountTransaction tx : transactions) {
+            if (accountId == null || accountId.equals(tx.getAccountId())) {
+                res.add(tx);
+            }
+        }
+        return res;
+    }
+
+    public synchronized void loadTransactions() {
+        transactions.clear();
+        if (!transactionsFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(transactionsFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("HesapID") && line.contains("IslemTuru"))) continue;
+                AccountTransaction tx = AccountTransaction.fromCsvLine(line);
+                if (tx != null) transactions.add(tx);
+            }
+        } catch (IOException e) {
+            System.err.println("Hesap hareketleri yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistTransactions() {
+        List<String> lines = new ArrayList<>(transactions.size());
+        for (AccountTransaction tx : transactions) lines.add(tx.toCsvLine());
+        try {
+            writeLinesAtomically(transactionsFile, TRANSACTIONS_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Hesap hareketleri kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultTransactionsFile() {
+        transactions.clear();
+        LocalDateTime now = LocalDateTime.now();
+        transactions.add(new AccountTransaction("HRK-001", now.minusDays(8), "HSP-MAAS", "Maaş Hesabı (Vadesiz)",
+                AccountTransaction.TYPE_INCOME, "Maaş Geliri Girişi", 42500.00, 48850.00));
+        transactions.add(new AccountTransaction("HRK-002", now.minusDays(7), "HSP-MAAS", "Maaş Hesabı (Vadesiz)",
+                AccountTransaction.TYPE_BILL, "Konut Kirası (Kira)", -18500.00, 30350.00));
+        transactions.add(new AccountTransaction("HRK-003", now.minusDays(5), "HSP-MAAS", "Maaş Hesabı (Vadesiz)",
+                AccountTransaction.TYPE_BILL, "Site Yönetim Aidatı (Diğer)", -1250.00, 29100.00));
+        transactions.add(new AccountTransaction("HRK-004", now.minusDays(3), "HSP-MAAS", "Maaş Hesabı (Vadesiz)",
+                AccountTransaction.TYPE_BILL, "TurkNet GigaFiber 1000 (İnternet)", -599.90, 28500.10));
+        transactions.add(new AccountTransaction("HRK-005", now.minusDays(2), "HSP-KART", "Bonus / Kredi Kartı",
+                AccountTransaction.TYPE_BILL, "Dönem İçi Market & Fatura Harcamaları", -7500.00, 42500.00));
+        persistTransactions();
+    }
+
+    // --- DEBT & RECEIVABLES LEDGER (borc_alacak.csv) ---
+
+    public synchronized List<DebtEntry> getDebtEntries() {
+        return new ArrayList<>(debtEntries);
+    }
+
+    public synchronized void saveDebtEntry(DebtEntry entry) {
+        if (entry == null) return;
+        int idx = -1;
+        for (int i = 0; i < debtEntries.size(); i++) {
+            if (debtEntries.get(i).getId().equals(entry.getId())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) debtEntries.set(idx, entry);
+        else debtEntries.add(0, entry);
+        persistDebtEntries();
+        notifyListeners();
+    }
+
+    public synchronized boolean deleteDebtEntry(String id) {
+        boolean removed = debtEntries.removeIf(d -> d.getId().equals(id));
+        if (removed) {
+            persistDebtEntries();
+            notifyListeners();
+        }
+        return removed;
+    }
+
+    public synchronized void recordSharedBillReceivable(Bill bill, String personName) {
+        if (bill == null || bill.getSplitCount() <= 1) return;
+        String cleanPerson = (personName != null && !personName.trim().isEmpty())
+                ? personName.trim()
+                : "Ortak Kişi";
+        double otherShare = bill.getAmount() * (bill.getSplitCount() - 1);
+        DebtEntry existing = null;
+        for (DebtEntry d : debtEntries) {
+            if (bill.getId().equals(d.getRelatedBillId())) {
+                existing = d;
+                break;
+            }
+        }
+        if (existing != null) {
+            existing.setPersonName(cleanPerson);
+            existing.setAmount(otherShare);
+            existing.setDueDate(bill.getDueDate());
+            existing.setDescription(bill.getTitle() + " (" + bill.getSplitCount() + " kişilik paylaşım)");
+        } else {
+            debtEntries.add(0, new DebtEntry(null, cleanPerson, DebtEntry.TYPE_RECEIVABLE,
+                    bill.getTitle() + " (" + bill.getSplitCount() + " kişilik paylaşım)",
+                    otherShare, bill.getDueDate(), DebtEntry.STATUS_PENDING, bill.getId()));
+        }
+        persistDebtEntries();
+        notifyListeners();
+    }
+
+    public synchronized boolean settleDebtEntry(String debtId, String accountId) {
+        DebtEntry target = null;
+        for (DebtEntry d : debtEntries) {
+            if (d.getId().equals(debtId)) {
+                target = d;
+                break;
+            }
+        }
+        if (target == null || target.isSettled()) return false;
+        WalletAccount acc = (accountId != null && !accountId.isEmpty()) ? getAccountById(accountId) : getDefaultBankAccount();
+
+        pushUndoSnapshot((target.isReceivable() ? "Alacak tahsilatı (" : "Borç ödemesi (") + target.getPersonName() + ") geri alındı");
+        target.setStatus(DebtEntry.STATUS_SETTLED);
+
+        if (acc != null) {
+            double delta = target.isReceivable() ? target.getAmount() : -target.getAmount();
+            acc.setBalance(acc.getBalance() + delta);
+            recordLedgerEntry(acc,
+                    target.isReceivable() ? AccountTransaction.TYPE_DEBT_IN : AccountTransaction.TYPE_DEBT_OUT,
+                    target.getPersonName() + " — " + target.getDescription(),
+                    delta);
+            persistAccounts();
+            persistTransactions();
+        }
+        persistDebtEntries();
+        notifyListeners();
+        return true;
+    }
+
+    public synchronized void loadDebtEntries() {
+        debtEntries.clear();
+        if (!debtsFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(debtsFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("KisiAdi") && line.contains("Tutar"))) continue;
+                DebtEntry d = DebtEntry.fromCsvLine(line);
+                if (d != null) debtEntries.add(d);
+            }
+        } catch (IOException e) {
+            System.err.println("Borç/Alacak defteri yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistDebtEntries() {
+        List<String> lines = new ArrayList<>(debtEntries.size());
+        for (DebtEntry d : debtEntries) lines.add(d.toCsvLine());
+        try {
+            writeLinesAtomically(debtsFile, DEBTS_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Borç/Alacak defteri kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultDebtEntriesFile() {
+        debtEntries.clear();
+        LocalDate now = LocalDate.now();
+        debtEntries.add(new DebtEntry("BRL-001", "Ahmet (Ev Arkadaşı)", DebtEntry.TYPE_RECEIVABLE,
+                "TurkNet & Elektrik Ortak Fatura Payı", 725.00, now.plusDays(4), DebtEntry.STATUS_PENDING, ""));
+        debtEntries.add(new DebtEntry("BRL-002", "Mehmet", DebtEntry.TYPE_PAYABLE,
+                "Ortak Apartman Temizlik Gideri", 300.00, now.plusDays(6), DebtEntry.STATUS_PENDING, ""));
+        persistDebtEntries();
     }
 
     // --- SAVINGS GOALS OPERATIONS (hedefler.csv) ---

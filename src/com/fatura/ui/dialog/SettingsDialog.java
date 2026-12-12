@@ -82,10 +82,14 @@ public class SettingsDialog extends JDialog {
         tPin.addActionListener(e -> switchTab("PIN", tPin, tAcc, tBkp, tPin, tFx));
         tFx.addActionListener(e -> switchTab("FX", tFx, tAcc, tBkp, tPin, tFx));
 
+        ModernButton btnDebtLedger = new ModernButton("Borç / Alacak", ModernButton.Style.GHOST, VectorIcon.Type.COPY);
+        btnDebtLedger.addActionListener(e -> new DebtLedgerDialog(getOwner(), repository).showModal());
+
         navTabs.add(tAcc);
         navTabs.add(tBkp);
         navTabs.add(tPin);
         navTabs.add(tFx);
+        navTabs.add(btnDebtLedger);
         header.add(navTabs, BorderLayout.SOUTH);
         shell.add(header, BorderLayout.NORTH);
 
@@ -238,8 +242,23 @@ public class SettingsDialog extends JDialog {
                 leftStack.add(lSub);
             }
 
-            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
             right.setOpaque(false);
+
+            ModernButton btnLedger = new ModernButton("Hareketler", ModernButton.Style.GHOST, VectorIcon.Type.BILLS);
+            btnLedger.setFont(Theme.FONT_SMALL_BOLD);
+            btnLedger.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
+            btnLedger.addActionListener(e -> new AccountLedgerDialog(getOwner(), acc, repository).showModal());
+            right.add(btnLedger);
+
+            leftStack.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            leftStack.setToolTipText("Hesap hareketlerini görüntülemek için tıklayın");
+            leftStack.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    new AccountLedgerDialog(getOwner(), acc, repository).showModal();
+                }
+            });
 
             if (acc.isCreditCard() && acc.getCardUsedAmount() > 0.01) {
                 ModernButton btnPayStmt = new ModernButton("Kart Ekstresi Öde", ModernButton.Style.PRIMARY, VectorIcon.Type.CARD);
@@ -272,30 +291,27 @@ public class SettingsDialog extends JDialog {
     }
 
     private void onPayCreditCardStatement(WalletAccount cardAcc) {
-        List<WalletAccount> bankSources = new ArrayList<>();
+        boolean hasBank = false;
         for (WalletAccount a : repository.getAccounts()) {
-            if (!a.isCreditCard() && !a.getId().equals(cardAcc.getId())) {
-                bankSources.add(a);
+            if (!a.isCreditCard()) {
+                hasBank = true;
+                break;
             }
         }
-        if (bankSources.isEmpty()) {
+        if (!hasBank) {
             ModernMessageDialog.show((Frame) getOwner(), "Kaynak Hesap Yok",
                     "Kredi kartı ekstresini ödemek için önce vadesiz banka veya nakit hesabı tanımlayın.",
                     ModernMessageDialog.Type.WARNING);
             return;
         }
-        WalletAccount source = bankSources.get(0);
-        if (ModernConfirmDialog.show((Frame) getOwner(), "Kart Ekstresi Öde",
-                String.format("'%s' güncel dönem borcu (%s), '%s' hesabından ödensin mi? (Ctrl+Z ile geri alınabilir)",
-                        cardAcc.getName(), Theme.displayCurrency(cardAcc.getCardUsedAmount()), source.getName()),
-                "Ekstreyi Öde", ModernButton.Style.SUCCESS)) {
-            double paid = repository.payCreditCardStatement(cardAcc.getId(), source.getId());
-            refreshAccounts();
-            if (getOwner() != null && paid > 0) {
-                ToastManager.show(getOwner(), "Ekstre Ödendi",
-                        cardAcc.getName() + " borcu (" + Theme.displayCurrency(paid) + ") kapatıldı.",
-                        ToastManager.ToastType.SUCCESS);
-            }
+        CreditCardPayDialog payDlg = new CreditCardPayDialog(getOwner(), cardAcc, repository);
+        payDlg.showModal();
+        refreshAccounts();
+        double paid = payDlg.getPaidAmountResult();
+        if (getOwner() != null && paid > 0) {
+            ToastManager.show(getOwner(), "Ekstre Ödendi",
+                    cardAcc.getName() + " için " + Theme.displayCurrency(paid) + " ödendi (Hareket defterine işlendi).",
+                    ToastManager.ToastType.SUCCESS);
         }
     }
 

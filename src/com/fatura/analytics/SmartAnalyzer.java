@@ -314,6 +314,74 @@ public class SmartAnalyzer {
         return remainingDiscretionary / remainingDays;
     }
 
+    /**
+     * Financial Runway (Months) = Liquid Bank+Cash Balances / Average Essential Monthly Expenses.
+     */
+    public double getFinancialRunwayMonths() {
+        double liquid = getTotalBankAndCashBalance();
+        if (liquid <= 0) return 0.0;
+        YearMonth curr = getCurrentYearMonth();
+        double monthCost = getSpendingForPeriod(curr);
+        if (monthCost <= 0) {
+            ProjectionResult proj = calculateMonthEndProjection(curr);
+            monthCost = proj.projectedTotal;
+        }
+        if (monthCost <= 0) return 0.0;
+        return liquid / monthCost;
+    }
+
+    public int getFinancialRunwayDays() {
+        return (int) Math.round(getFinancialRunwayMonths() * 30.0);
+    }
+
+    public static class BudgetRuleBreakdown {
+        public final double needsPct;   // 50% target (Kira, Elektrik, Su, Doğalgaz)
+        public final double wantsPct;   // 30% target (İnternet, Telefon, Diğer)
+        public final double savingsPct; // 20% target (Gelir - Gider)
+
+        public BudgetRuleBreakdown(double needsPct, double wantsPct, double savingsPct) {
+            this.needsPct = needsPct;
+            this.wantsPct = wantsPct;
+            this.savingsPct = savingsPct;
+        }
+    }
+
+    public BudgetRuleBreakdown getBudgetRuleBreakdown(YearMonth period) {
+        double income = getIncomeForPeriod(period);
+        Map<Category, Double> cats = getCategorySpendingForPeriod(period);
+        double needs = cats.getOrDefault(Category.KIRA, 0.0)
+                + cats.getOrDefault(Category.ELEKTRIK, 0.0)
+                + cats.getOrDefault(Category.SU, 0.0)
+                + cats.getOrDefault(Category.DOGALGAZ, 0.0);
+        double wants = cats.getOrDefault(Category.INTERNET, 0.0)
+                + cats.getOrDefault(Category.TELEFON, 0.0)
+                + cats.getOrDefault(Category.DIGER, 0.0);
+
+        double base = (income > 0) ? income : (needs + wants);
+        if (base <= 0) return new BudgetRuleBreakdown(0, 0, 0);
+
+        double needsPct = (needs / base) * 100.0;
+        double wantsPct = (wants / base) * 100.0;
+        double savPct = (income > 0) ? ((income - needs - wants) / income) * 100.0 : 0.0;
+        return new BudgetRuleBreakdown(needsPct, wantsPct, savPct);
+    }
+
+    public double getTotalPendingReceivables() {
+        double sum = 0.0;
+        for (com.fatura.model.DebtEntry d : repository.getDebtEntries()) {
+            if (!d.isSettled() && d.isReceivable()) sum += d.getAmount();
+        }
+        return sum;
+    }
+
+    public double getTotalPendingPayables() {
+        double sum = 0.0;
+        for (com.fatura.model.DebtEntry d : repository.getDebtEntries()) {
+            if (!d.isSettled() && !d.isReceivable()) sum += d.getAmount();
+        }
+        return sum;
+    }
+
     public double getAnnualSubscriptionCost() {
         double monthlySum = 0.0;
         com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
@@ -688,6 +756,26 @@ public class SmartAnalyzer {
                         Theme.formatCurrency(status.getRemaining())
                 );
                 insights.add(new Insight(Insight.Type.BUDGET_WARNING, Insight.Severity.WARNING, title, msg, status.getCategory()));
+            }
+        }
+
+        // 3b. TIERED TARIFF CONSUMPTION CHECKS (240 kWh Electric / 15 m3 Water)
+        for (Bill b : getBillsForPeriod(activeMonth)) {
+            if (b.getCategory() == Category.ELEKTRIK && b.getConsumptionAmount() > 240.0) {
+                double excess = b.getConsumptionAmount() - 240.0;
+                String title = String.format(Theme.TR_LOCALE,
+                        "Kademeli Elektrik Tarifesi Aşıldı (%.0f kWh > 240 kWh)", b.getConsumptionAmount());
+                String msg = String.format(Theme.TR_LOCALE,
+                        "'%s' faturanızda tüketim 240 kWh günlük 8 kWh düşük kademe sınırını %.0f kWh aştı. Yüksek tarifeye girmemek için tüketimi eşik altında tutmak aylık ortalama %s ek tasarruf sağlar.",
+                        b.getTitle(), excess, Theme.formatCurrency(b.getAmount() * 0.18));
+                insights.add(new Insight(Insight.Type.BUDGET_WARNING, Insight.Severity.WARNING, title, msg, Category.ELEKTRIK));
+            } else if (b.getCategory() == Category.SU && b.getConsumptionAmount() >= 15.0) {
+                String title = String.format(Theme.TR_LOCALE,
+                        "Kademeli Su Tarifesi Eşiği (%.0f m³)", b.getConsumptionAmount());
+                String msg = String.format(Theme.TR_LOCALE,
+                        "'%s' su tüketiminiz 15 m³ üst kademe sınırına ulaştı. Tasarruflu perlatör ve kısa programlı yıkama ile üst kademe birim farkından kaçınabilirsiniz.",
+                        b.getTitle());
+                insights.add(new Insight(Insight.Type.SAVINGS_TIP, Insight.Severity.INFO, title, msg, Category.SU));
             }
         }
 

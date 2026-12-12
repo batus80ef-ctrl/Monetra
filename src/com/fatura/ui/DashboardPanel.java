@@ -33,6 +33,7 @@ public class DashboardPanel extends JPanel {
     private JLabel lblMonthlyIncomeVal;
     private JLabel lblNetCashVal;
     private JLabel lblSafeDailyVal;
+    private JLabel lblRunwayVal;
     private JLabel lblTotalAssetsVal;
     private JLabel lblCardUsageVal;
     private ModernButton btnFxRates;
@@ -122,7 +123,7 @@ public class DashboardPanel extends JPanel {
             BillDialog dialog = new BillDialog(ownerFrame, null, repository);
             dialog.showModal();
             if (dialog.isConfirmed() && dialog.getResultBill() != null) {
-                repository.saveBill(dialog.getResultBill());
+                BillDialog.persistBillAndSplit(repository, dialog);
                 ToastManager.show(this, "Fatura Kaydedildi",
                         "'" + dialog.getResultBill().getTitle() + "' eklendi.",
                         ToastManager.ToastType.SUCCESS);
@@ -162,19 +163,21 @@ public class DashboardPanel extends JPanel {
         cashflowStrip.setCornerRadius(14);
         cashflowStrip.setHoverEnabled(true);
         cashflowStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-        cashflowStrip.setPreferredSize(new Dimension(0, 46));
-        cashflowStrip.setLayout(new GridLayout(1, 5, 10, 0));
+        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+        cashflowStrip.setPreferredSize(new Dimension(0, 52));
+        cashflowStrip.setLayout(new GridLayout(1, 6, 8, 0));
 
         lblMonthlyIncomeVal = new JLabel(Theme.displayCurrency(0.0));
         lblNetCashVal = new JLabel(Theme.displayCurrency(0.0));
         lblSafeDailyVal = new JLabel(Theme.displayCurrency(0.0));
+        lblRunwayVal = new JLabel("0,0 Ay");
         lblTotalAssetsVal = new JLabel(Theme.displayCurrency(0.0));
         lblCardUsageVal = new JLabel(Theme.displayCurrency(0.0));
 
         cashflowStrip.add(buildCashflowCell("Gelir", lblMonthlyIncomeVal, Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET));
         cashflowStrip.add(buildCashflowCell("Net (%0,0)", lblNetCashVal, Theme.ACCENT_GREEN, VectorIcon.Type.SAVINGS));
         cashflowStrip.add(buildCashflowCell("Günlük Limit", lblSafeDailyVal, Theme.PRIMARY_BLUE, VectorIcon.Type.FORECAST));
+        cashflowStrip.add(buildCashflowCell("Dayanma (Runway)", lblRunwayVal, Theme.ACCENT_GREEN, VectorIcon.Type.HEALTH));
         cashflowStrip.add(buildCashflowCell("Hesap Varlığı", lblTotalAssetsVal, Theme.ACCENT_GREEN, VectorIcon.Type.WALLET));
         cashflowStrip.add(buildCashflowCell("Kart Borcu", lblCardUsageVal, Theme.ACCENT_WARNING, VectorIcon.Type.CARD));
 
@@ -192,7 +195,7 @@ public class DashboardPanel extends JPanel {
         chartPanel = new CustomChartPanel(analyzer);
         chartPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         chartPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 310));
-        chartPanel.setPreferredSize(new Dimension(0, 296));
+        chartPanel.setPreferredSize(new Dimension(0, 286));
         contentContainer.add(chartPanel);
 
         JScrollPane scrollPane = new JScrollPane(
@@ -334,6 +337,15 @@ public class DashboardPanel extends JPanel {
         lblSafeDailyVal.setText(Theme.displayCurrency(safeDaily));
         lblSafeDailyVal.setForeground(safeDaily > 0 ? Theme.PRIMARY_BLUE : Theme.ACCENT_DANGER);
 
+        double runwayMonths = analyzer.getFinancialRunwayMonths();
+        int runwayDays = analyzer.getFinancialRunwayDays();
+        SmartAnalyzer.BudgetRuleBreakdown rule = analyzer.getBudgetRuleBreakdown(selectedPeriod);
+        lblRunwayVal.setText(String.format(Theme.TR_LOCALE, "%.1f Ay (%d g)", runwayMonths, runwayDays));
+        lblRunwayVal.setForeground(runwayMonths >= 2.0 ? Theme.ACCENT_GREEN : (runwayMonths >= 1.0 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER));
+        lblRunwayVal.setToolTipText(String.format(Theme.TR_LOCALE,
+                "50/30/20 Dengesi — İhtiyaç: %%%.0f | İstek: %%%.0f | Tasarruf: %%%.0f",
+                rule.needsPct, rule.wantsPct, rule.savingsPct));
+
         lblTotalAssetsVal.setText(Theme.displayCurrency(bankAssets));
         lblTotalAssetsVal.setForeground(bankAssets >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
 
@@ -377,17 +389,20 @@ public class DashboardPanel extends JPanel {
     private JPanel buildCashflowCell(String title, JLabel valLabel, Color accent, VectorIcon.Type iconType) {
         JPanel cell = new JPanel(new BorderLayout(8, 0));
         cell.setOpaque(false);
-        cell.add(VectorIcons.createAccentBadge(iconType, accent, 24), BorderLayout.WEST);
+        JPanel iconWrap = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 5));
+        iconWrap.setOpaque(false);
+        iconWrap.add(VectorIcons.createAccentBadge(iconType, accent, 24));
+        cell.add(iconWrap, BorderLayout.WEST);
 
-        JPanel mid = new JPanel(new BorderLayout(4, 0));
+        JPanel mid = new JPanel(new GridLayout(2, 1, 0, 1));
         mid.setOpaque(false);
         JLabel lblTitle = new JLabel(title);
-        lblTitle.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        lblTitle.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         valLabel.setFont(Theme.FONT_BODY_BOLD);
-        valLabel.setHorizontalAlignment(SwingConstants.RIGHT);
-        mid.add(lblTitle, BorderLayout.WEST);
-        mid.add(valLabel, BorderLayout.EAST);
+        valLabel.setHorizontalAlignment(SwingConstants.LEFT);
+        mid.add(lblTitle);
+        mid.add(valLabel);
         cell.add(mid, BorderLayout.CENTER);
         return cell;
     }

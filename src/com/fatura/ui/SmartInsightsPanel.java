@@ -241,7 +241,10 @@ public class SmartInsightsPanel extends JPanel {
         mg.insets = new Insets(0, 8, 0, 0);
         middleTwoCol.add(subInflationCard, mg);
 
-        addRowComponent(middleTwoCol, 12);
+        addRowComponent(middleTwoCol, 10);
+
+        // 4. CRISIS STRESS TEST (%0-%50 INFLATION SHOCK) & 50/30/20 BALANCE BAR
+        addRowComponent(createCrisisAndRuleStrip(currentMonth), 12);
 
         // 2. DYNAMIC DATA-DRIVEN INSIGHTS
         List<Insight> insights = analyzer.generateInsightsForPeriod(currentMonth);
@@ -430,6 +433,108 @@ public class SmartInsightsPanel extends JPanel {
 
         card.add(metricsCol, BorderLayout.CENTER);
         return card;
+    }
+
+    private GlassCard createCrisisAndRuleStrip(YearMonth currentMonth) {
+        GlassCard card = new GlassCard(14);
+        card.setCornerRadius(16);
+        card.setHoverEnabled(true);
+        card.setLayout(new BorderLayout(0, 8));
+
+        double baseSpent = analyzer.getSpendingForPeriod(currentMonth);
+        double income = analyzer.getIncomeForPeriod(currentMonth);
+        double liquid = analyzer.getTotalBankAndCashBalance();
+        SmartAnalyzer.BudgetRuleBreakdown rule = analyzer.getBudgetRuleBreakdown(currentMonth);
+
+        JPanel topRow = new JPanel(new BorderLayout(10, 0));
+        topRow.setOpaque(false);
+        JPanel titleLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        titleLeft.setOpaque(false);
+        titleLeft.add(VectorIcons.createAccentBadge(VectorIcon.Type.WARNING, Theme.ACCENT_DANGER, 24));
+        JLabel lTitle = new JLabel("Kriz & Enflasyon Stres Testi (%0 – %50 Zam Simülasyonu)");
+        lTitle.setFont(Theme.FONT_BODY_BOLD);
+        lTitle.setForeground(Theme.TEXT_PRIMARY);
+        titleLeft.add(lTitle);
+        topRow.add(titleLeft, BorderLayout.WEST);
+
+        JLabel lRule = new JLabel(String.format(Theme.TR_LOCALE,
+                "50/30/20 Dengesi  •  İhtiyaç: %%%.0f (Hedef %%50)  •  İstek: %%%.0f (Hedef %%30)  •  Tasarruf: %%%.0f (Hedef %%20)",
+                rule.needsPct, rule.wantsPct, rule.savingsPct));
+        lRule.setFont(Theme.FONT_SMALL_BOLD);
+        lRule.setForeground(Theme.PRIMARY_BLUE);
+        topRow.add(lRule, BorderLayout.EAST);
+        card.add(topRow, BorderLayout.NORTH);
+
+        JPanel bodyGrid = new JPanel(new GridBagLayout());
+        bodyGrid.setOpaque(false);
+        GridBagConstraints bg = new GridBagConstraints();
+        bg.fill = GridBagConstraints.HORIZONTAL;
+        bg.gridy = 0;
+
+        JSlider sldShock = new JSlider(0, 50, 0);
+        sldShock.setOpaque(false);
+        sldShock.setFocusable(false);
+        sldShock.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        sldShock.setUI(new SavingsSimulatorPanel.MacSliderUI(sldShock, Theme.ACCENT_DANGER));
+
+        JLabel lblShockPct = new JLabel("%0 Zam");
+        lblShockPct.setFont(Theme.FONT_BODY_BOLD);
+        lblShockPct.setForeground(Theme.ACCENT_WARNING);
+        lblShockPct.setPreferredSize(new Dimension(76, 26));
+
+        JLabel lblShockedCost = new JLabel(Theme.displayCurrency(baseSpent));
+        lblShockedCost.setFont(Theme.FONT_BODY_BOLD);
+        lblShockedCost.setForeground(Theme.TEXT_PRIMARY);
+
+        JLabel lblShockedNet = new JLabel(Theme.displayCurrency(income - baseSpent));
+        lblShockedNet.setFont(Theme.FONT_BODY_BOLD);
+        lblShockedNet.setForeground((income - baseSpent) >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+
+        JLabel lblShockedRunway = new JLabel(String.format(Theme.TR_LOCALE, "%.1f Ay", analyzer.getFinancialRunwayMonths()));
+        lblShockedRunway.setFont(Theme.FONT_BODY_BOLD);
+        lblShockedRunway.setForeground(Theme.PRIMARY_BLUE);
+
+        sldShock.addChangeListener(e -> {
+            int pct = sldShock.getValue();
+            double stressedSpent = baseSpent * (1.0 + pct / 100.0);
+            double stressedNet = income - stressedSpent;
+            double stressedRunway = (stressedSpent > 0 && liquid > 0) ? (liquid / stressedSpent) : 0.0;
+
+            lblShockPct.setText("%" + pct + " Zam");
+            lblShockPct.setForeground(pct >= 30 ? Theme.ACCENT_DANGER : (pct > 0 ? Theme.ACCENT_WARNING : Theme.TEXT_MUTED));
+            lblShockedCost.setText(Theme.displayCurrency(stressedSpent));
+            lblShockedNet.setText((stressedNet >= 0 && !Theme.isPrivacyMode() ? "+" : "") + Theme.displayCurrency(stressedNet));
+            lblShockedNet.setForeground(stressedNet >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+            lblShockedRunway.setText(String.format(Theme.TR_LOCALE, "%.1f Ay (%d g)", stressedRunway, (int) Math.round(stressedRunway * 30.0)));
+            lblShockedRunway.setForeground(stressedRunway >= 2.0 ? Theme.ACCENT_GREEN : Theme.ACCENT_WARNING);
+        });
+
+        bg.gridx = 0; bg.weightx = 0.38; bg.insets = new Insets(0, 0, 0, 8);
+        bodyGrid.add(sldShock, bg);
+        bg.gridx = 1; bg.weightx = 0.08;
+        bodyGrid.add(lblShockPct, bg);
+
+        JPanel metrics = new JPanel(new GridLayout(1, 3, 12, 0));
+        metrics.setOpaque(false);
+        metrics.add(buildCrisisCell("Zamlı Aylık Gider", lblShockedCost));
+        metrics.add(buildCrisisCell("Yeni Aylık Net Nakit", lblShockedNet));
+        metrics.add(buildCrisisCell("Dayanma Süresi (Runway)", lblShockedRunway));
+        bg.gridx = 2; bg.weightx = 0.54; bg.insets = new Insets(0, 8, 0, 0);
+        bodyGrid.add(metrics, bg);
+
+        card.add(bodyGrid, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel buildCrisisCell(String label, JLabel val) {
+        JPanel p = new JPanel(new GridLayout(2, 1, 0, 1));
+        p.setOpaque(false);
+        JLabel l = new JLabel(label);
+        l.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+        l.setForeground(Theme.TEXT_MUTED);
+        p.add(l);
+        p.add(val);
+        return p;
     }
 
     private JPanel buildSubStatBox(String label, String value, String note, Color accent) {

@@ -29,6 +29,7 @@ public class SpotlightDialog extends JDialog {
         void onExportCsv();
         void onExportHtmlStatement();
         void onOpenSettings();
+        void onOpenDebtLedger();
         void onTogglePrivacy();
         void onFilterSmartQuery(String query);
         void onNavigate(String viewKey);
@@ -280,6 +281,15 @@ public class SpotlightDialog extends JDialog {
                     VectorIcon.Type.CARD,
                     () -> handler.onFilterSmartQuery("kart")
             ));
+        } else if ("alacak".equals(q) || "borç".equals(q) || "borc".equals(q)) {
+            listModel.addElement(new SpotlightEntry(
+                    "Kişi Bazlı Borç & Alacak Defterini Aç",
+                    "Ortak fatura alacaklarını ve kişisel borçları yönet",
+                    "Defter",
+                    Theme.ACCENT_GREEN,
+                    VectorIcon.Type.WALLET,
+                    handler::onOpenDebtLedger
+            ));
         }
 
         List<SpotlightEntry> commands = buildCommandEntries();
@@ -327,7 +337,8 @@ public class SpotlightDialog extends JDialog {
         list.add(new SpotlightEntry("Aylık Gelir Tanımla", "Gelirler penceresini aç ve net nakit akışını güncelle", "Komut", Theme.ACCENT_GREEN, VectorIcon.Type.WALLET, handler::onNewIncome));
         list.add(new SpotlightEntry("Abonelik & Sabit Ödeme Yöneticisi", "Düzenli ödemeleri yönet ve seçilen aya aktar", "Komut", Theme.ACCENT_PURPLE, VectorIcon.Type.CALENDAR, handler::onCopyFixedBills));
         list.add(new SpotlightEntry("Aylık Ekstre (PDF / HTML)", "Yazdırılabilir aylık finansal özet ekstresi üret", "Rapor", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, handler::onExportHtmlStatement));
-        list.add(new SpotlightEntry("Ayarlar & Yedek Merkezi", "Hesaplar, yedek geri yükleme, PIN kilidi ve kur ayarları", "Ayarlar", Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET, handler::onOpenSettings));
+        list.add(new SpotlightEntry("Borç & Alacak Defteri (alacak)", "Kişi bazlı alacakları tahsil et veya yeni kayıt ekle", "Defter", Theme.ACCENT_GREEN, VectorIcon.Type.WALLET, handler::onOpenDebtLedger));
+        list.add(new SpotlightEntry("Ayarlar & Yedek Merkezi", "Hesaplar, hareket defteri, .monetra yedek ve PIN kilidi", "Ayarlar", Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET, handler::onOpenSettings));
         list.add(new SpotlightEntry("Banka Ekstresi Akıllı İçe Aktar (Ctrl+I)", "Banka CSV veya internet bankacılığı satırlarını içe aktar", "Komut", Theme.PRIMARY_BLUE, VectorIcon.Type.IMPORT, handler::onImportCsv));
         list.add(new SpotlightEntry("Gizlilik Modunu Aç / Kapat (Ctrl+H)", "Ekrandaki tüm tutarları maskele veya görünür yap", "Gizlilik", Theme.ACCENT_WARNING, VectorIcon.Type.EYE, handler::onTogglePrivacy));
         list.add(new SpotlightEntry("CSV Dışa Aktar / Rapor Al", "Tüm faturaları Excel uyumlu CSV olarak kaydet", "Komut", Theme.ACCENT_GREEN, VectorIcon.Type.EXPORT, handler::onExportCsv));

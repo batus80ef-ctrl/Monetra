@@ -1,0 +1,6 @@
+﻿ID;TarihSaat;HesapID;HesapAdi;IslemTuru;Aciklama;Tutar;YeniBakiye
+HRK-001;2026-12-04 16:53;HSP-MAAS;Maaş Hesabı (Vadesiz);Gelir Girişi;Maaş Geliri Girişi;42500,00;48850,00
+HRK-002;2026-12-05 16:53;HSP-MAAS;Maaş Hesabı (Vadesiz);Fatura Ödemesi;Konut Kirası (Kira);-18500,00;30350,00
+HRK-003;2026-12-07 16:53;HSP-MAAS;Maaş Hesabı (Vadesiz);Fatura Ödemesi;Site Yönetim Aidatı (Diğer);-1250,00;29100,00
+HRK-004;2026-12-09 16:53;HSP-MAAS;Maaş Hesabı (Vadesiz);Fatura Ödemesi;TurkNet GigaFiber 1000 (İnternet);-599,90;28500,10
+HRK-005;2026-12-10 16:53;HSP-KART;Bonus / Kredi Kartı;Fatura Ödemesi;Dönem İçi Market & Fatura Harcamaları;-7500,00;42500,00

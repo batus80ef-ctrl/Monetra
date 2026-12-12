@@ -20,13 +20,13 @@
 
 ### Öne Çıkan Özellikler
 
-- **Özel macOS Pencere Tasarımı, Gizlilik & Hızlı Komutlar:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve koyu capsule kaydırma çubukları.
-- **Genel Bakış, Nakit Açığı & Safe-to-Spend (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (Safe-to-Spend)**, **Nakit Açığı Uyarısı (Cash-Flow Runway)**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
-- **Sürükle-Bırak Dekont Okuyucu & Banka Ekstresi İçe Aktarımı (`Ctrl+I`):** Pencere üzerine `.pdf` (`FlateDecode` destekli) veya `.png/.jpg` (Windows yerleşik OCR) faturanızı sürükleyip bırakın; alanlar otomatik dolar ve belge `dekontlar/` klasörüne eklenir. İnternet bankacılığı satırlarını veya CSV ekstrelerini mükerrer kontrolüyle tek tıkla içeri alın.
-- **Fatura Yönetimi, Ortak Bölüştürücü, Ödeme Takvimi & Sağ Tık Menüsü:** `Tablo Görünümü | Ödeme Takvimi` geçişi, 7 sütunlu `Graphics2D` takvim, 1–4 kişilik **Ortak Fatura Bölüştürücü** ve panoya paylaşım özeti kopyalama, 7 öğeli sağ tık bağlam menüsü, `Ctrl+Z` geri al ve yazdırılabilir **Aylık Ekstre (PDF / HTML)**.
-- **Akıllı Analiz, Hedef Kumbarası (`hedefler.csv`) & Tasarruf Simülatörü:** Kategori tabanlı ay sonu projeksiyonu, 0–100 **Finansal Sağlık Skoru** kadranı, `kWh`/`m³` tüketim vs. tarife zammı ayrıştırması, `MacSliderUI` canlı simülatöre bağlı **Hedef Kumbarası & Gelecek Zaman Makinesi** birikim eğrisi ve **12 Aylık Abonelik & Fatura Enflasyonu**.
-- **Bütçe Limitleri & 4×2 Bento Düzeni:** 2 sütunlu simetrik kategori kartları, sabit/değişken gider duyarlı eşikler ve **Bütçe & Nakit Koruma Özeti** kartı.
-- **Kredi Kartı Ekstre Döngüsü (`hesaplar.csv`) & Taşınabilir `.monetra` Yedek Paketi:** Kredi kartlarında hesap kesimine kalan gün, gelecek ay taahhütlü taksit yükü ve 1 tıkla **`Kart Ekstresi Öde`**; **Ayarlar** üzerinden tüm CSV, ayar ve dekontları tek şifresiz `.monetra` arşivinde dışa/içe aktarma ve tuzlanmış SHA-256 **macOS PIN Kilidi**.
+- **Özel macOS Pencere Tasarımı, Gizlilik & Otomatik Kilit:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`, `alacak`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve PIN etkinse **5 dakika hareketsizlik sonrası otomatik kilit ekranı**.
+- **Genel Bakış, Nakit Açığı, *Runway* & 50/30/20 Dengesi (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (*Safe-to-Spend*)**, **Acil Durum Dayanma Süresi (*Financial Runway*)**, **Nakit Açığı Uyarısı**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
+- **Gerçek Hesap Hareketleri (`hesap_hareketleri.csv`) & Kredi Kartı Ekstre / Faiz Döngüsü:** Fatura ödemeleri, gelirler, ekstre ödemeleri ve alacak tahsilatları tarih/saat ve bakiye detayıyla işlem günlüğüne yazılır. Kredi kartlarında kesime kalan gün, **Tam Ödeme (%100) veya Asgari Ödeme (%20–%40) + Aylık Faiz/Vergi Maliyeti** simülatörü bulunur.
+- **Sürükle-Bırak Dekont Okuyucu & Banka Ekstresi İçe Aktarımı (`Ctrl+I`):** Pencere üzerine `.pdf` (`FlateDecode` destekli) veya `.png/.jpg` (Windows yerleşik OCR) faturanızı sürükleyip bırakın; alanlar otomatik dolar ve belge `dekontlar/` klasörüne eklenir. Banka CSV/ekstre satırları mükerrer kontrolüyle toplu içeri alınır.
+- **Fatura Yönetimi, Ortak Bölüştürücü, İş Günü Takvimi & `borc_alacak.csv`:** Hafta sonuna denk gelen `Otomatik Talimat` ödemelerini takvimde sonraki iş gününe kaydırır. 1–4 kişilik **Ortak Fatura Bölüştürücü** diğer kişilerin payını otomatik olarak kişi bazlı **Borç / Alacak Defteri**'ne işler ve tek tıkla tahsil edip hesaba yansıtır.
+- **Akıllı Analiz, Hedef Kumbarası (`hedefler.csv`), Kriz Stres Testi & Kademeli Tarife:** Kategori tabanlı ay sonu projeksiyonu, 0–100 **Finansal Sağlık Skoru** kadranı, elektrik (`240 kWh`) & su kademeli tarife analizleri, **50/30/20 kural dengesi**, **Kriz Stres Testi (%0–%50 Zam Simülasyonu)** ve `MacSliderUI` simülatöre bağlı **Hedef Kumbarası** eğrisi sunar.
+- **Bütçe Limitleri & Taşınabilir `.monetra` Yedek Paketi:** 4×2 simetrik Bento düzeninde bütçe kartları; **Ayarlar** üzerinden tüm `.csv` verileri, `config.properties` ve `dekontlar/` klasörünü paketleyen **Tam Yedek Paketi (.monetra)** ve tuzlanmış SHA-256 **macOS PIN Kilidi**.
 
 ### Ekran Görüntüleri
 
@@ -63,7 +63,7 @@
 
 | Kısayol / Etkileşim | İşlev |
 | --- | --- |
-| `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`) |
+| `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`, `alacak`) |
 | `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
 | `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
 | `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |
