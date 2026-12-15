@@ -39,6 +39,7 @@ public class SpotlightDialog extends JDialog {
         void onTogglePrivacy();
         void onToggleTheme();
         void onToggleHud();
+        void onToggleDemoMode();
         void onFilterSmartQuery(String query);
         void onNavigate(String viewKey);
         void onOpenBill(String billId);
@@ -604,6 +605,8 @@ public class SpotlightDialog extends JDialog {
         list.add(new SpotlightEntry("Fatura Yönetimi Ekranına Git", "Fatura tablosu, arama ve filtreleme", "Görünüm", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, () -> handler.onNavigate("TABLE")));
         list.add(new SpotlightEntry("Akıllı Analiz Ekranına Git", "Finansal sağlık skoru, simülatör ve içgörüler", "Görünüm", Theme.ACCENT_GREEN, VectorIcon.Type.ANALYTICS, () -> handler.onNavigate("INSIGHTS")));
         list.add(new SpotlightEntry("Bütçe Limitleri Ekranına Git", "Kategori bazlı aylık harcama limitleri", "Görünüm", Theme.ACCENT_WARNING, VectorIcon.Type.BUDGET, () -> handler.onNavigate("BUDGET")));
+        list.add(new SpotlightEntry("Otomasyon Kuralları Stüdyosu", "If-This-Then-That no-code finansal kuralları yönet", "Otomasyon", Theme.ACCENT_GREEN, VectorIcon.Type.COPY, () -> handler.onNavigate("AUTOMATION")));
+        list.add(new SpotlightEntry("Canlı Sunum / Demo Modu (F11)", "Gerçek verileri bozmadan 12 aylık zengin demo veri setine geç", "Telemetri", Theme.ACCENT_PURPLE, VectorIcon.Type.ANALYTICS, handler::onToggleDemoMode));
         return list;
     }
 }

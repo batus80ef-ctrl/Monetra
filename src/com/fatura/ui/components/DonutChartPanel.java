@@ -24,6 +24,8 @@ import java.util.List;
 public class DonutChartPanel extends ModernCard {
     private Map<Category, Double> data = new EnumMap<>(Category.class);
     private Map<Category, Double> budgetLimits = new EnumMap<>(Category.class);
+    private Map<Category, Double> prevMonthData = null;
+    private boolean diffMode = false;
     private double totalAmount = 0.0;
     private Category hoveredCategory = null;
     private Category selectedCategory = null;
@@ -146,6 +148,13 @@ public class DonutChartPanel extends ModernCard {
         repaint();
     }
 
+    public void setDiffData(boolean diffEnabled, Map<Category, Double> previousMonthAmounts) {
+        this.diffMode = diffEnabled;
+        this.prevMonthData = (previousMonthAmounts != null) ? new EnumMap<>(previousMonthAmounts) : null;
+        updateLegend();
+        repaint();
+    }
+
     private List<Map.Entry<Category, Double>> getSortedPositiveEntries() {
         List<Map.Entry<Category, Double>> sorted = new ArrayList<>();
         for (Map.Entry<Category, Double> e : data.entrySet()) {
@@ -210,9 +219,22 @@ public class DonutChartPanel extends ModernCard {
             nameLabel.setFont(Theme.FONT_SMALL_BOLD);
             nameLabel.setForeground(cat == getActiveCategory() ? Theme.TEXT_PRIMARY : Theme.TEXT_PRIMARY);
 
-            JLabel amtLabel = new JLabel(Theme.displayCurrency(amt));
+            String amtDisplay = Theme.displayCurrency(amt);
+            Color amtCol = cat == getActiveCategory() ? cat.getColor() : Theme.TEXT_SECONDARY;
+            if (diffMode && prevMonthData != null) {
+                double prevVal = prevMonthData.getOrDefault(cat, 0.0);
+                double diffVal = amt - prevVal;
+                if (Math.abs(diffVal) >= 1.0) {
+                    String sign = diffVal > 0 ? "+" : "-";
+                    amtDisplay = amtDisplay + " (" + sign + Theme.displayCurrency(Math.abs(diffVal)).replace(" ₺", "₺") + ")";
+                    if (cat != getActiveCategory()) {
+                        amtCol = diffVal > 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN;
+                    }
+                }
+            }
+            JLabel amtLabel = new JLabel(amtDisplay);
             amtLabel.setFont(Theme.FONT_SMALL_BOLD);
-            amtLabel.setForeground(cat == getActiveCategory() ? cat.getColor() : Theme.TEXT_SECONDARY);
+            amtLabel.setForeground(amtCol);
 
             textLine.add(nameLabel, BorderLayout.WEST);
             textLine.add(amtLabel, BorderLayout.EAST);

@@ -62,7 +62,7 @@ public class MonteCarloFanChartPanel extends GlassCard {
 
         JPanel row2 = new JPanel(new BorderLayout(10, 0));
         row2.setOpaque(false);
-        JLabel lSub = new JLabel("750 stokastik senaryo • kategori varyansı & gelir oynaklığı");
+        JLabel lSub = new JLabel("1.000 stokastik senaryo • kategori varyansı & gelir oynaklığı");
         lSub.setFont(Theme.FONT_SMALL);
         lSub.setForeground(Theme.TEXT_MUTED);
         row2.add(lSub, BorderLayout.WEST);

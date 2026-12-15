@@ -1,11 +1,14 @@
 package com.fatura.ui;
 
 import com.fatura.analytics.SmartAnalyzer;
+import com.fatura.analytics.TelemetryRegistry;
 import com.fatura.model.Bill;
 import com.fatura.model.SmartBillParser;
 import com.fatura.storage.AppConfig;
 import com.fatura.storage.CsvRepository;
+import com.fatura.storage.DemoDataFactory;
 import com.fatura.storage.ReceiptTextExtractor;
+import com.fatura.storage.VaultCrypto;
 import com.fatura.ui.components.AppIconFactory;
 import com.fatura.ui.components.CustomWindowChrome;
 import com.fatura.ui.components.FileDropOverlay;
@@ -30,8 +33,9 @@ import java.util.List;
 import java.util.Locale;
 
 public class MainFrame extends JFrame {
-    private final CsvRepository repository;
-    private final SmartAnalyzer analyzer;
+    private final CsvRepository realRepository;
+    private CsvRepository repository;
+    private SmartAnalyzer analyzer;
 
     private CustomWindowChrome windowChrome;
     private SidebarPanel sidebarPanel;
@@ -42,6 +46,11 @@ public class MainFrame extends JFrame {
     private BillTablePanel billTablePanel;
     private SmartInsightsPanel smartInsightsPanel;
     private BudgetPanel budgetPanel;
+    private AutomationStudioPanel automationPanel;
+    private JLabel lblTelemetryStatus;
+    private JPanel telemetryBar;
+    private boolean demoModeActive = false;
+    private File demoTempDir = null;
     private TrayIcon activeTrayIcon;
     private MiniHudFrame miniHudFrame;
     private PinLockOverlay pinLockOverlay;
@@ -55,12 +64,16 @@ public class MainFrame extends JFrame {
     public static final long INACTIVITY_LOCK_TIMEOUT_MS = 5L * 60L * 1000L;
 
     public MainFrame() {
-        super("Monetra — Kişisel Finans & Fatura İstihbaratı");
+        super("Monetra v4.0 Ultra — Kişisel Finans İstihbarat & Komuta Merkezi");
 
-        this.repository = new CsvRepository();
+        this.realRepository = new CsvRepository();
+        this.repository = this.realRepository;
         this.analyzer = new SmartAnalyzer(repository);
         ThemeManager.getInstance().setModeFromString(this.repository.getConfig().getThemeMode());
         Theme.applyGlobalTheme();
+
+        // Warm up AES-256 PBKDF2 baseline latency metric cleanly without altering disk files
+        VaultCrypto.deriveKey("0000", "bW9uZXRyYV90ZWxlbWV0cnk=");
 
         initWindow();
         initUI();
@@ -69,7 +82,7 @@ public class MainFrame extends JFrame {
         initInactivityAutoLock();
         installEdgeResizer();
 
-        this.repository.addListener(this::onDataChanged);
+        this.realRepository.addListener(this::onDataChanged);
     }
 
     private void initWindow() {
@@ -113,12 +126,14 @@ public class MainFrame extends JFrame {
         // 38px macOS Custom Window Chrome
         windowChrome = new CustomWindowChrome(
                 this,
-                "Monetra — Kişisel Finans & Fatura İstihbaratı",
+                "Monetra v4.0 Ultra — Kişisel Finans İstihbarat & Komuta Merkezi",
                 this::openSpotlight
         );
         windowChrome.setOnPrivacyToggled(this::togglePrivacyMode);
         windowChrome.setOnThemeToggled(this::toggleThemeMode);
         windowChrome.setOnHudToggled(this::toggleMiniHud);
+        windowChrome.setOnDemoToggled(this::toggleDemoMode);
+        windowChrome.setDemoActive(demoModeActive);
         windowChrome.setOnBellClicked(() -> navigateToView(SidebarPanel.VIEW_INSIGHTS));
         rootFrameWrapper.add(windowChrome, BorderLayout.NORTH);
 
@@ -149,18 +164,43 @@ public class MainFrame extends JFrame {
         smartInsightsPanel = new SmartInsightsPanel(analyzer);
         budgetPanel = new BudgetPanel(analyzer, repository, this);
         budgetPanel.setOnNavigateToInsights(() -> navigateToView(SidebarPanel.VIEW_INSIGHTS));
+        automationPanel = new AutomationStudioPanel(repository, analyzer, this);
 
         mainContentPanel.add(dashboardPanel, SidebarPanel.VIEW_DASHBOARD);
         mainContentPanel.add(billTablePanel, SidebarPanel.VIEW_TABLE);
         mainContentPanel.add(smartInsightsPanel, SidebarPanel.VIEW_INSIGHTS);
         mainContentPanel.add(budgetPanel, SidebarPanel.VIEW_BUDGET);
+        mainContentPanel.add(automationPanel, SidebarPanel.VIEW_AUTOMATION);
 
         bodyPanel.add(mainContentPanel, BorderLayout.CENTER);
+
+        // Bottom Live Engine Telemetry Strip (Monte Carlo + Z-Score + AES-256 PBKDF2 latencies)
+        telemetryBar = new JPanel(new BorderLayout(10, 0));
+        telemetryBar.setOpaque(true);
+        telemetryBar.setBackground(Theme.TITLEBAR_BG);
+        telemetryBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.CARD_BORDER),
+                BorderFactory.createEmptyBorder(4, 14, 4, 14)
+        ));
+        JLabel lblMotorTag = new JLabel("MOTOR TELEMETRİSİ");
+        lblMotorTag.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+        lblMotorTag.setForeground(demoModeActive ? Theme.ACCENT_PURPLE : Theme.PRIMARY_BLUE);
+
+        lblTelemetryStatus = new JLabel(TelemetryRegistry.formatCompactBanner(demoModeActive));
+        lblTelemetryStatus.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        lblTelemetryStatus.setForeground(demoModeActive ? Theme.ACCENT_GREEN : Theme.TEXT_MUTED);
+        lblTelemetryStatus.setHorizontalAlignment(SwingConstants.RIGHT);
+
+        telemetryBar.add(lblMotorTag, BorderLayout.WEST);
+        telemetryBar.add(lblTelemetryStatus, BorderLayout.CENTER);
+        bodyPanel.add(telemetryBar, BorderLayout.SOUTH);
+
         rootFrameWrapper.add(bodyPanel, BorderLayout.CENTER);
 
         setContentPane(rootFrameWrapper);
         cardLayout.show(mainContentPanel, SidebarPanel.VIEW_DASHBOARD);
         refreshAlertBadge();
+        updateTelemetryStrip();
     }
 
     private void initGlobalShortcuts() {
@@ -215,6 +255,73 @@ public class MainFrame extends JFrame {
                 toggleMiniHud();
             }
         });
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_F11, 0), "toggleDemoMode");
+        am.put("toggleDemoMode", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                toggleDemoMode();
+            }
+        });
+    }
+
+    public void toggleDemoMode() {
+        String active = (sidebarPanel != null) ? sidebarPanel.getActiveView() : SidebarPanel.VIEW_DASHBOARD;
+        if (!demoModeActive) {
+            try {
+                demoTempDir = java.nio.file.Files.createTempDirectory("monetra_demo_v4_").toFile();
+                CsvRepository demoRepo = DemoDataFactory.createIsolated12MonthDemoRepo(demoTempDir);
+                demoRepo.addListener(this::onDataChanged);
+                this.repository = demoRepo;
+                this.analyzer = new SmartAnalyzer(this.repository);
+                this.demoModeActive = true;
+            } catch (Exception ex) {
+                ToastManager.show(this, "Demo Başlatılamadı", ex.getMessage(), ToastManager.ToastType.ERROR);
+                return;
+            }
+        } else {
+            this.demoModeActive = false;
+            this.repository = this.realRepository;
+            this.analyzer = new SmartAnalyzer(this.repository);
+            DemoDataFactory.deleteTempDirQuietly(demoTempDir);
+            demoTempDir = null;
+        }
+        initUI();
+        if (fileDropOverlay != null) {
+            getLayeredPane().remove(fileDropOverlay);
+            fileDropOverlay = new FileDropOverlay();
+            fileDropOverlay.setVisible(false);
+            getLayeredPane().add(fileDropOverlay, JLayeredPane.DRAG_LAYER);
+        }
+        navigateToView(active);
+        Theme.recursivelyRepaint(this);
+        if (miniHudFrame != null) {
+            boolean wasVisible = miniHudFrame.isVisible();
+            Point prevLoc = miniHudFrame.getLocation();
+            miniHudFrame.dispose();
+            miniHudFrame = new MiniHudFrame(repository, analyzer, this::restoreFromTray);
+            miniHudFrame.setLocation(prevLoc);
+            if (wasVisible) miniHudFrame.setVisible(true);
+        }
+        validate();
+        repaint();
+        ToastManager.show(this,
+                demoModeActive ? "F11 Sunum / Demo Modu Aktif" : "Gerçek Kullanıcı Verilerine Dönüldü",
+                demoModeActive
+                        ? "12 aylık izole demo veri seti yüklendi; gerçek dosyalarınız güvende."
+                        : "Gerçek CSV verilerinizle çalışmaya devam ediyorsunuz.",
+                demoModeActive ? ToastManager.ToastType.INFO : ToastManager.ToastType.SUCCESS);
+    }
+
+    public boolean isDemoModeActive() {
+        return demoModeActive;
+    }
+
+    public void updateTelemetryStrip() {
+        if (lblTelemetryStatus != null) {
+            lblTelemetryStatus.setText(TelemetryRegistry.formatCompactBanner(demoModeActive));
+            lblTelemetryStatus.setForeground(demoModeActive ? Theme.ACCENT_GREEN : Theme.TEXT_MUTED);
+        }
     }
 
     public void toggleMiniHud() {
@@ -356,7 +463,8 @@ public class MainFrame extends JFrame {
     private boolean isSupportedReceiptFile(File f) {
         if (f == null || !f.isFile()) return false;
         String lower = f.getName().toLowerCase(Locale.ROOT);
-        return lower.endsWith(".pdf") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+        return lower.endsWith(".pdf") || lower.endsWith(".xml") || lower.endsWith(".html") || lower.endsWith(".htm")
+                || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
                 || lower.endsWith(".csv") || lower.endsWith(".tsv") || lower.endsWith(".txt");
     }
 
@@ -517,6 +625,10 @@ public class MainFrame extends JFrame {
         if (miniHudFrame != null) {
             miniHudFrame.dispose();
             miniHudFrame = null;
+        }
+        if (demoTempDir != null) {
+            DemoDataFactory.deleteTempDirQuietly(demoTempDir);
+            demoTempDir = null;
         }
         persistWindowBounds();
         removeTrayIcon();
@@ -722,6 +834,11 @@ public class MainFrame extends JFrame {
             }
 
             @Override
+            public void onToggleDemoMode() {
+                toggleDemoMode();
+            }
+
+            @Override
             public void onFilterSmartQuery(String query) {
                 navigateToView(SidebarPanel.VIEW_TABLE);
                 billTablePanel.applySpotlightFilter(query);
@@ -760,7 +877,9 @@ public class MainFrame extends JFrame {
         if (billTablePanel != null) billTablePanel.refresh();
         if (smartInsightsPanel != null) smartInsightsPanel.refresh();
         if (budgetPanel != null) budgetPanel.refresh();
+        if (automationPanel != null) automationPanel.refresh();
         if (miniHudFrame != null) miniHudFrame.refresh();
+        updateTelemetryStrip();
     }
 
     private void refreshAlertBadge() {

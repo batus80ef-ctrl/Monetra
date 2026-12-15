@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/screenshots/monetra_icon.png" alt="Monetra Logo" width="112" height="112" />
-  <h1>Monetra</h1>
-  <p><strong>Kişisel Finans &amp; Fatura İstihbaratı — Zero-Dependency Java Swing Desktop App</strong></p>
+  <h1>Monetra v4.0 Ultra</h1>
+  <p><strong>Kişisel Finans İstihbarat &amp; Komuta Merkezi — Zero-Dependency Java Swing Desktop App</strong></p>
   <p>
     <a href="https://github.com/batus80ef-ctrl/Monetra/releases/latest/download/Monetra.exe">
       <strong>⬇️ Monetra.exe İndir (Windows — Konsolsuz Native Başlatıcı)</strong>
@@ -23,6 +23,10 @@
 - **Özel macOS Pencere Tasarımı, Gizlilik & Otomatik Kilit:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`, `alacak`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve PIN etkinse **5 dakika hareketsizlik sonrası otomatik kilit ekranı**.
 - **Genel Bakış, Nakit Açığı, *Runway* & 50/30/20 Dengesi (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (*Safe-to-Spend*)**, **Acil Durum Dayanma Süresi (*Financial Runway*)**, **Nakit Açığı Uyarısı**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
 - **Gerçek Hesap Hareketleri (`hesap_hareketleri.csv`) & Kredi Kartı Ekstre / Faiz Döngüsü:** Fatura ödemeleri, gelirler, ekstre ödemeleri ve alacak tahsilatları tarih/saat ve bakiye detayıyla işlem günlüğüne yazılır. Kredi kartlarında kesime kalan gün, **Tam Ödeme (%100) veya Asgari Ödeme (%20–%40) + Aylık Faiz/Vergi Maliyeti** simülatörü bulunur.
+- **Zaman Yolculuğu Karşılaştırma Modu (`Karşılaştır / Diff Mode`):** Dönem seçicinin yanındaki anahtar etkinleştirildiğinde tüm KPI kartlarında, kategori dağılımı satırlarında ve aylık trend sütunlarında bir önceki aya göre net tutar (`₺`) ve yüzde (`%`) fark rozetleri görüntülenir.
+- **Çift Taraflı Muhasebe Defteri (`hesap_hareketleri.csv`) & XML / HTML e-Fatura Dropzone:** İç hesaplar arası transfer (`Banka → Nakit / Kredi Kartı`) ve **Hedef Kumbarası Aktarımı** gider KPI'larını bozmadan iki hesabı da atomik günceller. Pencereye sürüklenen `.xml` (GİB UBL-TR e-Fatura), `.html`, `.pdf`, `.png/.jpg` veya `.csv/.tsv` dosyalarından tutar, kurum, vade ve birim tüketim (`kWh` / `m³`) otomatik çıkarılır.
+- **Otomasyon Kuralları Stüdyosu (`If-This-Then-That` — `otomasyon_kurallari.csv`):** Kod yazmadan finansal kurallar tanımlayın ve tek tıkla açıp kapatın (*Gelir eklendiğinde %15'ini hedef kumbarasına aktar*, *Fatura 3 aylık ortalamayı >%30 aşarsa Günlük Limiti sıkılaştır*, *Gecikmiş fatura alarmı*).
+- **Canlı Sunum Modu (`F11`) & Motor Telemetrisi:** `F11` ile gerçek kullanıcı dosyalarını bozmadan 12 aylık izole demo veri setine geçin ve alt bardaki **Motor Telemetrisi** üzerinden Monte Carlo (1.000 senaryo), Z-Skor Anomali Motoru ve AES-256 PBKDF2 yürütme sürelerini (`ms`) anlık izleyin.
 - **Akıllı İçe Aktarım, Sürükle-Bırak & Türkçe NLP (`Ctrl+K` / `Ctrl+I`):**
   - `Ctrl+K` Spotlight içine doğal Türkçe cümle yazarak (`"dün doğalgaza 2350 tl ödedim otomatik talimat"`, `"market 420,50 karttan"`, `"yarın su faturası 450 tl"`) tıklanabilir düzenleme çipleriyle anında fatura ekleyin.
   - Pencere üzerine `.pdf` (`FlateDecode`), `.png/.jpg` (Windows OCR) veya banka `.csv`/`.tsv` ekstresi (`UTF-8` & `Windows-1254` otomatik kod çözme, dinamik sütun sıralaması, tekrar algılama ve **Tümünü İçe Aktar**) sürükleyip bırakın.
@@ -46,8 +50,16 @@
     <td><img src="docs/screenshots/dashboard_light.png" alt="Genel Bakış Light Mode" /></td>
   </tr>
   <tr>
-    <td align="center"><strong>Monte Carlo 12 Aylık Finansal İkiz</strong></td>
-    <td align="center"><strong>Yüzen Masaüstü Mini-HUD &amp; Borç Optimizatörü</strong></td>
+    <td align="center"><strong>Karşılaştırma Modu (Diff Mode) &amp; F11 Demo</strong></td>
+    <td align="center"><strong>Otomasyon Kuralları Stüdyosu (If-This-Then-That)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/dashboard_diff.png" alt="Diff Mode Light Mode" /></td>
+    <td><img src="docs/screenshots/automation.png" alt="Otomasyon Kuralları Dark Mode" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Monte Carlo 12 Aylık Finansal İkiz (1.000 Senaryo)</strong></td>
+    <td align="center"><strong>Yüzen Masaüstü Mini-HUD &amp; Sankey Akışı</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/insights_montecarlo.png" alt="Monte Carlo Finansal İkiz" /></td>
@@ -80,6 +92,7 @@
 | `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`, `alacak`) |
 | `Ctrl + L` | Açık / Koyu Tema Değiştir (Light Mode ↔ Dark Mode) |
 | `Ctrl + M` | Yüzen Masaüstü Mini-HUD Widget'ını Aç / Kapat |
+| `F11` | Canlı Sunum / 12 Aylık İzole Demo Modu & Telemetri |
 | `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
 | `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
 | `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |

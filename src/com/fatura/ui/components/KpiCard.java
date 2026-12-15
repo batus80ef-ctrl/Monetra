@@ -22,6 +22,8 @@ public class KpiCard extends ModernCard {
     private final JLabel lblTitle;
     private final JLabel lblValue;
     private final JLabel lblSubtitle;
+    private final JLabel lblDiffPill;
+    private Color diffPillColor = Theme.ACCENT_GREEN;
     private final JPanel badgeSlot;
     private final JPanel bottomPanel;
     private Color accentColor = Theme.PRIMARY_BLUE;
@@ -82,11 +84,37 @@ public class KpiCard extends ModernCard {
         lblSubtitle = new JLabel(subtitle);
         lblSubtitle.setFont(Theme.FONT_SMALL);
         lblSubtitle.setForeground(Theme.TEXT_MUTED);
-        lblSubtitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        lblDiffPill = new JLabel("") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                String t = getText();
+                if (t == null || t.trim().isEmpty()) return;
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
+                g2.setColor(VisualKit.withAlpha(diffPillColor, Theme.isLightMode() ? 24 : 36));
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+                g2.setColor(VisualKit.withAlpha(diffPillColor, 130));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        lblDiffPill.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+        lblDiffPill.setForeground(Theme.ACCENT_GREEN);
+        lblDiffPill.setOpaque(false);
+        lblDiffPill.setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 6));
+        lblDiffPill.setVisible(false);
+
+        JPanel subDiffRow = new JPanel(new BorderLayout(6, 0));
+        subDiffRow.setOpaque(false);
+        subDiffRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        subDiffRow.add(lblSubtitle, BorderLayout.CENTER);
+        subDiffRow.add(lblDiffPill, BorderLayout.EAST);
 
         centerStack.add(lblValue);
         centerStack.add(Box.createVerticalStrut(1));
-        centerStack.add(lblSubtitle);
+        centerStack.add(subDiffRow);
         add(centerStack, BorderLayout.CENTER);
 
         // Bottom: Mini-Sparkline or Glowing Capsule Progress Bar
@@ -167,6 +195,20 @@ public class KpiCard extends ModernCard {
 
     public void setSubtitle(String subtitle) {
         lblSubtitle.setText(subtitle);
+        repaint();
+    }
+
+    public void setDiffBadge(String diffText, Color accent) {
+        if (diffText == null || diffText.trim().isEmpty()) {
+            lblDiffPill.setText("");
+            lblDiffPill.setVisible(false);
+        } else {
+            this.diffPillColor = (accent != null) ? accent : Theme.PRIMARY_BLUE;
+            lblDiffPill.setText(diffText);
+            lblDiffPill.setForeground(this.diffPillColor);
+            lblDiffPill.setVisible(true);
+        }
+        revalidate();
         repaint();
     }
 

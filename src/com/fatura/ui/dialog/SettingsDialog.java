@@ -2,6 +2,7 @@ package com.fatura.ui.dialog;
 
 import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.model.Bill;
+import com.fatura.model.SavingsGoal;
 import com.fatura.model.WalletAccount;
 import com.fatura.storage.AppConfig;
 import com.fatura.storage.BackupArchiveManager;
@@ -175,9 +176,79 @@ public class SettingsDialog extends JDialog {
         scroll.setBorder(null);
         scroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
         panel.add(scroll, BorderLayout.CENTER);
+        panel.add(buildDoubleEntryTransferStrip(), BorderLayout.SOUTH);
 
         refreshAccounts();
         return panel;
+    }
+
+    private GlassCard buildDoubleEntryTransferStrip() {
+        GlassCard strip = new GlassCard(10);
+        strip.setCornerRadius(12);
+        strip.setLayout(new GridBagLayout());
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(3, 4, 3, 4);
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.gridy = 0;
+
+        ModernComboBox<String> cmbFrom = new ModernComboBox<>();
+        ModernComboBox<String> cmbTo = new ModernComboBox<>();
+        ModernTextField txtAmt = new ModernTextField("Tutar (₺)");
+        ModernButton btnTransfer = new ModernButton("Çift Taraflı Transfer", ModernButton.Style.SUCCESS, VectorIcon.Type.CHECK);
+
+        Runnable reloadTargets = () -> {
+            cmbFrom.removeAllItems();
+            cmbTo.removeAllItems();
+            for (WalletAccount a : repository.getAccounts()) {
+                if (!a.isCreditCard()) {
+                    cmbFrom.addItem(a.getId() + " | " + a.getName());
+                }
+                cmbTo.addItem("ACC:" + a.getId() + " | " + a.getName());
+            }
+            for (SavingsGoal goal : repository.getGoals()) {
+                cmbTo.addItem("GOAL:" + goal.getId() + " | Kumbara: " + goal.getName());
+            }
+        };
+        reloadTargets.run();
+
+        btnTransfer.addActionListener(e -> {
+            String fromSel = (String) cmbFrom.getSelectedItem();
+            String toSel = (String) cmbTo.getSelectedItem();
+            if (fromSel == null || toSel == null) return;
+            try {
+                double amt = Bill.parseFlexibleAmount(txtAmt.getText());
+                if (amt <= 0) throw new IllegalArgumentException();
+                String fromId = fromSel.split("\\|")[0].trim();
+                boolean ok;
+                if (toSel.startsWith("GOAL:")) {
+                    String goalId = toSel.substring(5).split("\\|")[0].trim();
+                    ok = repository.transferToSavingsGoal(fromId, goalId, amt, "Çift taraflı kumbara aktarımı");
+                } else {
+                    String toId = toSel.substring(4).split("\\|")[0].trim();
+                    ok = repository.transferBetweenAccounts(fromId, toId, amt, "Çift taraflı iç transfer");
+                }
+                if (ok) {
+                    txtAmt.setText("");
+                    refreshAccounts();
+                    if (getOwner() != null) {
+                        ToastManager.show(getOwner(), "Çift Taraflı Transfer Tamamlandı",
+                                Theme.displayCurrency(amt) + " harcama KPI'larını bozmadan aktarıldı.",
+                                ToastManager.ToastType.SUCCESS);
+                    }
+                } else {
+                    ModernMessageDialog.show((Frame) getOwner(), "Transfer Yapılamadı",
+                            "Kaynak ve hedef aynı olamaz veya geçersiz hesap seçildi.", ModernMessageDialog.Type.WARNING);
+                }
+            } catch (Exception ex) {
+                ModernMessageDialog.show((Frame) getOwner(), "Geçersiz Tutar", "Geçerli bir transfer tutarı girin.", ModernMessageDialog.Type.WARNING);
+            }
+        });
+
+        g.gridx = 0; g.weightx = 0.28; strip.add(cmbFrom, g);
+        g.gridx = 1; g.weightx = 0.34; strip.add(cmbTo, g);
+        g.gridx = 2; g.weightx = 0.16; strip.add(txtAmt, g);
+        g.gridx = 3; g.weightx = 0.22; strip.add(btnTransfer, g);
+        return strip;
     }
 
     private void onAddAccount() {

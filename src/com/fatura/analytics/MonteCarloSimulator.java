@@ -18,7 +18,7 @@ import java.util.*;
  * plus statistical probability (%) of achieving the active SavingsGoal on time.
  */
 public final class MonteCarloSimulator {
-    public static final int DEFAULT_ITERATIONS = 750;
+    public static final int DEFAULT_ITERATIONS = 1000;
     public static final int HORIZON_MONTHS = 12;
 
     public static class SimulationResult {
@@ -56,6 +56,7 @@ public final class MonteCarloSimulator {
     private MonteCarloSimulator() {}
 
     public static SimulationResult runFromRepository(SmartAnalyzer analyzer, SavingsGoal goal, int iterations, long seed) {
+        long t0 = System.nanoTime();
         int iters = Math.max(500, Math.min(2000, iterations));
         CsvRepository repo = analyzer.getRepository();
         YearMonth curYm = analyzer.getCurrentYearMonth();
@@ -163,6 +164,7 @@ public final class MonteCarloSimulator {
         }
 
         double goalProb = (goal != null) ? (goalHits * 100.0) / iters : 0.0;
+        TelemetryRegistry.recordMonteCarloMs((System.nanoTime() - t0) / 1_000_000.0);
         return new SimulationResult(iters, startWealth, baseIncome, baseExpense,
                 p10, p50, p90, goalName, goalRem, goalMonths, goalProb);
     }

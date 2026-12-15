@@ -13,6 +13,8 @@ public class AccountTransaction {
     public static final String TYPE_BILL = "Fatura Ödemesi";
     public static final String TYPE_INCOME = "Gelir Girişi";
     public static final String TYPE_CARD_PAY = "Ekstre Ödemesi";
+    public static final String TYPE_TRANSFER = "Hesaplar Arası Transfer";
+    public static final String TYPE_GOAL = "Hedef Kumbara Aktarımı";
     public static final String TYPE_DEBT_IN = "Alacak Tahsilatı";
     public static final String TYPE_DEBT_OUT = "Borç Ödemesi";
     public static final String TYPE_ADJUST = "Bakiye Ayarı";

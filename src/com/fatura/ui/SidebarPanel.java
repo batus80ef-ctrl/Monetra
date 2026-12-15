@@ -18,6 +18,7 @@ public class SidebarPanel extends JPanel {
     public static final String VIEW_TABLE = "TABLE";
     public static final String VIEW_INSIGHTS = "INSIGHTS";
     public static final String VIEW_BUDGET = "BUDGET";
+    public static final String VIEW_AUTOMATION = "AUTOMATION";
 
     private final Consumer<String> onNavigate;
     private Runnable onOpenSettings;
@@ -95,7 +96,7 @@ public class SidebarPanel extends JPanel {
         lblBrand.setFont(Theme.FONT_SUBTITLE);
         lblBrand.setForeground(Theme.TEXT_PRIMARY);
 
-        JLabel lblTag = new JLabel("v3.5 Pro • Yerel Finans");
+        JLabel lblTag = new JLabel("v4.0 Ultra • Komuta Merkezi");
         lblTag.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
         lblTag.setForeground(Theme.PRIMARY_BLUE);
 
@@ -116,6 +117,7 @@ public class SidebarPanel extends JPanel {
         addNavButton(menuPanel, "Fatura Yönetimi", VectorIcon.Type.BILLS, VIEW_TABLE);
         addNavButton(menuPanel, "Akıllı Analiz & Tasarruf", VectorIcon.Type.ANALYTICS, VIEW_INSIGHTS);
         addNavButton(menuPanel, "Bütçe Limitleri & Uyarılar", VectorIcon.Type.BUDGET, VIEW_BUDGET);
+        addNavButton(menuPanel, "Otomasyon Kuralları", VectorIcon.Type.COPY, VIEW_AUTOMATION);
 
         add(menuPanel, BorderLayout.CENTER);
 

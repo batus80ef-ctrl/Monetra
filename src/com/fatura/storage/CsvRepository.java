@@ -26,6 +26,7 @@ public class CsvRepository {
     private static final String GOALS_FILE_NAME = "hedefler.csv";
     private static final String TRANSACTIONS_FILE_NAME = "hesap_hareketleri.csv";
     private static final String DEBTS_FILE_NAME = "borc_alacak.csv";
+    private static final String AUTOMATION_FILE_NAME = "otomasyon_kurallari.csv";
     private static final String BACKUP_DIR_NAME = "backups";
     private static final String RECEIPTS_DIR_NAME = "dekontlar";
     private static final int MAX_BACKUPS_PER_TYPE = 5;
@@ -39,6 +40,7 @@ public class CsvRepository {
     private static final String GOALS_HEADER = "ID;HedefAdi;HedefTutar;BirikenTutar;HedefTarih";
     private static final String TRANSACTIONS_HEADER = "ID;TarihSaat;HesapID;HesapAdi;IslemTuru;Aciklama;Tutar;YeniBakiye";
     private static final String DEBTS_HEADER = "ID;KisiAdi;Tur;Aciklama;Tutar;VadeTarihi;Durum;IlgiliFaturaID";
+    private static final String AUTOMATION_HEADER = "ID;KuralAdi;Tetikleyici;EsikDeger;Aksiyon;HedefId;OranVeyaTutar;Aktif;TetikSayisi;SonCalisma";
     private static final DateTimeFormatter BACKUP_TS = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
 
     private static final class UndoSnapshot {
@@ -47,9 +49,10 @@ public class CsvRepository {
         final List<WalletAccount> accountsCopy;
         final List<AccountTransaction> transactionsCopy;
         final List<DebtEntry> debtsCopy;
+        final List<SavingsGoal> goalsCopy;
 
         UndoSnapshot(String actionDescription, List<Bill> srcBills, List<WalletAccount> srcAccounts,
-                     List<AccountTransaction> srcTx, List<DebtEntry> srcDebts) {
+                     List<AccountTransaction> srcTx, List<DebtEntry> srcDebts, List<SavingsGoal> srcGoals) {
             this.actionDescription = actionDescription;
             this.billsCopy = new ArrayList<>(srcBills.size());
             for (Bill b : srcBills) this.billsCopy.add(b.copy());
@@ -59,6 +62,8 @@ public class CsvRepository {
             for (AccountTransaction t : srcTx) this.transactionsCopy.add(t.copy());
             this.debtsCopy = new ArrayList<>(srcDebts.size());
             for (DebtEntry d : srcDebts) this.debtsCopy.add(d.copy());
+            this.goalsCopy = new ArrayList<>(srcGoals.size());
+            for (SavingsGoal g : srcGoals) this.goalsCopy.add(new SavingsGoal(g.getId(), g.getName(), g.getTargetAmount(), g.getSavedAmount(), g.getTargetDate()));
         }
     }
 
@@ -71,6 +76,7 @@ public class CsvRepository {
     private final File goalsFile;
     private final File transactionsFile;
     private final File debtsFile;
+    private final File automationFile;
     private final File backupDir;
     private final File receiptsDir;
 
@@ -85,6 +91,8 @@ public class CsvRepository {
     private final List<SavingsGoal> goals = new ArrayList<>();
     private final List<AccountTransaction> transactions = new ArrayList<>();
     private final List<DebtEntry> debtEntries = new ArrayList<>();
+    private final List<AutomationRule> automationRules = new ArrayList<>();
+    private String lastAutomationExecutionNote = "";
     private final Deque<UndoSnapshot> undoStack = new ArrayDeque<>();
     private final List<DataChangeListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -105,6 +113,7 @@ public class CsvRepository {
         this.goalsFile = new File(this.baseDir, GOALS_FILE_NAME);
         this.transactionsFile = new File(this.baseDir, TRANSACTIONS_FILE_NAME);
         this.debtsFile = new File(this.baseDir, DEBTS_FILE_NAME);
+        this.automationFile = new File(this.baseDir, AUTOMATION_FILE_NAME);
         this.backupDir = new File(this.baseDir, BACKUP_DIR_NAME);
         this.receiptsDir = new File(this.baseDir, RECEIPTS_DIR_NAME);
 
@@ -155,6 +164,11 @@ public class CsvRepository {
             createDefaultDebtEntriesFile();
         }
         loadDebtEntries();
+
+        if (!automationFile.exists()) {
+            createDefaultAutomationRulesFile();
+        }
+        loadAutomationRules();
     }
 
     public synchronized void reloadAllData() {
@@ -167,6 +181,7 @@ public class CsvRepository {
         loadGoals();
         loadTransactions();
         loadDebtEntries();
+        loadAutomationRules();
         notifyListeners();
     }
 
@@ -179,6 +194,7 @@ public class CsvRepository {
         persistGoals();
         persistTransactions();
         persistDebtEntries();
+        persistAutomationRules();
     }
 
     public boolean isVaultLocked() {
@@ -425,7 +441,7 @@ public class CsvRepository {
         if (undoStack.size() >= MAX_UNDO_HISTORY) {
             undoStack.removeLast();
         }
-        undoStack.push(new UndoSnapshot(description, bills, accounts, transactions, debtEntries));
+        undoStack.push(new UndoSnapshot(description, bills, accounts, transactions, debtEntries, goals));
     }
 
     public synchronized boolean canUndo() {
@@ -445,6 +461,13 @@ public class CsvRepository {
         for (AccountTransaction t : snap.transactionsCopy) transactions.add(t.copy());
         debtEntries.clear();
         for (DebtEntry d : snap.debtsCopy) debtEntries.add(d.copy());
+        if (snap.goalsCopy != null) {
+            goals.clear();
+            for (SavingsGoal g : snap.goalsCopy) {
+                goals.add(new SavingsGoal(g.getId(), g.getName(), g.getTargetAmount(), g.getSavedAmount(), g.getTargetDate()));
+            }
+            persistGoals();
+        }
         persistBills();
         persistAccounts();
         persistTransactions();
@@ -899,8 +922,12 @@ public class CsvRepository {
                 break;
             }
         }
-        if (idx >= 0) incomes.set(idx, income);
-        else incomes.add(0, income);
+        if (idx >= 0) {
+            incomes.set(idx, income);
+        } else {
+            incomes.add(0, income);
+            applyIncomeAutomationRules(income);
+        }
         persistIncomes();
         notifyListeners();
     }
@@ -1200,6 +1227,201 @@ public class CsvRepository {
         persistTransactions();
         notifyListeners();
         return actualPay;
+    }
+
+    /**
+     * Double-Entry Graph Ledger transfer between two internal accounts (e.g. Bank -> Credit Card or Bank -> Cash).
+     * Updates balances cleanly and writes dual offsetting entries without distorting expense KPIs.
+     */
+    public synchronized boolean transferBetweenAccounts(String fromAccountId, String toAccountId, double amount, String note) {
+        if (amount <= 0.01) return false;
+        WalletAccount from = getAccountById(fromAccountId);
+        WalletAccount to = getAccountById(toAccountId);
+        if (from == null || to == null || from.getId().equals(to.getId())) return false;
+
+        if (!from.isCreditCard() && to.isCreditCard()) {
+            double paid = payCreditCardStatement(to.getId(), from.getId(), amount);
+            return paid > 0.01;
+        }
+
+        pushUndoSnapshot("Hesap transferi (" + from.getName() + " → " + to.getName() + ") geri alındı");
+        from.setBalance(from.getBalance() - amount);
+        to.setBalance(to.getBalance() + amount);
+
+        String cleanNote = (note != null && !note.trim().isEmpty()) ? (" — " + note.trim()) : "";
+        recordLedgerEntry(from, AccountTransaction.TYPE_TRANSFER,
+                to.getName() + " hesabına giden transfer" + cleanNote, -amount);
+        recordLedgerEntry(to, AccountTransaction.TYPE_TRANSFER,
+                from.getName() + " hesabından gelen transfer" + cleanNote, amount);
+
+        persistAccounts();
+        persistTransactions();
+        notifyListeners();
+        return true;
+    }
+
+    /**
+     * Double-Entry transfer from an internal bank/cash account to a SavingsGoal piggybank
+     * without counting the internal saving movement as an expense KPI.
+     */
+    public synchronized boolean transferToSavingsGoal(String fromAccountId, String goalId, double amount, String note) {
+        if (amount <= 0.01) return false;
+        WalletAccount from = getAccountById(fromAccountId);
+        SavingsGoal targetGoal = null;
+        for (SavingsGoal g : goals) {
+            if (g.getId().equals(goalId)) {
+                targetGoal = g;
+                break;
+            }
+        }
+        if (from == null || targetGoal == null) return false;
+
+        pushUndoSnapshot("Hedef kumbara aktarımı (" + targetGoal.getName() + ") geri alındı");
+        from.setBalance(from.getBalance() - amount);
+        targetGoal.setSavedAmount(targetGoal.getSavedAmount() + amount);
+
+        String cleanNote = (note != null && !note.trim().isEmpty()) ? (" — " + note.trim()) : "";
+        recordLedgerEntry(from, AccountTransaction.TYPE_GOAL,
+                targetGoal.getName() + " kumbarasına aktarım" + cleanNote, -amount);
+
+        persistAccounts();
+        persistGoals();
+        persistTransactions();
+        notifyListeners();
+        return true;
+    }
+
+    // --- AUTOMATION RULES STUDIO (otomasyon_kurallari.csv) ---
+
+    public synchronized List<AutomationRule> getAutomationRules() {
+        return new ArrayList<>(automationRules);
+    }
+
+    public synchronized void saveAutomationRule(AutomationRule rule) {
+        if (rule == null) return;
+        int idx = -1;
+        for (int i = 0; i < automationRules.size(); i++) {
+            if (automationRules.get(i).getId().equals(rule.getId())) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0) automationRules.set(idx, rule);
+        else automationRules.add(0, rule);
+        persistAutomationRules();
+        notifyListeners();
+    }
+
+    public synchronized boolean deleteAutomationRule(String id) {
+        boolean removed = automationRules.removeIf(r -> r.getId().equals(id));
+        if (removed) {
+            persistAutomationRules();
+            notifyListeners();
+        }
+        return removed;
+    }
+
+    public synchronized String getLastAutomationExecutionNote() {
+        return lastAutomationExecutionNote;
+    }
+
+    private void applyIncomeAutomationRules(Income income) {
+        if (income == null || income.getAmount() <= 0 || automationRules.isEmpty()) return;
+        boolean rulesChanged = false;
+        boolean goalsChanged = false;
+        for (AutomationRule r : automationRules) {
+            if (!r.isEnabled() || !AutomationRule.TRIG_INCOME_ADDED.equals(r.getTriggerType())) continue;
+            if (AutomationRule.ACT_ALLOCATE_GOAL_PCT.equals(r.getActionType()) && !goals.isEmpty()) {
+                SavingsGoal target = null;
+                if (r.getTargetId() != null && !r.getTargetId().isEmpty()) {
+                    for (SavingsGoal g : goals) {
+                        if (g.getId().equals(r.getTargetId())) {
+                            target = g;
+                            break;
+                        }
+                    }
+                }
+                if (target == null) target = goals.get(0);
+                double alloc = Math.round(income.getAmount() * (r.getActionParam() / 100.0) * 100.0) / 100.0;
+                if (alloc > 0) {
+                    target.setSavedAmount(target.getSavedAmount() + alloc);
+                    r.markFiredNow();
+                    rulesChanged = true;
+                    goalsChanged = true;
+                    lastAutomationExecutionNote = String.format(java.util.Locale.forLanguageTag("tr-TR"),
+                            "%s kuralı tetiklendi: '%s' hedefine %,.2f ₺ ayrıldı.",
+                            r.getName(), target.getName(), alloc);
+                }
+            }
+        }
+        if (goalsChanged) persistGoals();
+        if (rulesChanged) persistAutomationRules();
+    }
+
+    public synchronized void loadAutomationRules() {
+        automationRules.clear();
+        if (!automationFile.exists()) return;
+        try {
+            List<String> lines = readLogicalCsvLines(automationFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("KuralAdi") && line.contains("Tetikleyici"))) continue;
+                AutomationRule r = AutomationRule.fromCsvLine(line);
+                if (r != null) automationRules.add(r);
+            }
+        } catch (IOException e) {
+            System.err.println("Otomasyon kuralları yüklenirken hata: " + e.getMessage());
+        }
+    }
+
+    public synchronized void persistAutomationRules() {
+        List<String> lines = new ArrayList<>(automationRules.size());
+        for (AutomationRule r : automationRules) lines.add(r.toCsvLine());
+        try {
+            writeLinesAtomically(automationFile, AUTOMATION_HEADER, lines);
+        } catch (IOException e) {
+            System.err.println("Otomasyon kuralları kaydedilirken hata: " + e.getMessage());
+        }
+    }
+
+    private void createDefaultAutomationRulesFile() {
+        automationRules.clear();
+        automationRules.add(new AutomationRule(
+                "OTO-GELIR",
+                "Otomatik Hedef Payı (%15)",
+                AutomationRule.TRIG_INCOME_ADDED,
+                0.0,
+                AutomationRule.ACT_ALLOCATE_GOAL_PCT,
+                "HDF-MAC",
+                15.0,
+                true,
+                0,
+                null
+        ));
+        automationRules.add(new AutomationRule(
+                "OTO-LIMIT",
+                "Anomali Harcama Kalkanı (>%30)",
+                AutomationRule.TRIG_BILL_SPIKE,
+                30.0,
+                AutomationRule.ACT_TIGHTEN_DAILY_PCT,
+                "",
+                15.0,
+                true,
+                0,
+                null
+        ));
+        automationRules.add(new AutomationRule(
+                "OTO-VADE",
+                "Geciken Fatura Tepsi Alarmı",
+                AutomationRule.TRIG_BILL_OVERDUE,
+                1.0,
+                AutomationRule.ACT_NOTIFY_URGENT,
+                "",
+                1.0,
+                true,
+                0,
+                null
+        ));
+        persistAutomationRules();
     }
 
     // --- ACCOUNT TRANSACTIONS LEDGER (hesap_hareketleri.csv) ---

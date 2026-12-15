@@ -34,6 +34,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
     private final JPanel canvas;
     private final MacToggleSwitch toggleHideRent;
     private Consumer<Boolean> onHideRentChanged;
+    private boolean diffMode = false;
 
     public MonthlyTrendBarChartPanel() {
         super(18);
@@ -104,6 +105,11 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
     public boolean isHideRentSelected() {
         return toggleHideRent.isSelected();
+    }
+
+    public void setDiffMode(boolean enabled) {
+        this.diffMode = enabled;
+        canvas.repaint();
     }
 
     public void setBarStats(List<MonthlyBarStats> stats) {
@@ -308,6 +314,19 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
             g2.setColor(isHovered ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
             g2.drawString(valStr, pillX + pillPadX, pillY + 13);
+
+            // Diff Mode MoM Delta Badge directly above bar top pill
+            if (diffMode && i > 0) {
+                double pPrev = barStats.get(i - 1).total;
+                if (pPrev > 0.01) {
+                    double dPct = ((amt - pPrev) / pPrev) * 100.0;
+                    String dTag = Theme.formatSignedPercent(dPct);
+                    g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 9));
+                    int dw = g2.getFontMetrics().stringWidth(dTag);
+                    g2.setColor(dPct > 5.0 ? Theme.ACCENT_DANGER : (dPct < -1.0 ? Theme.ACCENT_GREEN : Theme.PRIMARY_BLUE));
+                    g2.drawString(dTag, x + (barWidth - dw) / 2, Math.max(10, pillY - 3));
+                }
+            }
 
             // Month label below axis
             g2.setFont(Theme.FONT_SMALL_BOLD);

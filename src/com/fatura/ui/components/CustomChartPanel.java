@@ -29,12 +29,18 @@ public class CustomChartPanel extends JPanel {
         refresh();
     }
 
+    private boolean diffMode = false;
+
     public DonutChartPanel getDonutChart() {
         return donutChart;
     }
 
     public MonthlyTrendBarChartPanel getTrendChart() {
         return trendChart;
+    }
+
+    public void setDiffMode(boolean diffMode) {
+        this.diffMode = diffMode;
     }
 
     public void refresh() {
@@ -46,6 +52,7 @@ public class CustomChartPanel extends JPanel {
     public void refreshTrendOnly() {
         if (analyzer != null) {
             boolean hideRent = trendChart.isHideRentSelected();
+            trendChart.setDiffMode(diffMode);
             trendChart.setBarStats(analyzer.getMonthlyBarStats(5, hideRent));
         }
     }
@@ -58,6 +65,8 @@ public class CustomChartPanel extends JPanel {
             }
             donutChart.setBudgetLimits(limits);
             donutChart.setData(analyzer.getCategorySpendingForPeriod(period));
+            YearMonth basePrev = (period != null) ? period.minusMonths(1) : analyzer.getCurrentYearMonth().minusMonths(1);
+            donutChart.setDiffData(diffMode, diffMode ? analyzer.getCategorySpendingForPeriod(basePrev) : null);
             refreshTrendOnly();
         }
     }

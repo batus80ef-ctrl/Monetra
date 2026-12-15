@@ -311,7 +311,49 @@ public class SmartAnalyzer {
         int remainingDays = target.equals(YearMonth.from(today))
                 ? Math.max(1, target.lengthOfMonth() - today.getDayOfMonth() + 1)
                 : target.lengthOfMonth();
-        return remainingDiscretionary / remainingDays;
+        double baseDaily = remainingDiscretionary / remainingDays;
+
+        // Apply active 'If-This-Then-That' daily limit tightening automation rules
+        double maxSpike = getMaxUtilitySpikePercentForPeriod(target);
+        for (com.fatura.model.AutomationRule r : repository.getAutomationRules()) {
+            if (r.isEnabled()
+                    && com.fatura.model.AutomationRule.TRIG_BILL_SPIKE.equals(r.getTriggerType())
+                    && com.fatura.model.AutomationRule.ACT_TIGHTEN_DAILY_PCT.equals(r.getActionType())
+                    && maxSpike > r.getThresholdValue()) {
+                double tightenFactor = 1.0 - Math.max(0.0, Math.min(50.0, r.getActionParam())) / 100.0;
+                baseDaily *= tightenFactor;
+            }
+        }
+        return Math.max(0.0, baseDaily);
+    }
+
+    public double getMaxUtilitySpikePercentForPeriod(YearMonth period) {
+        YearMonth target = (period != null) ? period : getCurrentYearMonth();
+        List<Bill> all = repository.getBills();
+        double maxSpike = 0.0;
+        for (Category cat : Category.values()) {
+            if (cat == Category.KIRA) continue;
+            List<Bill> catBills = all.stream()
+                    .filter(b -> b.getCategory() == cat && b.getDueDate() != null)
+                    .sorted(Comparator.comparing(Bill::getDueDate))
+                    .collect(Collectors.toList());
+            if (catBills.size() < 2) continue;
+            double curAmt = 0.0;
+            List<Bill> prior = new ArrayList<>();
+            for (Bill b : catBills) {
+                YearMonth ym = YearMonth.from(b.getDueDate());
+                if (ym.equals(target)) curAmt += b.getAmount();
+                else if (ym.isBefore(target)) prior.add(b);
+            }
+            if (curAmt > 0 && !prior.isEmpty()) {
+                int fromIdx = Math.max(0, prior.size() - 3);
+                double avg3 = prior.subList(fromIdx, prior.size()).stream().mapToDouble(Bill::getAmount).average().orElse(0.0);
+                if (avg3 > 0) {
+                    maxSpike = Math.max(maxSpike, ((curAmt - avg3) / avg3) * 100.0);
+                }
+            }
+        }
+        return maxSpike;
     }
 
     /**
@@ -746,14 +788,16 @@ public class SmartAnalyzer {
     }
 
     public List<Insight> generateInsightsForPeriod(YearMonth period) {
+        long tStart = System.nanoTime();
         List<Insight> insights = new ArrayList<>();
         List<Bill> allBills = repository.getBills();
         if (allBills.isEmpty()) {
+            TelemetryRegistry.recordAnomalyMs((System.nanoTime() - tStart) / 1_000_000.0);
             return insights;
         }
         YearMonth activeMonth = (period != null) ? period : getCurrentYearMonth();
 
-        // 1. DYNAMIC ANOMALY DETECTION (Sorted descending by percentage increase!)
+        // 1. DYNAMIC ANOMALY DETECTION (Z-Score + % Variance, Sorted descending)
         Map<Category, List<Bill>> billsByCategory = allBills.stream()
                 .filter(b -> b.getDueDate() != null)
                 .collect(Collectors.groupingBy(Bill::getCategory));
@@ -776,9 +820,13 @@ public class SmartAnalyzer {
                 double pctIncrease = (diff / prevAvg) * 100.0;
 
                 if (pctIncrease >= 25.0) {
+                    double zScore = computeZScore(latestBill.getAmount(), priorBills);
                     String title = String.format("Anormal Artış: %s (%s)",
                             cat.getDisplayName(), Theme.formatSignedPercent(pctIncrease));
                     String specificAdvice = buildDynamicAnomalyAdvice(cat, immediatePrev, latestBill, prevAvg, pctIncrease);
+                    if (zScore >= 1.5) {
+                        specificAdvice += String.format(Theme.TR_LOCALE, " [Z-Skor: %.2fσ]", zScore);
+                    }
                     anomalyList.add(new AbstractMap.SimpleEntry<>(
                             pctIncrease,
                             new Insight(Insight.Type.ANOMALY, Insight.Severity.DANGER, title, specificAdvice, cat)
@@ -918,7 +966,23 @@ public class SmartAnalyzer {
             insights.add(new Insight(Insight.Type.SAVINGS_TIP, Insight.Severity.SUCCESS, title, msg, null));
         }
 
+        TelemetryRegistry.recordAnomalyMs((System.nanoTime() - tStart) / 1_000_000.0);
         return insights;
+    }
+
+    public static double computeZScore(double latestAmount, List<Bill> priorBills) {
+        if (priorBills == null || priorBills.size() < 2) return 0.0;
+        double sum = 0.0;
+        for (Bill b : priorBills) sum += b.getAmount();
+        double mean = sum / priorBills.size();
+        double sq = 0.0;
+        for (Bill b : priorBills) {
+            double d = b.getAmount() - mean;
+            sq += d * d;
+        }
+        double std = Math.sqrt(sq / (priorBills.size() - 1));
+        if (std < 1.0) return 0.0;
+        return (latestAmount - mean) / std;
     }
 
     private String buildDynamicAnomalyAdvice(Category cat, Bill immediatePrev, Bill latestBill, double avg, double pctIncrease) {

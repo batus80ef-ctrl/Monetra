@@ -416,13 +416,13 @@ public class TestRunner {
 
             System.out.println("10f. ThemeManager, AES-256 Kasa, Turkce NLP, TSV/Win1254 Ice Aktar, Zombi/Zam, DebtOptimizer, Sankey & Heatmap: OK");
 
-            // 10g. Monte Carlo Financial Digital Twin (750 iterations, 12-month P10/P50/P90 cone & goal probability)
+            // 10g. Monte Carlo Financial Digital Twin (1000 iterations, 12-month P10/P50/P90 cone & goal probability)
             com.fatura.model.SavingsGoal mcGoal = uRepo.getGoals().isEmpty() ? null : uRepo.getGoals().get(0);
             com.fatura.analytics.MonteCarloSimulator.SimulationResult mcRes =
-                    com.fatura.analytics.MonteCarloSimulator.runFromRepository(uAnalyzer, mcGoal, 750, 202611L);
-            assertTrue(mcRes.iterations == 750
+                    com.fatura.analytics.MonteCarloSimulator.runFromRepository(uAnalyzer, mcGoal, 1000, 202611L);
+            assertTrue(mcRes.iterations == 1000
                     && mcRes.p10.length == 13 && mcRes.p50.length == 13 && mcRes.p90.length == 13,
-                    "MonteCarloSimulator must return 13 points (m=0..12) for 750 iterations");
+                    "MonteCarloSimulator must return 13 points (m=0..12) for 1000 iterations");
             for (int m = 0; m <= 12; m++) {
                 assertTrue(mcRes.p10[m] <= mcRes.p50[m] + 0.01 && mcRes.p50[m] <= mcRes.p90[m] + 0.01,
                         "Percentile cone invariant P10 <= P50 <= P90 failed at month " + m);
@@ -438,8 +438,73 @@ public class TestRunner {
             mcChartCheck.paint(mcG);
             mcG.dispose();
 
-            System.out.println("10g. Monte Carlo 12-Aylik Finansal Ikiz (750 Senaryo, P10/P50/P90 & Hedef Olasiligi): OK ("
+            System.out.println("10g. Monte Carlo 12-Aylik Finansal Ikiz (1000 Senaryo, P10/P50/P90 & Hedef Olasiligi): OK ("
                     + String.format(Theme.TR_LOCALE, "%%%.1f", mcRes.goalHitProbabilityPct) + ")");
+
+            // 10h. v4.0 Ultra: Double-Entry Transfer + Goal Piggybank, XML/HTML E-Invoice Dropzone, Automation Rules & Telemetry
+            double spentBeforeTransfer = uAnalyzer.getSpendingForPeriod(uAnalyzer.getCurrentYearMonth());
+            com.fatura.model.WalletAccount cashAcc = uRepo.getAccounts().stream()
+                    .filter(a -> !a.isCreditCard() && !a.getId().equals(bankAcc.getId()))
+                    .findFirst().orElse(null);
+            if (cashAcc != null) {
+                double bankB = uRepo.getAccountById(bankAcc.getId()).getBalance();
+                double cashB = cashAcc.getBalance();
+                assertTrue(uRepo.transferBetweenAccounts(bankAcc.getId(), cashAcc.getId(), 1000.0, "Test iç transfer"),
+                        "Double-entry bank->cash transfer must succeed");
+                assertTrue(Math.abs(uRepo.getAccountById(bankAcc.getId()).getBalance() - (bankB - 1000.0)) < 0.01
+                        && Math.abs(uRepo.getAccountById(cashAcc.getId()).getBalance() - (cashB + 1000.0)) < 0.01,
+                        "Double-entry transfer must debit source and credit target equally");
+            }
+            if (mcGoal != null) {
+                double gSavedBefore = uRepo.getGoals().get(0).getSavedAmount();
+                double bankB2 = uRepo.getAccountById(bankAcc.getId()).getBalance();
+                assertTrue(uRepo.transferToSavingsGoal(bankAcc.getId(), mcGoal.getId(), 500.0, "Kumbara aktarımı"),
+                        "Double-entry bank->goal transfer must succeed");
+                assertTrue(Math.abs(uRepo.getAccountById(bankAcc.getId()).getBalance() - (bankB2 - 500.0)) < 0.01
+                        && Math.abs(uRepo.getGoals().get(0).getSavedAmount() - (gSavedBefore + 500.0)) < 0.01,
+                        "Goal transfer must debit source bank and credit goal savedAmount");
+            }
+            assertTrue(Math.abs(uAnalyzer.getSpendingForPeriod(uAnalyzer.getCurrentYearMonth()) - spentBeforeTransfer) < 0.01,
+                    "Internal double-entry transfers must NOT distort monthly expense KPIs");
+
+            // XML UBL-TR e-Invoice extraction
+            File tempXml = new File(undoDir, "efatura_test.xml");
+            String sampleXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Invoice><cbc:IssueDate>2026-11-28</cbc:IssueDate>"
+                    + "<cbc:PaymentDueDate>2026-12-05</cbc:PaymentDueDate><cac:PartyName><cbc:Name>CK Boğaziçi Elektrik</cbc:Name></cac:PartyName>"
+                    + "<cbc:InvoicedQuantity unitCode=\"KWH\">325</cbc:InvoicedQuantity>"
+                    + "<cbc:PayableAmount currencyID=\"TRY\">1680.50</cbc:PayableAmount></Invoice>";
+            Files.write(tempXml.toPath(), sampleXml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String xmlExtracted = com.fatura.storage.ReceiptTextExtractor.extractText(tempXml);
+            com.fatura.model.SmartBillParser.ParseResult parsedXml = com.fatura.model.SmartBillParser.parse(xmlExtracted);
+            assertTrue(parsedXml.category == Category.ELEKTRIK
+                    && parsedXml.amount != null && Math.abs(parsedXml.amount - 1680.50) < 0.01
+                    && parsedXml.consumption != null && Math.abs(parsedXml.consumption - 325.0) < 0.01,
+                    "XML e-Invoice dropzone parser must extract vendor, PayableAmount & KWH consumption");
+
+            // Automation Studio rule triggers (ON_INCOME_ADDED + ON_BILL_SPIKE)
+            com.fatura.model.SavingsGoal macGoal = uRepo.getGoals().stream()
+                    .filter(sg -> "HDF-MAC".equals(sg.getId()))
+                    .findFirst().orElse(uRepo.getGoals().get(0));
+            double goalPreRule = macGoal.getSavedAmount();
+            uRepo.saveIncome(new com.fatura.model.Income(null, YearMonth.of(2026, 11), "Kural Test Prim", 10000.0, com.fatura.model.Income.STATUS_RECEIVED));
+            com.fatura.model.SavingsGoal macGoalAfter = uRepo.getGoals().stream()
+                    .filter(sg -> macGoal.getId().equals(sg.getId()))
+                    .findFirst().orElse(uRepo.getGoals().get(0));
+            assertTrue(Math.abs(macGoalAfter.getSavedAmount() - (goalPreRule + 1500.0)) < 0.01,
+                    "ON_INCOME_ADDED 15% expected=" + (goalPreRule + 1500.0)
+                    + " actual=" + macGoalAfter.getSavedAmount()
+                    + " rules=" + uRepo.getAutomationRules().size()
+                    + " note=" + uRepo.getLastAutomationExecutionNote());
+            assertTrue(uAnalyzer.getMaxUtilitySpikePercentForPeriod(uAnalyzer.getCurrentYearMonth()) > 30.0,
+                    "Active spike >30% must tighten Safe-to-Spend dynamically via ON_BILL_SPIKE rule");
+
+            // Telemetry Registry live latency metrics
+            assertTrue(com.fatura.analytics.TelemetryRegistry.getMonteCarloMs() > 0.0
+                    && com.fatura.analytics.TelemetryRegistry.getAnomalyEngineMs() > 0.0
+                    && com.fatura.analytics.TelemetryRegistry.getAesVaultMs() > 0.0,
+                    "TelemetryRegistry must track real execution latencies for Monte Carlo, Z-Score & AES-256 Vault");
+
+            System.out.println("10h. Cift Tarafli Transfer/Kumbara, XML e-Fatura Dropzone, Otomasyon Kurallari & Telemetri: OK");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -461,10 +526,11 @@ public class TestRunner {
                         com.fatura.ui.SidebarPanel.VIEW_DASHBOARD,
                         com.fatura.ui.SidebarPanel.VIEW_TABLE,
                         com.fatura.ui.SidebarPanel.VIEW_INSIGHTS,
-                        com.fatura.ui.SidebarPanel.VIEW_BUDGET
+                        com.fatura.ui.SidebarPanel.VIEW_BUDGET,
+                        com.fatura.ui.SidebarPanel.VIEW_AUTOMATION
                 };
-                String[] darkShotNames = {"dashboard.png", "bills.png", "insights.png", "budget.png"};
-                String[] lightShotNames = {"dashboard_light.png", "bills_light.png", "insights_light.png", "budget_light.png"};
+                String[] darkShotNames = {"dashboard.png", "bills.png", "insights.png", "budget.png", "automation.png"};
+                String[] lightShotNames = {"dashboard_light.png", "bills_light.png", "insights_light.png", "budget_light.png", "automation_light.png"};
 
                 File shotDir = new File("docs", "screenshots");
                 if (captureScreenshots && !shotDir.exists()) {
@@ -569,6 +635,25 @@ public class TestRunner {
                         javax.imageio.ImageIO.write(hudImg, "PNG", new File(shotDir, "mini_hud.png"));
                         frame.toggleMiniHud();
 
+                        // Live Presentation F11 Demo Mode + Karşılaştır (Diff Mode) screenshot
+                        frame.toggleDemoMode();
+                        assertTrue(frame.isDemoModeActive(), "F11 Demo Mode must activate cleanly");
+                        frame.navigateToView(com.fatura.ui.SidebarPanel.VIEW_DASHBOARD);
+                        enableDiffModeInFrame(frame.getContentPane(), true);
+                        for (int pass = 0; pass < 3; pass++) {
+                            invalidateRecursive(frame.getContentPane());
+                            frame.validate();
+                            frame.getContentPane().doLayout();
+                        }
+                        java.awt.image.BufferedImage diffImg = new java.awt.image.BufferedImage(
+                                frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gDiff = diffImg.createGraphics();
+                        frame.getContentPane().paintAll(gDiff);
+                        gDiff.dispose();
+                        javax.imageio.ImageIO.write(diffImg, "PNG", new File(shotDir, "dashboard_diff.png"));
+                        frame.toggleDemoMode();
+                        assertTrue(!frame.isDemoModeActive(), "F11 Demo Mode must restore real repo cleanly");
+
                         // Render PaymentCalendarPanel + Heatmap via live BillTablePanel / host dialog
                         javax.swing.JWindow calHost = new javax.swing.JWindow(frame);
                         com.fatura.ui.components.PaymentCalendarPanel calShotPanel =
@@ -637,6 +722,7 @@ public class TestRunner {
                     @Override public void onTogglePrivacy() {}
                     @Override public void onToggleTheme() {}
                     @Override public void onToggleHud() {}
+                    @Override public void onToggleDemoMode() {}
                     @Override public void onFilterSmartQuery(String query) {}
                     @Override public void onNavigate(String viewKey) {}
                     @Override public void onOpenBill(String billId) {}
@@ -657,6 +743,18 @@ public class TestRunner {
         }
 
         System.out.println("=== TUM MONETRA v2.2 DOGRULAMA TESTLERI BASARIYLA GECTI ===");
+    }
+
+    private static void enableDiffModeInFrame(java.awt.Container root, boolean enabled) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof com.fatura.ui.DashboardPanel) {
+                ((com.fatura.ui.DashboardPanel) c).setDiffMode(enabled);
+                return;
+            }
+            if (c instanceof java.awt.Container) {
+                enableDiffModeInFrame((java.awt.Container) c, enabled);
+            }
+        }
     }
 
     private static void scrollFirstScrollPaneTo(java.awt.Container root, int val) {

@@ -1,0 +1,4 @@
+﻿ID;KuralAdi;Tetikleyici;EsikDeger;Aksiyon;HedefId;OranVeyaTutar;Aktif;TetikSayisi;SonCalisma
+OTO-GELIR;Otomatik Hedef Payı (%15);ON_INCOME_ADDED;0,00;ALLOCATE_GOAL_PCT;HDF-MAC;15,00;1;0;
+OTO-LIMIT;Anomali Harcama Kalkanı (>%30);ON_BILL_SPIKE;30,00;TIGHTEN_DAILY_LIMIT_PCT;;15,00;1;0;
+OTO-VADE;Geciken Fatura Tepsi Alarmı;ON_BILL_OVERDUE;1,00;NOTIFY_URGENT;;1,00;1;0;

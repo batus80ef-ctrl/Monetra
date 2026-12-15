@@ -21,10 +21,83 @@ public final class ReceiptTextExtractor {
         String lower = file.getName().toLowerCase(Locale.ROOT);
         if (lower.endsWith(".pdf")) {
             return extractPdfText(file);
+        } else if (lower.endsWith(".xml")) {
+            return extractXmlInvoiceText(file);
+        } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
+            return extractHtmlInvoiceText(file);
         } else if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
             return extractImageOcrText(file);
         }
         return "";
+    }
+
+    /**
+     * Parses Turkish GİB UBL-TR XML e-Invoice tags (e.g. PayableAmount, PaymentDueDate, IssueDate,
+     * Supplier PartyName, InvoicedQuantity in KWH/MTQ) cleanly using zero external dependencies.
+     */
+    public static String extractXmlInvoiceText(File xmlFile) {
+        try {
+            String raw = new String(Files.readAllBytes(xmlFile.toPath()), StandardCharsets.UTF_8);
+            StringBuilder out = new StringBuilder();
+            appendXmlTagValue(raw, "RegistrationName", out, "");
+            appendXmlTagValue(raw, "Name", out, "");
+            appendXmlTagValue(raw, "IssueDate", out, "Tarih: ");
+            appendXmlTagValue(raw, "PaymentDueDate", out, "Son Ödeme Tarihi: ");
+            appendXmlTagValue(raw, "PayableAmount", out, "Tutar: ", " TL");
+            appendXmlQuantityTag(raw, out);
+            appendXmlTagValue(raw, "Note", out, "");
+            if (out.length() > 8) {
+                return out.toString().replaceAll("\\s+", " ").trim();
+            }
+            // Fallback strip all tags
+            return raw.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static void appendXmlTagValue(String xml, String localTagName, StringBuilder out, String prefix) {
+        appendXmlTagValue(xml, localTagName, out, prefix, "");
+    }
+
+    private static void appendXmlTagValue(String xml, String localTagName, StringBuilder out, String prefix, String suffix) {
+        Pattern p = Pattern.compile("<(?:[a-zA-Z0-9_-]+:)?" + Pattern.quote(localTagName) + "\\b[^>]*>([^<]+)</(?:[a-zA-Z0-9_-]+:)?" + Pattern.quote(localTagName) + ">", Pattern.CASE_INSENSITIVE);
+        Matcher m = p.matcher(xml);
+        int hits = 0;
+        while (m.find() && hits < 3) {
+            String v = m.group(1).trim();
+            if (!v.isEmpty()) {
+                out.append(prefix).append(v).append(suffix).append(' ');
+                hits++;
+            }
+        }
+    }
+
+    private static void appendXmlQuantityTag(String xml, StringBuilder out) {
+        Pattern p = Pattern.compile("<(?:[a-zA-Z0-9_-]+:)?InvoicedQuantity\\b([^>]*)>([^<]+)</", Pattern.CASE_INSENSITIVE);
+        Matcher m = p.matcher(xml);
+        if (m.find()) {
+            String attrs = m.group(1).toUpperCase(Locale.ROOT);
+            String qty = m.group(2).trim();
+            String unit = attrs.contains("KWH") ? " kWh" : (attrs.contains("MTQ") || attrs.contains("M3") ? " m3" : "");
+            if (!qty.isEmpty()) {
+                out.append(qty).append(unit).append(' ');
+            }
+        }
+    }
+
+    public static String extractHtmlInvoiceText(File htmlFile) {
+        try {
+            String raw = new String(Files.readAllBytes(htmlFile.toPath()), StandardCharsets.UTF_8);
+            String stripped = raw.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ")
+                    .replaceAll("<[^>]+>", " ")
+                    .replace("&nbsp;", " ")
+                    .replace("&#8378;", "₺")
+                    .replace("&amp;", "&");
+            return stripped.replaceAll("\\s+", " ").trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     public static String extractPdfText(File pdfFile) {

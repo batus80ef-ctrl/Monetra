@@ -1,5 +1,7 @@
 package com.fatura.storage;
 
+import com.fatura.analytics.TelemetryRegistry;
+
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
@@ -46,6 +48,7 @@ public final class VaultCrypto {
     }
 
     public static SecretKey deriveKey(String pin, String saltBase64) {
+        long t0 = System.nanoTime();
         try {
             byte[] salt;
             try {
@@ -64,6 +67,8 @@ public final class VaultCrypto {
             return new SecretKeySpec(keyBytes, "AES");
         } catch (Exception ex) {
             throw new IllegalStateException("AES-256 anahtar türetme hatası: " + ex.getMessage(), ex);
+        } finally {
+            TelemetryRegistry.recordVaultMs((System.nanoTime() - t0) / 1_000_000.0);
         }
     }
 
@@ -82,6 +87,7 @@ public final class VaultCrypto {
     public static String encryptWithKey(String plainText, SecretKey key) {
         if (plainText == null) plainText = "";
         if (key == null) return plainText;
+        long t0 = System.nanoTime();
         try {
             byte[] iv = new byte[GCM_IV_BYTES];
             RNG.nextBytes(iv);
@@ -94,6 +100,8 @@ public final class VaultCrypto {
                     + Base64.getEncoder().encodeToString(ct);
         } catch (Exception ex) {
             throw new IllegalStateException("AES-256 şifreleme hatası: " + ex.getMessage(), ex);
+        } finally {
+            TelemetryRegistry.recordVaultMs((System.nanoTime() - t0) / 1_000_000.0);
         }
     }
 

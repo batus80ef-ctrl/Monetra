@@ -20,6 +20,7 @@ public class CustomWindowChrome extends JPanel {
     private Runnable onThemeToggled;
     private Runnable onBellClicked;
     private Runnable onHudToggled;
+    private Runnable onDemoToggled;
     private int alertBadgeCount = 0;
 
     private boolean isMaximized = false;
@@ -32,6 +33,10 @@ public class CustomWindowChrome extends JPanel {
     private boolean themeHovered = false;
     private boolean bellHovered = false;
     private boolean hudHovered = false;
+    private boolean demoHovered = false;
+    private boolean demoActive = false;
+    private JPanel demoPill;
+    private JLabel lblDemoPill;
     private JComponent privacyEyeIcon;
     private JPanel privacyPill;
     private JComponent bellIconComp;
@@ -135,10 +140,42 @@ public class CustomWindowChrome extends JPanel {
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         add(lblTitle, BorderLayout.CENTER);
 
-        // Right: Mini-HUD + Theme Switcher + Privacy Eye + Bell + Spotlight + Avatar
+        // Right: F11 Demo + Mini-HUD + Theme Switcher + Privacy Eye + Bell + Spotlight + Avatar
         JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 6));
         rightBox.setOpaque(false);
-        rightBox.setPreferredSize(new Dimension(418, HEIGHT));
+        rightBox.setPreferredSize(new Dimension(500, HEIGHT));
+
+        // -1. Live Presentation / F11 Demo Mode Pill
+        demoPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.setupAntiAliasing(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                Color bg = demoActive ? VisualKit.withAlpha(Theme.ACCENT_PURPLE, 48)
+                        : (demoHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
+                Color bd = demoActive ? Theme.ACCENT_PURPLE : (demoHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
+                g2.setColor(bg);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.setColor(bd);
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        demoPill.setOpaque(false);
+        demoPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        demoPill.setToolTipText("12 Aylık Sunum / Demo Modu (F11)");
+        lblDemoPill = new JLabel("F11 Demo");
+        lblDemoPill.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        lblDemoPill.setForeground(Theme.ACCENT_PURPLE);
+        demoPill.add(lblDemoPill);
+        demoPill.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { demoHovered = true; demoPill.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { demoHovered = false; demoPill.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) { if (onDemoToggled != null) onDemoToggled.run(); }
+        });
+        rightBox.add(demoPill);
 
         // 0. Floating Mini-HUD Pill
         JPanel hudPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
@@ -440,6 +477,19 @@ public class CustomWindowChrome extends JPanel {
 
     public void setOnHudToggled(Runnable onHudToggled) {
         this.onHudToggled = onHudToggled;
+    }
+
+    public void setOnDemoToggled(Runnable onDemoToggled) {
+        this.onDemoToggled = onDemoToggled;
+    }
+
+    public void setDemoActive(boolean active) {
+        this.demoActive = active;
+        if (lblDemoPill != null) {
+            lblDemoPill.setText(active ? "DEMO AKTİF" : "F11 Demo");
+            lblDemoPill.setForeground(active ? Theme.ACCENT_GREEN : Theme.ACCENT_PURPLE);
+        }
+        if (demoPill != null) demoPill.repaint();
     }
 
     public void setAlertBadgeCount(int count) {

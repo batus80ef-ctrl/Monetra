@@ -37,6 +37,7 @@ public class DashboardPanel extends JPanel {
     private JLabel lblTotalAssetsVal;
     private JLabel lblCardUsageVal;
     private ModernButton btnFxRates;
+    private MacToggleSwitch toggleDiff;
     private Runnable onNavigateToInsights;
 
     private CustomChartPanel chartPanel;
@@ -76,7 +77,7 @@ public class DashboardPanel extends JPanel {
         titleBlock.add(lblSub);
         headerPanel.add(titleBlock, BorderLayout.WEST);
 
-        JPanel actionBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JPanel actionBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         actionBox.setOpaque(false);
 
         JLabel lblPeriodIcon = new JLabel();
@@ -93,15 +94,23 @@ public class DashboardPanel extends JPanel {
         actionBox.add(lblPeriodIcon);
 
         cmbPeriod = new ModernComboBox<>();
-        cmbPeriod.setPreferredSize(new Dimension(170, 36));
-        cmbPeriod.setMinimumSize(new Dimension(165, 36));
+        cmbPeriod.setPreferredSize(new Dimension(134, 34));
+        cmbPeriod.setMinimumSize(new Dimension(130, 34));
         cmbPeriod.addActionListener(e -> onPeriodSelected());
         actionBox.add(cmbPeriod);
+
+        toggleDiff = new MacToggleSwitch("Karşılaştır");
+        toggleDiff.setToolTipText("Seçili dönemi bir önceki ayla (Diff Mode) karşılaştır");
+        toggleDiff.addActionListener(e -> {
+            chartPanel.setDiffMode(toggleDiff.isSelected());
+            refresh();
+        });
+        actionBox.add(toggleDiff);
 
         btnFxRates = new ModernButton("USD ₺34,80 • EUR ₺37,40", ModernButton.Style.GHOST);
         btnFxRates.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
         btnFxRates.setForeground(Theme.TEXT_SECONDARY);
-        btnFxRates.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        btnFxRates.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         btnFxRates.addActionListener(e -> {
             btnFxRates.setText("Kur Güncelleniyor...");
             repository.getExchangeRateService().refreshAsync(() -> {
@@ -118,7 +127,7 @@ public class DashboardPanel extends JPanel {
         btnAddIncome.addActionListener(e -> openIncomeDialog());
         actionBox.add(btnAddIncome);
 
-        ModernButton btnQuickAdd = new ModernButton("Yeni Fatura Ekle", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
+        ModernButton btnQuickAdd = new ModernButton("Yeni Fatura", ModernButton.Style.PRIMARY, VectorIcon.Type.ADD);
         btnQuickAdd.addActionListener(e -> {
             BillDialog dialog = new BillDialog(ownerFrame, null, repository);
             dialog.showModal();
@@ -355,17 +364,71 @@ public class DashboardPanel extends JPanel {
 
         if (btnFxRates != null && repository.getExchangeRateService() != null) {
             com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
-            btnFxRates.setText(String.format(Theme.TR_LOCALE, "USD ₺%.2f • EUR ₺%.2f • Altın ₺%.0f",
-                    fx.getUsdToTry(), fx.getEurToTry(), fx.getGoldGramTry()));
+            btnFxRates.setText(String.format(Theme.TR_LOCALE, "USD ₺%.2f • EUR ₺%.2f",
+                    fx.getUsdToTry(), fx.getEurToTry()));
             btnFxRates.setToolTipText(String.format(Theme.TR_LOCALE,
                     "Kur durumu: %s | Gram Altın: %.2f ₺ (Yenilemek için tıklayın)", fx.getStatusLabel(), fx.getGoldGramTry()));
         }
 
-        // 6. Update Charts
+        // 6. Apply Karşılaştır (Diff Mode) KPI Delta Badges + Update Charts
+        applyKpiDiffBadges(totalSpent, highest, usagePct, pendingCount);
+
+        chartPanel.setDiffMode(toggleDiff != null && toggleDiff.isSelected());
         chartPanel.refreshForPeriod(selectedPeriod);
 
         // 7. Update Alert Banner
         updateAlertBanner();
+    }
+
+    public void setDiffMode(boolean enabled) {
+        if (toggleDiff != null) {
+            toggleDiff.setSelected(enabled);
+        }
+        chartPanel.setDiffMode(enabled);
+        refresh();
+    }
+
+    public boolean isDiffMode() {
+        return toggleDiff != null && toggleDiff.isSelected();
+    }
+
+    private void applyKpiDiffBadges(double totalSpent, Map.Entry<Category, Double> highest,
+                                    double usagePct, int pendingCount) {
+        if (!isDiffMode()) {
+            kpiTotalSpent.setDiffBadge(null, null);
+            kpiHighestCategory.setDiffBadge(null, null);
+            kpiBudgetUsage.setDiffBadge(null, null);
+            kpiPendingBills.setDiffBadge(null, null);
+            return;
+        }
+        YearMonth activeYm = (selectedPeriod != null) ? selectedPeriod : analyzer.getCurrentYearMonth();
+        YearMonth prevYm = activeYm.minusMonths(1);
+
+        double prevTotal = analyzer.getSpendingForPeriod(prevYm);
+        double dTotal = totalSpent - prevTotal;
+        String tSign = dTotal >= 0 ? "+" : "-";
+        String pctStr = prevTotal > 0 ? (" / " + Theme.formatSignedPercent((dTotal / prevTotal) * 100.0)) : "";
+        kpiTotalSpent.setDiffBadge(tSign + Theme.displayCurrency(Math.abs(dTotal)).replace(" ₺", "₺") + pctStr,
+                dTotal > 0 ? Theme.ACCENT_DANGER : Theme.ACCENT_GREEN);
+
+        if (highest != null && highest.getValue() > 0) {
+            double prevCat = analyzer.getCategorySpendingForPeriod(prevYm).getOrDefault(highest.getKey(), 0.0);
+            double dCat = highest.getValue() - prevCat;
+            kpiHighestCategory.setDiffBadge((dCat >= 0 ? "+" : "-") + Theme.displayCurrency(Math.abs(dCat)).replace(" ₺", "₺"),
+                    dCat > 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
+        } else {
+            kpiHighestCategory.setDiffBadge(null, null);
+        }
+
+        double prevUsage = analyzer.getBudgetUsagePercentage(prevYm);
+        double dUsage = usagePct - prevUsage;
+        kpiBudgetUsage.setDiffBadge(Theme.formatSignedPercent(dUsage),
+                dUsage > 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
+
+        int prevPending = analyzer.getPendingBillsCountForPeriod(prevYm);
+        int dPend = pendingCount - prevPending;
+        kpiPendingBills.setDiffBadge((dPend >= 0 ? "+" : "") + dPend + " fatura",
+                dPend > 0 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
     }
 
     public void setOnNavigateToInsights(Runnable onNavigateToInsights) {
