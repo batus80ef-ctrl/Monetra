@@ -96,7 +96,7 @@ public class SidebarPanel extends JPanel {
         lblBrand.setFont(Theme.FONT_SUBTITLE);
         lblBrand.setForeground(Theme.TEXT_PRIMARY);
 
-        JLabel lblTag = new JLabel("v4.0 Ultra • Komuta Merkezi");
+        JLabel lblTag = new JLabel("v5.0 Apex • Komuta");
         lblTag.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
         lblTag.setForeground(Theme.PRIMARY_BLUE);
 

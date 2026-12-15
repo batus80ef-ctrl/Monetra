@@ -47,9 +47,11 @@ public class MainFrame extends JFrame {
     private SmartInsightsPanel smartInsightsPanel;
     private BudgetPanel budgetPanel;
     private AutomationStudioPanel automationPanel;
+    private com.fatura.ui.components.AlgorithmTelemetryDrawer telemetryDrawer;
     private JLabel lblTelemetryStatus;
     private JPanel telemetryBar;
     private boolean demoModeActive = false;
+    private boolean telemetryDrawerVisible = false;
     private File demoTempDir = null;
     private TrayIcon activeTrayIcon;
     private MiniHudFrame miniHudFrame;
@@ -64,7 +66,7 @@ public class MainFrame extends JFrame {
     public static final long INACTIVITY_LOCK_TIMEOUT_MS = 5L * 60L * 1000L;
 
     public MainFrame() {
-        super("Monetra v4.0 Ultra — Kişisel Finans İstihbarat & Komuta Merkezi");
+        super("Monetra v5.0 Apex — Kişisel Finans İstihbarat & Algoritmik Komuta Merkezi");
 
         this.realRepository = new CsvRepository();
         this.repository = this.realRepository;
@@ -126,7 +128,7 @@ public class MainFrame extends JFrame {
         // 38px macOS Custom Window Chrome
         windowChrome = new CustomWindowChrome(
                 this,
-                "Monetra v4.0 Ultra — Kişisel Finans İstihbarat & Komuta Merkezi",
+                "Monetra v5.0 Apex — Kişisel Finans İstihbarat & Algoritmik Komuta Merkezi",
                 this::openSpotlight
         );
         windowChrome.setOnPrivacyToggled(this::togglePrivacyMode);
@@ -193,7 +195,23 @@ public class MainFrame extends JFrame {
 
         telemetryBar.add(lblMotorTag, BorderLayout.WEST);
         telemetryBar.add(lblTelemetryStatus, BorderLayout.CENTER);
-        bodyPanel.add(telemetryBar, BorderLayout.SOUTH);
+        telemetryBar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        telemetryBar.setToolTipText("Canlı Algoritma Telemetri Çekmecesini aç/kapat (F11)");
+        telemetryBar.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                toggleTelemetryDrawerOnly();
+            }
+        });
+
+        telemetryDrawer = new com.fatura.ui.components.AlgorithmTelemetryDrawer(() -> telemetryDrawerVisible = false);
+        telemetryDrawer.setVisible(telemetryDrawerVisible);
+
+        JPanel southStack = new JPanel(new BorderLayout(0, 6));
+        southStack.setOpaque(false);
+        southStack.add(telemetryDrawer, BorderLayout.CENTER);
+        southStack.add(telemetryBar, BorderLayout.SOUTH);
+        bodyPanel.add(southStack, BorderLayout.SOUTH);
 
         rootFrameWrapper.add(bodyPanel, BorderLayout.CENTER);
 
@@ -263,6 +281,66 @@ public class MainFrame extends JFrame {
                 toggleDemoMode();
             }
         });
+
+        // Single-key power shortcuts (strictly guarded when focus is NOT in a text input or modal)
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
+            if (e.getID() != KeyEvent.KEY_PRESSED) return false;
+            if (!MainFrame.this.isVisible() || !MainFrame.this.isActive() || pinLockOverlay != null) return false;
+            if (e.getModifiersEx() != 0) return false;
+
+            Component focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            if (focus instanceof javax.swing.text.JTextComponent || focus instanceof JComboBox<?> || focus instanceof JSpinner) {
+                return false;
+            }
+            if (focus != null && SwingUtilities.getWindowAncestor(focus) != MainFrame.this) {
+                return false;
+            }
+
+            switch (e.getKeyCode()) {
+                case KeyEvent.VK_N:
+                    billTablePanel.openNewBillDialog();
+                    return true;
+                case KeyEvent.VK_T:
+                    toggleThemeMode();
+                    return true;
+                case KeyEvent.VK_D:
+                    navigateToView(SidebarPanel.VIEW_DASHBOARD);
+                    if (dashboardPanel != null) dashboardPanel.setDiffMode(!dashboardPanel.isDiffMode());
+                    return true;
+                case KeyEvent.VK_1:
+                    navigateToView(SidebarPanel.VIEW_DASHBOARD);
+                    return true;
+                case KeyEvent.VK_2:
+                    navigateToView(SidebarPanel.VIEW_TABLE);
+                    return true;
+                case KeyEvent.VK_3:
+                    navigateToView(SidebarPanel.VIEW_INSIGHTS);
+                    return true;
+                case KeyEvent.VK_4:
+                    navigateToView(SidebarPanel.VIEW_BUDGET);
+                    return true;
+                case KeyEvent.VK_5:
+                    navigateToView(SidebarPanel.VIEW_AUTOMATION);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    public void toggleTelemetryDrawerOnly() {
+        telemetryDrawerVisible = !telemetryDrawerVisible;
+        if (telemetryDrawer != null) {
+            telemetryDrawer.refresh();
+            telemetryDrawer.setVisible(telemetryDrawerVisible);
+            telemetryDrawer.revalidate();
+        }
+        validate();
+        repaint();
+    }
+
+    public boolean isTelemetryDrawerVisible() {
+        return telemetryDrawerVisible;
     }
 
     public void toggleDemoMode() {
@@ -275,12 +353,14 @@ public class MainFrame extends JFrame {
                 this.repository = demoRepo;
                 this.analyzer = new SmartAnalyzer(this.repository);
                 this.demoModeActive = true;
+                this.telemetryDrawerVisible = true;
             } catch (Exception ex) {
                 ToastManager.show(this, "Demo Başlatılamadı", ex.getMessage(), ToastManager.ToastType.ERROR);
                 return;
             }
         } else {
             this.demoModeActive = false;
+            this.telemetryDrawerVisible = false;
             this.repository = this.realRepository;
             this.analyzer = new SmartAnalyzer(this.repository);
             DemoDataFactory.deleteTempDirQuietly(demoTempDir);
@@ -321,6 +401,9 @@ public class MainFrame extends JFrame {
         if (lblTelemetryStatus != null) {
             lblTelemetryStatus.setText(TelemetryRegistry.formatCompactBanner(demoModeActive));
             lblTelemetryStatus.setForeground(demoModeActive ? Theme.ACCENT_GREEN : Theme.TEXT_MUTED);
+        }
+        if (telemetryDrawer != null && telemetryDrawerVisible) {
+            telemetryDrawer.refresh();
         }
     }
 

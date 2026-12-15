@@ -2,6 +2,7 @@ package com.fatura.ui;
 
 import com.fatura.analytics.DebtPayoffOptimizer;
 import com.fatura.analytics.Insight;
+import com.fatura.analytics.KnapsackBudgetOptimizer;
 import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.model.Bill;
 import com.fatura.model.Category;
@@ -231,6 +232,13 @@ public class SmartInsightsPanel extends JPanel {
         MonteCarloFanChartPanel mcPanel = new MonteCarloFanChartPanel(analyzer);
         addRowComponent(mcPanel, 10);
 
+        // 3c. CASH-FLOW BOTTLENECK RADAR & 0/1 KNAPSACK BUDGET OPTIMIZER
+        CashFlowBottleneckPanel bottleneckPanel = new CashFlowBottleneckPanel(analyzer);
+        bottleneckPanel.refreshForPeriod(currentMonth);
+        addRowComponent(bottleneckPanel, 10);
+
+        addRowComponent(createKnapsackOptimizerCard(currentMonth), 10);
+
         // 4. GOALS TIME MACHINE (hedefler.csv) & SUBSCRIPTION LEAK / PERSONAL INFLATION ROW
         GoalTimeMachineCard goalCard = new GoalTimeMachineCard(currentMonth);
         simulatorPanel.setOnSimulatorChanged(goalCard::updateSimulatedMonthlySavings);
@@ -447,6 +455,121 @@ public class SmartInsightsPanel extends JPanel {
         ));
 
         card.add(metricsCol, BorderLayout.CENTER);
+        return card;
+    }
+
+    private GlassCard createKnapsackOptimizerCard(YearMonth currentMonth) {
+        GlassCard card = new GlassCard(16);
+        card.setCornerRadius(16);
+        card.setHoverEnabled(true);
+        card.setBottomGlowColor(Theme.ACCENT_GREEN);
+        card.setLayout(new BorderLayout(0, 10));
+
+        JPanel header = new JPanel(new BorderLayout(10, 0));
+        header.setOpaque(false);
+
+        JPanel hLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        hLeft.setOpaque(false);
+        hLeft.add(VectorIcons.createAccentBadge(VectorIcon.Type.BUDGET, Theme.ACCENT_GREEN, 26));
+        JPanel hTxt = new JPanel(new GridLayout(2, 1, 0, 1));
+        hTxt.setOpaque(false);
+        JLabel lTitle = new JLabel("0/1 Knapsack Bütçe Kesinti Optimizatörü (Dinamik Programlama)");
+        lTitle.setFont(Theme.FONT_SUBTITLE);
+        lTitle.setForeground(Theme.TEXT_PRIMARY);
+        JLabel lSub = new JLabel("Yaşam kalitesi etkisini en aza indirerek hedef aylık kesintiyi tutturan optimal kalemleri seçer (O(N·W)).");
+        lSub.setFont(Theme.FONT_SMALL);
+        lSub.setForeground(Theme.TEXT_MUTED);
+        hTxt.add(lTitle);
+        hTxt.add(lSub);
+        hLeft.add(hTxt);
+        header.add(hLeft, BorderLayout.WEST);
+
+        JPanel ctrl = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        ctrl.setOpaque(false);
+        JLabel lTargetName = new JLabel("Hedef Kesinti:");
+        lTargetName.setFont(Theme.FONT_SMALL_BOLD);
+        lTargetName.setForeground(Theme.TEXT_SECONDARY);
+        JSlider sldTarget = new JSlider(500, 6000, 2500);
+        sldTarget.setOpaque(false);
+        sldTarget.setPreferredSize(new Dimension(165, 26));
+        sldTarget.setUI(new SavingsSimulatorPanel.MacSliderUI(sldTarget, Theme.ACCENT_GREEN));
+        JLabel lblTargetVal = new JLabel(Theme.displayCurrency(2500.0));
+        lblTargetVal.setFont(Theme.FONT_BODY_BOLD);
+        lblTargetVal.setForeground(Theme.ACCENT_GREEN);
+        ctrl.add(lTargetName);
+        ctrl.add(sldTarget);
+        ctrl.add(lblTargetVal);
+        header.add(ctrl, BorderLayout.EAST);
+        card.add(header, BorderLayout.NORTH);
+
+        JPanel itemsGrid = new JPanel(new GridLayout(0, 2, 10, 8));
+        itemsGrid.setOpaque(false);
+
+        JLabel lblSummary = new JLabel("-");
+        lblSummary.setFont(Theme.FONT_SMALL_BOLD);
+        lblSummary.setForeground(Theme.PRIMARY_BLUE);
+        lblSummary.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.CARD_BORDER));
+
+        Runnable solveAndRender = () -> {
+            double target = Math.round(sldTarget.getValue() / 250.0) * 250.0;
+            lblTargetVal.setText(Theme.displayCurrency(target));
+            KnapsackBudgetOptimizer.Solution sol = KnapsackBudgetOptimizer.solveFromAnalyzer(analyzer, currentMonth, target);
+
+            itemsGrid.removeAll();
+            if (sol.selectedItems.isEmpty()) {
+                JLabel empty = new JLabel("Kesinti önerilebilecek değişken gider veya abonelik bulunamadı.");
+                empty.setFont(Theme.FONT_BODY);
+                empty.setForeground(Theme.TEXT_MUTED);
+                itemsGrid.add(empty);
+            } else {
+                for (KnapsackBudgetOptimizer.TrimCandidate tc : sol.selectedItems) {
+                    GlassCard row = new GlassCard(10);
+                    row.setCornerRadius(12);
+                    row.setCardBackground(Theme.SURFACE_SUB);
+                    row.setCardBorderColor(VisualKit.withAlpha(tc.category.getColor(), 105));
+                    row.setLayout(new BorderLayout(8, 2));
+
+                    JPanel rTop = new JPanel(new BorderLayout(6, 0));
+                    rTop.setOpaque(false);
+                    JPanel lLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+                    lLeft.setOpaque(false);
+                    lLeft.add(new VectorIcon(VectorIcon.Type.CHECK, 13, Theme.ACCENT_GREEN));
+                    JLabel lN = new JLabel(tc.title);
+                    lN.setFont(Theme.FONT_SMALL_BOLD);
+                    lN.setForeground(Theme.TEXT_PRIMARY);
+                    lLeft.add(lN);
+                    JLabel lCut = new JLabel("-" + Theme.displayCurrency(tc.maxCutAmount));
+                    lCut.setFont(Theme.FONT_SMALL_BOLD);
+                    lCut.setForeground(Theme.ACCENT_GREEN);
+                    rTop.add(lLeft, BorderLayout.WEST);
+                    rTop.add(lCut, BorderLayout.EAST);
+
+                    JLabel lMeta = new JLabel(tc.sourceType + " • Yaşam Etkisi: " + tc.lifestyleImpact + "/100  •  " + tc.actionTip);
+                    lMeta.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 10));
+                    lMeta.setForeground(Theme.TEXT_MUTED);
+
+                    row.add(rTop, BorderLayout.NORTH);
+                    row.add(lMeta, BorderLayout.SOUTH);
+                    itemsGrid.add(row);
+                }
+            }
+            lblSummary.setText(String.format(Theme.TR_LOCALE,
+                    "Elde Edilen Aylık Kesinti: %s (Yıllık %s)  •  Toplam Yaşam Etkisi: %d  •  DP: N=%d, W=%d, %.2f ms [O(N·W)]",
+                    Theme.displayCurrency(sol.achievedMonthlySavings),
+                    Theme.displayCurrency(sol.getAnnualSavings()),
+                    sol.totalLifestyleImpact,
+                    sol.candidateCountN,
+                    sol.capacityStatesW,
+                    sol.elapsedMs));
+            itemsGrid.revalidate();
+            itemsGrid.repaint();
+        };
+
+        sldTarget.addChangeListener(e -> solveAndRender.run());
+        solveAndRender.run();
+
+        card.add(itemsGrid, BorderLayout.CENTER);
+        card.add(lblSummary, BorderLayout.SOUTH);
         return card;
     }
 

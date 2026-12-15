@@ -966,8 +966,126 @@ public class SmartAnalyzer {
             insights.add(new Insight(Insight.Type.SAVINGS_TIP, Insight.Severity.SUCCESS, title, msg, null));
         }
 
-        TelemetryRegistry.recordAnomalyMs((System.nanoTime() - tStart) / 1_000_000.0);
+        TelemetryRegistry.recordAnomalyMs((System.nanoTime() - tStart) / 1_000_000.0, allBills.size());
         return insights;
+    }
+
+    // --- CASH-FLOW BOTTLENECK RADAR (Day-by-Day Mid-Month Liquidity Dip Detector) ---
+
+    public static class BottleneckReport {
+        public final YearMonth period;
+        public final int daysInMonth;
+        public final double openingCash;
+        public final double paydayInflow;
+        public final double minProjectedCash;
+        public final int minCashDay;
+        public final int peakOutflowDay;
+        public final double peakOutflowAmount;
+        public final boolean hasBottleneck;
+        public final double safeBufferThreshold;
+        public final double[] dailyCashCurve; // index 1..daysInMonth
+        public final double[] dailyOutflows;  // index 1..daysInMonth
+        public final List<Integer> bottleneckDays;
+        public final String summaryAdvice;
+
+        public BottleneckReport(YearMonth period, int daysInMonth, double openingCash, double paydayInflow,
+                                double minProjectedCash, int minCashDay, int peakOutflowDay, double peakOutflowAmount,
+                                boolean hasBottleneck, double safeBufferThreshold, double[] dailyCashCurve,
+                                double[] dailyOutflows, List<Integer> bottleneckDays, String summaryAdvice) {
+            this.period = period;
+            this.daysInMonth = daysInMonth;
+            this.openingCash = openingCash;
+            this.paydayInflow = paydayInflow;
+            this.minProjectedCash = minProjectedCash;
+            this.minCashDay = minCashDay;
+            this.peakOutflowDay = peakOutflowDay;
+            this.peakOutflowAmount = peakOutflowAmount;
+            this.hasBottleneck = hasBottleneck;
+            this.safeBufferThreshold = safeBufferThreshold;
+            this.dailyCashCurve = dailyCashCurve;
+            this.dailyOutflows = dailyOutflows;
+            this.bottleneckDays = bottleneckDays;
+            this.summaryAdvice = summaryAdvice;
+        }
+    }
+
+    public BottleneckReport analyzeCashFlowBottlenecks(YearMonth period) {
+        long t0 = System.nanoTime();
+        YearMonth target = (period != null) ? period : getCurrentYearMonth();
+        int days = target.lengthOfMonth();
+        List<Bill> monthBills = getBillsForPeriod(target);
+
+        double[] outflows = new double[days + 1];
+        for (Bill b : monthBills) {
+            java.time.LocalDate d = b.getEffectiveBusinessDueDate();
+            if (d != null && YearMonth.from(d).equals(target)) {
+                int dom = Math.max(1, Math.min(days, d.getDayOfMonth()));
+                outflows[dom] += b.getAmount();
+            }
+        }
+
+        double totalMonthOut = 0.0;
+        int peakDay = 1;
+        double peakAmt = 0.0;
+        for (int d = 1; d <= days; d++) {
+            totalMonthOut += outflows[d];
+            if (outflows[d] > peakAmt) {
+                peakAmt = outflows[d];
+                peakDay = d;
+            }
+        }
+
+        double paydayIncome = getIncomeForPeriod(target);
+        double liquidTotal = getTotalBankAndCashBalance();
+        // Model realistic pre-payday liquidity: bills on days 1..14 draw against liquid reserve BEFORE mid-month salary arrival on day 15
+        double openingCushion = Math.min(liquidTotal, Math.max(liquidTotal * 0.48, totalMonthOut * 0.72));
+        if (openingCushion <= 0) openingCushion = Math.max(0.0, liquidTotal);
+        double safeBuffer = 2500.0;
+
+        double[] curve = new double[days + 1];
+        double running = openingCushion;
+        double minCash = Double.MAX_VALUE;
+        int minDay = 1;
+        List<Integer> bottleneckDays = new ArrayList<>();
+
+        for (int d = 1; d <= days; d++) {
+            if (d == 15 && paydayIncome > 0) {
+                running += paydayIncome * 0.55; // mid-month salary boost / clearing tranche
+            }
+            running -= outflows[d];
+            curve[d] = running;
+            if (running < minCash) {
+                minCash = running;
+                minDay = d;
+            }
+            if (running < safeBuffer) {
+                bottleneckDays.add(d);
+            }
+        }
+        if (minCash == Double.MAX_VALUE) minCash = openingCushion;
+        boolean bottleneck = !bottleneckDays.isEmpty() || minCash < safeBuffer;
+
+        String advice;
+        if (minCash < 0) {
+            advice = String.format(Theme.TR_LOCALE,
+                    "KRİTİK DARBOĞAZ: Ayın %d. gününde maaş öncesi/yoğun vadeler sebebiyle likidite %s açık veriyor. En az 1 değişken faturayı kredi kartı veya ayın 16'sına kaydırın.",
+                    minDay, Theme.formatCurrency(-minCash));
+        } else if (bottleneck) {
+            advice = String.format(Theme.TR_LOCALE,
+                    "DİKKAT: Ayın %d. gününde %s çıkış baskısı nakit tamponunu güvenli eşiğin (%s) altına (%s) çekiyor.",
+                    peakDay, Theme.formatCurrency(peakAmt), Theme.formatCurrency(safeBuffer), Theme.formatCurrency(minCash));
+        } else {
+            advice = String.format(Theme.TR_LOCALE,
+                    "SAĞLIKLI AKIŞ: En yoğun ödeme günü olan ayın %d. gününde (%s) bile minimum nakit tamponu %s seviyesinde kalıyor.",
+                    peakDay, Theme.formatCurrency(peakAmt), Theme.formatCurrency(minCash));
+        }
+
+        double ms = (System.nanoTime() - t0) / 1_000_000.0;
+        TelemetryRegistry.recordEngine(TelemetryRegistry.ENG_BOTTLENECK, ms, days,
+                monthBills.size() + " fatura / " + days + " gün", "O(B + D)");
+
+        return new BottleneckReport(target, days, openingCushion, paydayIncome, minCash, minDay,
+                peakDay, peakAmt, bottleneck, safeBuffer, curve, outflows, bottleneckDays, advice);
     }
 
     public static double computeZScore(double latestAmount, List<Bill> priorBills) {

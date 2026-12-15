@@ -162,6 +162,7 @@ public final class DebtPayoffOptimizer {
     }
 
     public static ComparisonResult compareStrategies(List<DebtItem> items, double extraMonthlyBudget, YearMonth startMonth) {
+        long t0 = System.nanoTime();
         List<DebtItem> activeItems = new ArrayList<>();
         if (items != null) {
             for (DebtItem d : items) {
@@ -173,6 +174,9 @@ public final class DebtPayoffOptimizer {
 
         StrategyResult avalanche = simulateStrategy("Çığ (Avalanche)", activeItems, cleanExtra, ymStart, true);
         StrategyResult snowball = simulateStrategy("Kar Topu (Snowball)", activeItems, cleanExtra, ymStart, false);
+        double ms = (System.nanoTime() - t0) / 1_000_000.0;
+        TelemetryRegistry.recordEngine(TelemetryRegistry.ENG_DEBT, ms, activeItems.size(),
+                avalanche.monthsToDebtFree + " ay", "O(N log N + M·N)");
         return new ComparisonResult(activeItems, cleanExtra, avalanche, snowball);
     }
 

@@ -505,6 +505,36 @@ public class TestRunner {
                     "TelemetryRegistry must track real execution latencies for Monte Carlo, Z-Score & AES-256 Vault");
 
             System.out.println("10h. Cift Tarafli Transfer/Kumbara, XML e-Fatura Dropzone, Otomasyon Kurallari & Telemetri: OK");
+
+            // 10i. v5.0 Apex: 0/1 Knapsack DP Optimizer, Cash-Flow Bottleneck Radar & All-Engine Telemetry
+            java.util.List<com.fatura.analytics.KnapsackBudgetOptimizer.TrimCandidate> kCands = java.util.Arrays.asList(
+                    new com.fatura.analytics.KnapsackBudgetOptimizer.TrimCandidate("K1", "A", Category.DIGER, "Sub", 1000.0, 10, "tip"),
+                    new com.fatura.analytics.KnapsackBudgetOptimizer.TrimCandidate("K2", "B", Category.SU, "Cat", 1500.0, 15, "tip"),
+                    new com.fatura.analytics.KnapsackBudgetOptimizer.TrimCandidate("K3", "C", Category.DOGALGAZ, "Cat", 2500.0, 80, "tip")
+            );
+            com.fatura.analytics.KnapsackBudgetOptimizer.Solution optSol =
+                    com.fatura.analytics.KnapsackBudgetOptimizer.solve(kCands, 2500.0);
+            assertTrue(optSol.targetFullyMet
+                    && Math.abs(optSol.achievedMonthlySavings - 2500.0) < 0.01
+                    && optSol.totalLifestyleImpact == 25
+                    && optSol.selectedItems.size() == 2,
+                    "0/1 Knapsack DP must pick K1+K2 (impact=25) instead of K3 (impact=80)");
+
+            com.fatura.analytics.KnapsackBudgetOptimizer.Solution repoSol =
+                    com.fatura.analytics.KnapsackBudgetOptimizer.solveFromAnalyzer(uAnalyzer, YearMonth.of(2026, 11), 2500.0);
+            assertTrue(repoSol.achievedMonthlySavings > 0 && !repoSol.selectedItems.isEmpty(),
+                    "0/1 Knapsack solveFromAnalyzer must produce concrete recommendations");
+
+            SmartAnalyzer.BottleneckReport bReport = uAnalyzer.analyzeCashFlowBottlenecks(YearMonth.of(2026, 11));
+            assertTrue(bReport.dailyCashCurve.length == 31 && bReport.peakOutflowAmount > 0 && bReport.summaryAdvice != null,
+                    "Cash-Flow Bottleneck Radar must compute 30-day cash trajectory and peak outflow day");
+
+            assertTrue(com.fatura.analytics.TelemetryRegistry.getAllMetrics().size() == 6
+                    && "O(N·W)".equals(com.fatura.analytics.TelemetryRegistry.getMetric(com.fatura.analytics.TelemetryRegistry.ENG_KNAPSACK).bigO)
+                    && "O(B + D)".equals(com.fatura.analytics.TelemetryRegistry.getMetric(com.fatura.analytics.TelemetryRegistry.ENG_BOTTLENECK).bigO),
+                    "TelemetryRegistry must track Big-O complexities for all 6 active engines");
+
+            System.out.println("10i. 0/1 Knapsack DP O(N*W), Nakit Darbogaz Radari O(B+D) & 6-Motor Telemetri: OK");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -614,7 +644,15 @@ public class TestRunner {
                         gMc.dispose();
                         javax.imageio.ImageIO.write(mcShotImg, "PNG", new File(shotDir, "insights_montecarlo.png"));
 
-                        scrollFirstScrollPaneTo(frame.getContentPane(), 1410);
+                        scrollFirstScrollPaneTo(frame.getContentPane(), 1105);
+                        java.awt.image.BufferedImage knapImg = new java.awt.image.BufferedImage(
+                                frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gKnap = knapImg.createGraphics();
+                        frame.getContentPane().paintAll(gKnap);
+                        gKnap.dispose();
+                        javax.imageio.ImageIO.write(knapImg, "PNG", new File(shotDir, "insights_knapsack_bottleneck.png"));
+
+                        scrollFirstScrollPaneTo(frame.getContentPane(), 1820);
                         java.awt.image.BufferedImage debtImg = new java.awt.image.BufferedImage(
                                 frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
                         java.awt.Graphics2D gDebt = debtImg.createGraphics();
@@ -635,9 +673,10 @@ public class TestRunner {
                         javax.imageio.ImageIO.write(hudImg, "PNG", new File(shotDir, "mini_hud.png"));
                         frame.toggleMiniHud();
 
-                        // Live Presentation F11 Demo Mode + Karşılaştır (Diff Mode) screenshot
+                        // Live Presentation F11 Demo Mode + Telemetry Drawer + Karşılaştır (Diff Mode) screenshot
                         frame.toggleDemoMode();
-                        assertTrue(frame.isDemoModeActive(), "F11 Demo Mode must activate cleanly");
+                        assertTrue(frame.isDemoModeActive() && frame.isTelemetryDrawerVisible(),
+                                "F11 Demo Mode must activate Demo dataset & Algorithm Telemetry Drawer");
                         frame.navigateToView(com.fatura.ui.SidebarPanel.VIEW_DASHBOARD);
                         enableDiffModeInFrame(frame.getContentPane(), true);
                         for (int pass = 0; pass < 3; pass++) {

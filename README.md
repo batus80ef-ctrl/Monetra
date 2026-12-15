@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/screenshots/monetra_icon.png" alt="Monetra Logo" width="112" height="112" />
-  <h1>Monetra v4.0 Ultra</h1>
-  <p><strong>Kişisel Finans İstihbarat &amp; Komuta Merkezi — Zero-Dependency Java Swing Desktop App</strong></p>
+  <h1>Monetra v5.0 Apex</h1>
+  <p><strong>Kişisel Finans İstihbarat &amp; Algoritmik Komuta Merkezi — Zero-Dependency Java Swing Desktop App</strong></p>
   <p>
     <a href="https://github.com/batus80ef-ctrl/Monetra/releases/latest/download/Monetra.exe">
       <strong>⬇️ Monetra.exe İndir (Windows — Konsolsuz Native Başlatıcı)</strong>
@@ -23,6 +23,9 @@
 - **Özel macOS Pencere Tasarımı, Gizlilik & Otomatik Kilit:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`, `alacak`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve PIN etkinse **5 dakika hareketsizlik sonrası otomatik kilit ekranı**.
 - **Genel Bakış, Nakit Açığı, *Runway* & 50/30/20 Dengesi (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (*Safe-to-Spend*)**, **Acil Durum Dayanma Süresi (*Financial Runway*)**, **Nakit Açığı Uyarısı**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
 - **Gerçek Hesap Hareketleri (`hesap_hareketleri.csv`) & Kredi Kartı Ekstre / Faiz Döngüsü:** Fatura ödemeleri, gelirler, ekstre ödemeleri ve alacak tahsilatları tarih/saat ve bakiye detayıyla işlem günlüğüne yazılır. Kredi kartlarında kesime kalan gün, **Tam Ödeme (%100) veya Asgari Ödeme (%20–%40) + Aylık Faiz/Vergi Maliyeti** simülatörü bulunur.
+- **0/1 Knapsack Bütçe Kesinti Optimizatörü (`O(N·W)`):** Hedef aylık tasarruf miktarı girildiğinde dinamik programlama (0/1 Knapsack) çözücüsü ile yaşam kalitesi etkisini en aza indirerek kesilecek en uygun abonelik/değişken gider kombinasyonunu önerir.
+- **Nakit Akışı Darboğaz Radarı (`O(B + D)`):** Ay içi fatura vadelerini ve maaş öncesi likidite dipleri olan darboğaz günlerini `Graphics2D` zaman serisi olarak çizer.
+- **Canlı Algoritma Telemetri Çekmecesi (`F11`) & Tek Tuş Kısayollar (`N`, `T`, `D`, `1`–`5`):** Tüm aktif motorların (`0/1 Knapsack`, `Monte Carlo`, `Z-Skor Anomali`, `Darboğaz Radarı`, `Borç Kapatma`, `AES-256 Kasa`) gerçek zamanlı gecikme (`ms`), girdi boyutu (`N`) ve Big-O karmaşıklığını gösterir.
 - **Zaman Yolculuğu Karşılaştırma Modu (`Karşılaştır / Diff Mode`):** Dönem seçicinin yanındaki anahtar etkinleştirildiğinde tüm KPI kartlarında, kategori dağılımı satırlarında ve aylık trend sütunlarında bir önceki aya göre net tutar (`₺`) ve yüzde (`%`) fark rozetleri görüntülenir.
 - **Çift Taraflı Muhasebe Defteri (`hesap_hareketleri.csv`) & XML / HTML e-Fatura Dropzone:** İç hesaplar arası transfer (`Banka → Nakit / Kredi Kartı`) ve **Hedef Kumbarası Aktarımı** gider KPI'larını bozmadan iki hesabı da atomik günceller. Pencereye sürüklenen `.xml` (GİB UBL-TR e-Fatura), `.html`, `.pdf`, `.png/.jpg` veya `.csv/.tsv` dosyalarından tutar, kurum, vade ve birim tüketim (`kWh` / `m³`) otomatik çıkarılır.
 - **Otomasyon Kuralları Stüdyosu (`If-This-Then-That` — `otomasyon_kurallari.csv`):** Kod yazmadan finansal kurallar tanımlayın ve tek tıkla açıp kapatın (*Gelir eklendiğinde %15'ini hedef kumbarasına aktar*, *Fatura 3 aylık ortalamayı >%30 aşarsa Günlük Limiti sıkılaştır*, *Gecikmiş fatura alarmı*).
@@ -50,12 +53,20 @@
     <td><img src="docs/screenshots/dashboard_light.png" alt="Genel Bakış Light Mode" /></td>
   </tr>
   <tr>
-    <td align="center"><strong>Karşılaştırma Modu (Diff Mode) &amp; F11 Demo</strong></td>
-    <td align="center"><strong>Otomasyon Kuralları Stüdyosu (If-This-Then-That)</strong></td>
+    <td align="center"><strong>0/1 Knapsack DP &amp; Darboğaz Radarı</strong></td>
+    <td align="center"><strong>Algoritma Telemetri Çekmecesi (F11) &amp; Diff Mode</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/dashboard_diff.png" alt="Diff Mode Light Mode" /></td>
+    <td><img src="docs/screenshots/insights_knapsack_bottleneck.png" alt="Knapsack ve Darboğaz Radarı" /></td>
+    <td><img src="docs/screenshots/dashboard_diff.png" alt="Diff Mode ve Telemetri Çekmecesi" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Otomasyon Kuralları Stüdyosu (If-This-Then-That)</strong></td>
+    <td align="center"><strong>Genel Bakış — Koyu Tema (Dark Mode)</strong></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/automation.png" alt="Otomasyon Kuralları Dark Mode" /></td>
+    <td><img src="docs/screenshots/dashboard.png" alt="Genel Bakış Dark Mode" /></td>
   </tr>
   <tr>
     <td align="center"><strong>Monte Carlo 12 Aylık Finansal İkiz (1.000 Senaryo)</strong></td>
@@ -92,7 +103,8 @@
 | `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`, `alacak`) |
 | `Ctrl + L` | Açık / Koyu Tema Değiştir (Light Mode ↔ Dark Mode) |
 | `Ctrl + M` | Yüzen Masaüstü Mini-HUD Widget'ını Aç / Kapat |
-| `F11` | Canlı Sunum / 12 Aylık İzole Demo Modu & Telemetri |
+| `F11` | Canlı Sunum / 12 Aylık İzole Demo Modu & Telemetri Çekmecesi |
+| `N` / `T` / `D` / `1–5` | Yeni Fatura (`N`), Tema (`T`), Diff (`D`), Sekme Geçişi (`1–5`) |
 | `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
 | `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
 | `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |

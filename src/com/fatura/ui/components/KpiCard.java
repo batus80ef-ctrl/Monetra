@@ -76,7 +76,21 @@ public class KpiCard extends ModernCard {
         centerStack.setOpaque(false);
         centerStack.setLayout(new BoxLayout(centerStack, BoxLayout.Y_AXIS));
 
-        lblValue = new JLabel(initialValue);
+        lblValue = new JLabel(initialValue) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                if (Theme.isPrivacyMode() && getText() != null && getText().contains("•")) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, Theme.isLightMode() ? 22 : 34));
+                    g2.fillRoundRect(0, 2, Math.min(getWidth(), 132), getHeight() - 4, 12, 12);
+                    g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 115));
+                    g2.drawRoundRect(0, 2, Math.min(getWidth(), 132) - 1, getHeight() - 5, 12, 12);
+                    g2.dispose();
+                }
+                super.paintComponent(g);
+            }
+        };
         lblValue.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 22));
         lblValue.setForeground(Theme.TEXT_PRIMARY);
         lblValue.setAlignmentX(Component.LEFT_ALIGNMENT);
