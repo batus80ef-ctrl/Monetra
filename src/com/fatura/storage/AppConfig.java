@@ -141,6 +141,19 @@ public class AppConfig {
 
     // --- Salted SHA-256 PIN Lock ---
 
+    public synchronized String getPinSalt() {
+        return props.getProperty("pin.salt", "");
+    }
+
+    public synchronized boolean isMinimizeToTray() {
+        return "true".equalsIgnoreCase(props.getProperty("tray.minimize", "true"));
+    }
+
+    public synchronized void setMinimizeToTray(boolean enabled) {
+        props.setProperty("tray.minimize", String.valueOf(enabled));
+        save();
+    }
+
     public synchronized boolean hasPin() {
         String hash = props.getProperty("pin.hash", "");
         String salt = props.getProperty("pin.salt", "");

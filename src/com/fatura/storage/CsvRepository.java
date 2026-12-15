@@ -170,6 +170,21 @@ public class CsvRepository {
         notifyListeners();
     }
 
+    public synchronized void persistAllDataFiles() {
+        persistBudgetLimits();
+        persistBills();
+        persistIncomes();
+        persistSubscriptions();
+        persistAccounts();
+        persistGoals();
+        persistTransactions();
+        persistDebtEntries();
+    }
+
+    public boolean isVaultLocked() {
+        return config.hasPin() && !VaultCrypto.isUnlocked();
+    }
+
     public AppConfig getConfig() { return config; }
     public ExchangeRateService getExchangeRateService() { return exchangeRates; }
 
@@ -319,15 +334,19 @@ public class CsvRepository {
         }
         File tempFile = new File(parent, targetFile.getName() + ".tmp");
 
+        StringBuilder plain = new StringBuilder();
+        plain.append(header).append(System.lineSeparator());
+        for (String line : lines) {
+            plain.append(line).append(System.lineSeparator());
+        }
+
+        String contentToWrite = (config.hasPin() && VaultCrypto.isUnlocked())
+                ? VaultCrypto.encryptText(plain.toString())
+                : plain.toString();
+
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tempFile), StandardCharsets.UTF_8))) {
             writer.write("\uFEFF");
-            writer.write(header);
-            writer.newLine();
-
-            for (String line : lines) {
-                writer.write(line);
-                writer.newLine();
-            }
+            writer.write(contentToWrite);
             writer.flush();
         }
 
@@ -344,20 +363,30 @@ public class CsvRepository {
 
     private List<String> readLogicalCsvLines(File file) throws IOException {
         List<String> records = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+        if (file == null || !file.exists()) {
+            return records;
+        }
+        byte[] rawBytes = Files.readAllBytes(file.toPath());
+        String rawText = new String(rawBytes, StandardCharsets.UTF_8);
+        if (rawText.startsWith("\uFEFF")) {
+            rawText = rawText.substring(1);
+        }
+        if (VaultCrypto.isEncryptedPayload(rawText)) {
+            if (!VaultCrypto.isUnlocked()) {
+                return records;
+            }
+            rawText = VaultCrypto.decryptText(rawText);
+            if (rawText.startsWith("\uFEFF")) {
+                rawText = rawText.substring(1);
+            }
+        }
+
+        try (BufferedReader reader = new BufferedReader(new StringReader(rawText))) {
             String line;
             StringBuilder recordBuffer = new StringBuilder();
             boolean inQuotes = false;
-            boolean firstLine = true;
 
             while ((line = reader.readLine()) != null) {
-                if (firstLine) {
-                    if (line.startsWith("\uFEFF")) {
-                        line = line.substring(1);
-                    }
-                    firstLine = false;
-                }
-
                 if (inQuotes) {
                     recordBuffer.append("\n").append(line);
                 } else {
@@ -806,7 +835,7 @@ public class CsvRepository {
         } catch (IOException e) {
             System.err.println("Bütçe limitleri yüklenirken hata oluştu: " + e.getMessage());
         }
-        if (healed) {
+        if (healed && (!config.hasPin() || VaultCrypto.isUnlocked())) {
             persistBudgetLimits();
         }
     }

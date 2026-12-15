@@ -34,12 +34,17 @@ public class BankImportDialog extends JDialog {
     private final DefaultTableModel previewModel;
     private final JTable previewTable;
     private final ModernButton btnImport;
+    private final ModernButton btnImportAll;
 
     private List<BankStatementImporter.StatementRow> parsedRows = new ArrayList<>();
     private File directMonetraCsvFile = null;
     private int importedCount = 0;
 
     public BankImportDialog(Frame owner, CsvRepository repository) {
+        this(owner, repository, null);
+    }
+
+    public BankImportDialog(Frame owner, CsvRepository repository, File preloadedFile) {
         super(owner, "Banka Ekstresi Akıllı İçe Aktarım Sihirbazı", true);
         this.repository = repository;
 
@@ -78,7 +83,7 @@ public class BankImportDialog extends JDialog {
         titleLeft.add(titleStack);
         titleRow.add(titleLeft, BorderLayout.WEST);
 
-        ModernButton btnChooseFile = new ModernButton("CSV / TXT Dosyası Seç", ModernButton.Style.SECONDARY, VectorIcon.Type.UPLOAD);
+        ModernButton btnChooseFile = new ModernButton("CSV / TSV / TXT Seç", ModernButton.Style.SECONDARY, VectorIcon.Type.UPLOAD);
         btnChooseFile.addActionListener(e -> onSelectFile());
         titleRow.add(btnChooseFile, BorderLayout.EAST);
 
@@ -225,12 +230,17 @@ public class BankImportDialog extends JDialog {
         ModernButton btnCancel = new ModernButton("İptal", ModernButton.Style.GHOST);
         btnCancel.addActionListener(e -> dispose());
 
-        btnImport = new ModernButton("Seçilenleri İçe Aktar", ModernButton.Style.SUCCESS, VectorIcon.Type.CHECK);
+        btnImport = new ModernButton("Seçilenleri İçe Aktar", ModernButton.Style.PRIMARY, VectorIcon.Type.CHECK);
         btnImport.setEnabled(false);
         btnImport.addActionListener(e -> importSelectedRows());
 
+        btnImportAll = new ModernButton("Tümünü İçe Aktar", ModernButton.Style.SUCCESS, VectorIcon.Type.IMPORT);
+        btnImportAll.setEnabled(false);
+        btnImportAll.addActionListener(e -> importAllNonDuplicateRows());
+
         actions.add(btnCancel);
         actions.add(btnImport);
+        actions.add(btnImportAll);
         footer.add(actions, BorderLayout.EAST);
 
         card.add(footer, BorderLayout.SOUTH);
@@ -239,19 +249,23 @@ public class BankImportDialog extends JDialog {
         setLocationRelativeTo(owner);
 
         ModalSheetHelper.installEscapeClose(this, this::dispose);
+        if (preloadedFile != null) {
+            SwingUtilities.invokeLater(() -> loadStatementFile(preloadedFile));
+        }
     }
 
     private void onSelectFile() {
         JFileChooser fc = new JFileChooser();
-        fc.setDialogTitle("Banka Ekstresi / CSV Seçin");
-        fc.setFileFilter(new FileNameExtensionFilter("CSV / Metin Dosyaları (*.csv, *.txt)", "csv", "txt"));
+        fc.setDialogTitle("Banka Ekstresi / CSV / TSV Seçin");
+        fc.setFileFilter(new FileNameExtensionFilter("CSV / TSV / Metin Dosyaları (*.csv, *.tsv, *.txt)", "csv", "tsv", "txt"));
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        loadStatementFile(fc.getSelectedFile());
+    }
 
-        File f = fc.getSelectedFile();
+    private void loadStatementFile(File f) {
+        if (f == null || !f.exists()) return;
         try {
-            byte[] rawBytes = Files.readAllBytes(f.toPath());
-            String content = new String(rawBytes, StandardCharsets.UTF_8);
-            if (content.startsWith("\uFEFF")) content = content.substring(1);
+            String content = BankStatementImporter.readFileAutoEncoding(f);
 
             // Detect Monetra native semicolon CSV
             if ((content.contains("ID;Kategori;") || content.contains("# MONETRA")) && f.getName().toLowerCase().endsWith(".csv")) {
@@ -317,11 +331,20 @@ public class BankImportDialog extends JDialog {
 
     private void updateImportButtonState() {
         int sel = 0;
+        int newRows = 0;
         for (BankStatementImporter.StatementRow r : parsedRows) {
             if (r.selected) sel++;
+            if (!r.duplicate) newRows++;
         }
         btnImport.setEnabled(sel > 0);
         btnImport.setText(sel > 0 ? "Seçilenleri İçe Aktar (" + sel + ")" : "Seçilenleri İçe Aktar");
+        btnImportAll.setEnabled(newRows > 0);
+        btnImportAll.setText(newRows > 0 ? "Tümünü İçe Aktar (" + newRows + ")" : "Tümünü İçe Aktar");
+    }
+
+    private void importAllNonDuplicateRows() {
+        toggleSelectAllNonDuplicates();
+        importSelectedRows();
     }
 
     private void importSelectedRows() {

@@ -23,10 +23,15 @@
 - **Özel macOS Pencere Tasarımı, Gizlilik & Otomatik Kilit:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`, `alacak`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve PIN etkinse **5 dakika hareketsizlik sonrası otomatik kilit ekranı**.
 - **Genel Bakış, Nakit Açığı, *Runway* & 50/30/20 Dengesi (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (*Safe-to-Spend*)**, **Acil Durum Dayanma Süresi (*Financial Runway*)**, **Nakit Açığı Uyarısı**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
 - **Gerçek Hesap Hareketleri (`hesap_hareketleri.csv`) & Kredi Kartı Ekstre / Faiz Döngüsü:** Fatura ödemeleri, gelirler, ekstre ödemeleri ve alacak tahsilatları tarih/saat ve bakiye detayıyla işlem günlüğüne yazılır. Kredi kartlarında kesime kalan gün, **Tam Ödeme (%100) veya Asgari Ödeme (%20–%40) + Aylık Faiz/Vergi Maliyeti** simülatörü bulunur.
-- **Sürükle-Bırak Dekont Okuyucu & Banka Ekstresi İçe Aktarımı (`Ctrl+I`):** Pencere üzerine `.pdf` (`FlateDecode` destekli) veya `.png/.jpg` (Windows yerleşik OCR) faturanızı sürükleyip bırakın; alanlar otomatik dolar ve belge `dekontlar/` klasörüne eklenir. Banka CSV/ekstre satırları mükerrer kontrolüyle toplu içeri alınır.
-- **Fatura Yönetimi, Ortak Bölüştürücü, İş Günü Takvimi & `borc_alacak.csv`:** Hafta sonuna denk gelen `Otomatik Talimat` ödemelerini takvimde sonraki iş gününe kaydırır. 1–4 kişilik **Ortak Fatura Bölüştürücü** diğer kişilerin payını otomatik olarak kişi bazlı **Borç / Alacak Defteri**'ne işler ve tek tıkla tahsil edip hesaba yansıtır.
-- **Akıllı Analiz, Hedef Kumbarası (`hedefler.csv`), Kriz Stres Testi & Kademeli Tarife:** Kategori tabanlı ay sonu projeksiyonu, 0–100 **Finansal Sağlık Skoru** kadranı, elektrik (`240 kWh`) & su kademeli tarife analizleri, **50/30/20 kural dengesi**, **Kriz Stres Testi (%0–%50 Zam Simülasyonu)** ve `MacSliderUI` simülatöre bağlı **Hedef Kumbarası** eğrisi sunar.
-- **Bütçe Limitleri & Taşınabilir `.monetra` Yedek Paketi:** 4×2 simetrik Bento düzeninde bütçe kartları; **Ayarlar** üzerinden tüm `.csv` verileri, `config.properties` ve `dekontlar/` klasörünü paketleyen **Tam Yedek Paketi (.monetra)** ve tuzlanmış SHA-256 **macOS PIN Kilidi**.
+- **Akıllı İçe Aktarım, Sürükle-Bırak & Türkçe NLP (`Ctrl+K` / `Ctrl+I`):**
+  - `Ctrl+K` Spotlight içine doğal Türkçe cümle yazarak (`"dün doğalgaza 2350 tl ödedim otomatik talimat"`, `"market 420,50 karttan"`, `"yarın su faturası 450 tl"`) tıklanabilir düzenleme çipleriyle anında fatura ekleyin.
+  - Pencere üzerine `.pdf` (`FlateDecode`), `.png/.jpg` (Windows OCR) veya banka `.csv`/`.tsv` ekstresi (`UTF-8` & `Windows-1254` otomatik kod çözme, dinamik sütun sıralaması, tekrar algılama ve **Tümünü İçe Aktar**) sürükleyip bırakın.
+- **Sankey Nakit Akışı, GitHub Harcama Isı Haritası & İleri Finansal Zeka:**
+  - `Graphics2D` Bezier **Sankey Nakit Akışı Diyagramı**, **Zombi Abonelik & Sessiz Fiyat Artışı Tespiti** (3 aylık hareketli ortalamaya göre sessiz artışları yakalar).
+  - **Borç & Taksit Optimizatörü (Çığ / Avalanche vs Kar Topu / Snowball):** Kredi kartı, aktif taksit ve borçları ek aylık bütçeyle karşılaştırır; borçtan kurtulma tarihini, faiz tasarrufunu ve aylık ödeme takvimini sunar.
+  - **Çoklu Kriz Stres Testi (`What-If`):** Gelir şoku, kira zammı, fatura enflasyonu ve tek seferlik acil gideri eşzamanlı simüle ederek *Runway*, **Stres Altı Sağlık Skoru** ve **Hedef Kumbarası** gecikme etkisini hesaplar.
+  - **Ödeme Takvimi & Harcama Isı Haritası:** 20 haftalık GitHub tarzı harcama yoğunluk haritası ve **Harcamasız Gün Serisi (No-Spend Day)** takibi.
+- **AES-256 Şifreli Yerel Kasa (`PBKDF2` + `AES/GCM`) & Sistem Tepsisi Bildirimleri:** PIN kilidi açıldığında tüm CSV verileri yerel olarak **PBKDF2WithHmacSHA256 + AES-256-GCM** ile şifrelenir; arka plana küçültme ve 48 saat içinde vadesi dolacak faturalar için sistem tepsisi hatırlatıcısı çalışır.
 
 ### Ekran Görüntüleri (Dark & Light Mode)
 
@@ -40,12 +45,20 @@
     <td><img src="docs/screenshots/dashboard_light.png" alt="Genel Bakış Light Mode" /></td>
   </tr>
   <tr>
-    <td align="center"><strong>Fatura Yönetimi (Dark / Light)</strong></td>
-    <td align="center"><strong>Akıllı Analiz &amp; Bütçe (Dark / Light)</strong></td>
+    <td align="center"><strong>Sankey Nakit Akışı &amp; Hedef Zaman Makinesi</strong></td>
+    <td align="center"><strong>Borç Optimizatörü (Çığ vs Kar Topu) &amp; Kriz Testi</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/insights_sankey_optimizer.png" alt="Sankey Nakit Akışı" /></td>
+    <td><img src="docs/screenshots/insights_debt_stress.png" alt="Borç Optimizatörü ve Kriz Testi" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Fatura Yönetimi (Açık Tema)</strong></td>
+    <td align="center"><strong>Ödeme Takvimi &amp; Harcama Isı Haritası</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/bills_light.png" alt="Fatura Yönetimi Light Mode" /></td>
-    <td><img src="docs/screenshots/budget_light.png" alt="Bütçe Limitleri Light Mode" /></td>
+    <td><img src="docs/screenshots/calendar_heatmap.png" alt="Ödeme Takvimi ve Harcama Isı Haritası" /></td>
   </tr>
 </table>
 

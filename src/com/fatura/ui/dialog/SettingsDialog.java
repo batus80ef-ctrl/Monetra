@@ -7,6 +7,7 @@ import com.fatura.storage.AppConfig;
 import com.fatura.storage.BackupArchiveManager;
 import com.fatura.storage.CsvRepository;
 import com.fatura.storage.ExchangeRateService;
+import com.fatura.storage.VaultCrypto;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
@@ -442,12 +443,12 @@ public class SettingsDialog extends JDialog {
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
 
         AppConfig cfg = repository.getConfig();
-        lblPinStatus = new JLabel(cfg.hasPin() ? "Durum: PIN Kilidi Aktif (SHA-256 Korumalı)" : "Durum: PIN Kilidi Devre Dışı");
+        lblPinStatus = new JLabel(cfg.hasPin() ? "Durum: PIN Kilidi & AES-256 Kasa Aktif" : "Durum: PIN Kilidi Devre Dışı (Düz UTF-8 CSV)");
         lblPinStatus.setFont(Theme.FONT_SUBTITLE);
         lblPinStatus.setForeground(cfg.hasPin() ? Theme.ACCENT_GREEN : Theme.TEXT_SECONDARY);
         lblPinStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel lblHint = new JLabel("Açılışta verilerinizi gizleyen macOS PIN kilidi için 4–6 haneli sayısal kod belirleyin:");
+        JLabel lblHint = new JLabel("PIN etkinleştirildiğinde tüm CSV verileri PBKDF2 + AES-256-GCM ile yerel olarak şifrelenir (4–6 rakam):");
         lblHint.setFont(Theme.FONT_SMALL);
         lblHint.setForeground(Theme.TEXT_MUTED);
         lblHint.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -477,23 +478,35 @@ public class SettingsDialog extends JDialog {
                 return;
             }
             cfg.setPin(pin);
+            VaultCrypto.unlockSession(pin, cfg.getPinSalt());
+            repository.persistAllDataFiles();
             txtPinInput.setText("");
-            lblPinStatus.setText("Durum: PIN Kilidi Aktif (SHA-256 Korumalı)");
+            lblPinStatus.setText("Durum: PIN Kilidi & AES-256 Kasa Aktif");
             lblPinStatus.setForeground(Theme.ACCENT_GREEN);
-            if (getOwner() != null) ToastManager.show(getOwner(), "PIN Etkinleştirildi", "Sonraki açılışta kilit ekranı gösterilecek.", ToastManager.ToastType.SUCCESS);
+            if (getOwner() != null) ToastManager.show(getOwner(), "AES-256 Kasa Şifrelendi", "Tüm CSV verileri PBKDF2 + AES-256 ile koruma altına alındı.", ToastManager.ToastType.SUCCESS);
         });
 
         ModernButton btnDisablePin = new ModernButton("Kilidi Kaldır", ModernButton.Style.DANGER);
         btnDisablePin.addActionListener(e -> {
             cfg.setPin(null);
+            VaultCrypto.lockSession();
+            repository.persistAllDataFiles();
             txtPinInput.setText("");
-            lblPinStatus.setText("Durum: PIN Kilidi Devre Dışı");
+            lblPinStatus.setText("Durum: PIN Kilidi Devre Dışı (Düz UTF-8 CSV)");
             lblPinStatus.setForeground(Theme.TEXT_SECONDARY);
-            if (getOwner() != null) ToastManager.show(getOwner(), "PIN Kaldırıldı", "Uygulama açılış kilidi devre dışı bırakıldı.", ToastManager.ToastType.INFO);
+            if (getOwner() != null) ToastManager.show(getOwner(), "PIN Kaldırıldı", "Kasa şifrelemesi kaldırıldı ve veriler düz CSV olarak kaydedildi.", ToastManager.ToastType.INFO);
         });
 
         btnRow.add(btnSavePin);
         btnRow.add(btnDisablePin);
+
+        JCheckBox chkTray = new JCheckBox("Küçültüldüğünde sistem tepsisine gizle (48 saat vade hatırlatıcısı aktif)");
+        chkTray.setOpaque(false);
+        chkTray.setForeground(Theme.TEXT_PRIMARY);
+        chkTray.setFont(Theme.FONT_BODY);
+        chkTray.setSelected(cfg.isMinimizeToTray());
+        chkTray.setAlignmentX(Component.LEFT_ALIGNMENT);
+        chkTray.addActionListener(e -> cfg.setMinimizeToTray(chkTray.isSelected()));
 
         card.add(lblPinStatus);
         card.add(Box.createVerticalStrut(6));
@@ -502,6 +515,8 @@ public class SettingsDialog extends JDialog {
         card.add(txtPinInput);
         card.add(Box.createVerticalStrut(14));
         card.add(btnRow);
+        card.add(Box.createVerticalStrut(16));
+        card.add(chkTray);
 
         p.add(card, BorderLayout.NORTH);
         return p;

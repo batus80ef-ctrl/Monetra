@@ -444,6 +444,76 @@ public class SmartAnalyzer {
         return ((currSum - baselineSum) / baselineSum) * 100.0;
     }
 
+    public List<Insight> detectSilentPriceHikesAndZombies(YearMonth activeMonth) {
+        List<Insight> detected = new ArrayList<>();
+        List<Bill> allBills = repository.getBills();
+        com.fatura.storage.ExchangeRateService fx = repository.getExchangeRateService();
+
+        // A. Silent Price-Hike Detector against 3-month rolling average (5%..24.9% silent creeps or recurring bill rises)
+        Map<String, List<Bill>> recurringGroups = new LinkedHashMap<>();
+        for (Bill b : allBills) {
+            if (b.getDueDate() == null || b.getCategory() == Category.KIRA) continue;
+            String key = b.getCategory().name() + "|" + b.getTitle().trim().toLowerCase(Theme.TR_LOCALE);
+            recurringGroups.computeIfAbsent(key, k -> new ArrayList<>()).add(b);
+        }
+        for (List<Bill> group : recurringGroups.values()) {
+            if (group.size() < 2) continue;
+            group.sort(Comparator.comparing(Bill::getDueDate));
+            Bill latest = group.get(group.size() - 1);
+            int startIdx = Math.max(0, group.size() - 4);
+            List<Bill> rollingWindow = group.subList(startIdx, group.size() - 1);
+            double rollingAvg = rollingWindow.stream().mapToDouble(Bill::getAmount).average().orElse(0.0);
+            if (rollingAvg <= 0) continue;
+
+            double diff = latest.getAmount() - rollingAvg;
+            double pct = (diff / rollingAvg) * 100.0;
+            if (pct >= 5.0 && pct < 25.0) {
+                String title = String.format("Sessiz Zam Tespiti: %s (%s)",
+                        latest.getTitle(), Theme.formatSignedPercent(pct));
+                String msg = String.format(
+                        "'%s' faturası son %d dönemlik hareketli ortalamasına (%s) göre sessizce %s yükselerek %s seviyesine çıktı. " +
+                        "Yıllık ekstra maliyeti yaklaşık %s tutarındadır; tarife veya paket değişikliği önerilir.",
+                        latest.getTitle(), rollingWindow.size(),
+                        Theme.formatCurrency(rollingAvg),
+                        Theme.formatSignedPercent(pct),
+                        Theme.formatCurrency(latest.getAmount()),
+                        Theme.formatCurrency(diff * 12.0)
+                );
+                detected.add(new Insight(Insight.Type.BUDGET_WARNING, Insight.Severity.WARNING, title, msg, latest.getCategory()));
+            }
+        }
+
+        // B. Zombie / Unreviewed Recurring Subscription Detector
+        List<com.fatura.model.Subscription> subs = repository.getSubscriptions();
+        double nonEssentialSubMonthly = 0.0;
+        List<String> subSummaryNames = new ArrayList<>();
+        for (com.fatura.model.Subscription sub : subs) {
+            if (!sub.isActive() || sub.getTotalInstallments() > 0) continue;
+            String lower = sub.getTitle().toLowerCase(Theme.TR_LOCALE);
+            boolean likelyOptionalSub = (sub.getCategory() == Category.DIGER && !lower.contains("aidat"))
+                    || lower.contains("pro") || lower.contains("plus") || lower.contains("netflix")
+                    || lower.contains("spotify") || lower.contains("youtube") || lower.contains("cloud")
+                    || lower.contains("prime") || lower.contains("ai");
+            if (likelyOptionalSub) {
+                double tryAmt = sub.getTryAmount(fx);
+                nonEssentialSubMonthly += tryAmt;
+                subSummaryNames.add(sub.getTitle() + " (" + Theme.formatCurrency(tryAmt) + "/ay)");
+            }
+        }
+        if (!subSummaryNames.isEmpty() && nonEssentialSubMonthly > 0) {
+            String title = String.format("Zombi & Tekrarlayan Abonelik Denetimi (%s/yıl)",
+                    Theme.formatCurrency(nonEssentialSubMonthly * 12.0));
+            String msg = String.format(
+                    "Aktif yinelenen dijital/isteğe bağlı abonelikleriniz tespit edildi: %s. " +
+                    "Son 30 günde aktif kullanmadığınız abonelikleri iptal ederek yılda %s net tasarruf sağlayabilirsiniz.",
+                    String.join(", ", subSummaryNames),
+                    Theme.formatCurrency(nonEssentialSubMonthly * 12.0)
+            );
+            detected.add(new Insight(Insight.Type.SAVINGS_TIP, Insight.Severity.INFO, title, msg, Category.DIGER));
+        }
+        return detected;
+    }
+
     public CsvRepository getRepository() {
         return repository;
     }
@@ -720,6 +790,9 @@ public class SmartAnalyzer {
         for (Map.Entry<Double, Insight> entry : anomalyList) {
             insights.add(entry.getValue());
         }
+
+        // 1b. ZOMBIE SUBSCRIPTION & SILENT PRICE-HIKE DETECTOR (3-month rolling average)
+        insights.addAll(detectSilentPriceHikesAndZombies(activeMonth));
 
         // 2. OVERDUE BILLS ALERT (real CSV overdue bills)
         List<Bill> overdueBills = allBills.stream()

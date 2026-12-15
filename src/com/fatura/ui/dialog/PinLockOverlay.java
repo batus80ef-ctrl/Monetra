@@ -1,6 +1,7 @@
 package com.fatura.ui.dialog;
 
 import com.fatura.storage.AppConfig;
+import com.fatura.storage.VaultCrypto;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
@@ -105,6 +106,7 @@ public class PinLockOverlay extends JPanel {
     private void attemptUnlock() {
         String candidate = new String(txtPin.getPassword());
         if (config.verifyPin(candidate)) {
+            VaultCrypto.unlockSession(candidate, config.getPinSalt());
             Container parent = getParent();
             if (parent != null) {
                 parent.remove(this);

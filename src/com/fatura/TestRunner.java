@@ -307,6 +307,114 @@ public class TestRunner {
 
             System.out.println("10d. Kart Ekstre, Gizlilik, Ortak Fatura, Banka Ice Aktar, Hedefler, PDF FlateDecode & .monetra: OK");
             System.out.println("10e. Hesap Hareketleri, Kismi Kart Odeme, Hafta Sonu Is Gunu, Runway, 50/30/20, Borc/Alacak & 240 kWh: OK");
+
+            // 10f. ThemeManager, AES-256 VaultCrypto, Turkish NLP, Bank TSV/Win1254 Importer, Zombie/Hike Detector, DebtPayoffOptimizer & Sankey/Heatmap
+            com.fatura.ui.ThemeManager tm = com.fatura.ui.ThemeManager.getInstance();
+            tm.setMode(Theme.Mode.LIGHT);
+            assertTrue(tm.isLightMode() && Theme.isLightMode(), "ThemeManager singleton must stay synced with Theme");
+            tm.setMode(Theme.Mode.DARK);
+            assertTrue(tm.isDarkMode() && !Theme.isLightMode(), "ThemeManager Dark switch must restore cleanly");
+
+            // Turkish NLP Quick-Entry Parser
+            LocalDate nlpRef = LocalDate.of(2026, 11, 20);
+            com.fatura.model.TurkishNlpParser.ParsedCommand n1 =
+                    com.fatura.model.TurkishNlpParser.parse("dün doğalgaza 2350 tl ödedim otomatik talimat", nlpRef);
+            assertTrue(n1.isValidQuickEntry()
+                    && n1.category == Category.DOGALGAZ
+                    && Math.abs(n1.amount - 2350.0) < 0.01
+                    && n1.date.equals(nlpRef.minusDays(1))
+                    && Bill.STATUS_PAID.equals(n1.status)
+                    && Bill.PAYMENT_AUTO.equals(n1.paymentMethod),
+                    "NLP failed on 'dün doğalgaza 2350 tl ödedim otomatik talimat'");
+
+            com.fatura.model.TurkishNlpParser.ParsedCommand n2 =
+                    com.fatura.model.TurkishNlpParser.parse("market 420,50 karttan", nlpRef);
+            assertTrue(n2.isValidQuickEntry()
+                    && n2.category == Category.DIGER
+                    && Math.abs(n2.amount - 420.50) < 0.01
+                    && n2.date.equals(nlpRef)
+                    && Bill.PAYMENT_CARD.equals(n2.paymentMethod)
+                    && n2.accountPreferCard,
+                    "NLP failed on 'market 420,50 karttan'");
+
+            com.fatura.model.TurkishNlpParser.ParsedCommand n3 =
+                    com.fatura.model.TurkishNlpParser.parse("yarın su faturası 450 tl", nlpRef);
+            assertTrue(n3.isValidQuickEntry()
+                    && n3.category == Category.SU
+                    && Math.abs(n3.amount - 450.0) < 0.01
+                    && n3.date.equals(nlpRef.plusDays(1))
+                    && Bill.STATUS_PENDING.equals(n3.status),
+                    "NLP failed on 'yarın su faturası 450 tl'");
+
+            // Bank Statement TSV + Swapped Columns + Windows-1254 auto-decoding
+            String tsvSample = "Açıklama\tTutar\tTarih\nİGDAŞ Doğalgaz Faturası\t-1.150,00 TL\t18.11.2026\nSuperonline Fiber\t-599,90 TL\t19.11.2026";
+            byte[] win1254Bytes = tsvSample.getBytes(java.nio.charset.Charset.forName("Windows-1254"));
+            String decodedWin1254 = com.fatura.model.BankStatementImporter.decodeAuto(win1254Bytes);
+            assertTrue(decodedWin1254.contains("İGDAŞ Doğalgaz"), "Windows-1254 Turkish characters must decode cleanly");
+            List<com.fatura.model.BankStatementImporter.StatementRow> tsvRows =
+                    com.fatura.model.BankStatementImporter.parseRawRows(decodedWin1254, uRepo.getBills(), uRepo.getIncomes());
+            assertTrue(tsvRows.size() == 2
+                    && tsvRows.get(0).category == Category.DOGALGAZ
+                    && tsvRows.get(1).category == Category.INTERNET
+                    && Math.abs(tsvRows.get(0).amount - 1150.0) < 0.01,
+                    "TSV dynamic column importer must parse swapped columns & auto-categorize");
+
+            // Silent Price-Hike Detector (+15% vs 3-mo rolling avg -> caught even under 25% spike!)
+            uRepo.saveBill(new Bill("SLNT-1", Category.INTERNET, "FiberNet Pro", 500.0, LocalDate.of(2026, 8, 5), Bill.STATUS_PAID, "1", Bill.PAYMENT_AUTO, 0));
+            uRepo.saveBill(new Bill("SLNT-2", Category.INTERNET, "FiberNet Pro", 500.0, LocalDate.of(2026, 9, 5), Bill.STATUS_PAID, "2", Bill.PAYMENT_AUTO, 0));
+            uRepo.saveBill(new Bill("SLNT-3", Category.INTERNET, "FiberNet Pro", 500.0, LocalDate.of(2026, 10, 5), Bill.STATUS_PAID, "3", Bill.PAYMENT_AUTO, 0));
+            uRepo.saveBill(new Bill("SLNT-4", Category.INTERNET, "FiberNet Pro", 575.0, LocalDate.of(2026, 11, 5), Bill.STATUS_PENDING, "4", Bill.PAYMENT_AUTO, 0));
+            List<Insight> silentIns = uAnalyzer.detectSilentPriceHikesAndZombies(YearMonth.of(2026, 11));
+            assertTrue(silentIns.stream().anyMatch(i -> i.getTitle().contains("Sessiz Zam Tespiti") && i.getTitle().contains("FiberNet Pro")),
+                    "Silent 15% price hike detector must catch FiberNet Pro creep");
+            assertTrue(silentIns.stream().anyMatch(i -> i.getTitle().contains("Zombi & Tekrarlayan Abonelik")),
+                    "Zombie/recurring subscription detector must surface audit insight");
+
+            // Debt Payoff Optimizer (Avalanche vs Snowball)
+            java.util.List<com.fatura.analytics.DebtPayoffOptimizer.DebtItem> sampleDebts = java.util.Arrays.asList(
+                    new com.fatura.analytics.DebtPayoffOptimizer.DebtItem("D1", "Kredi Kartı (%58)", "Kredi Kartı", 20000.0, 0.0485, 4000.0),
+                    new com.fatura.analytics.DebtPayoffOptimizer.DebtItem("D2", "Küçük Borç (%0)", "Borç", 6000.0, 0.005, 1000.0)
+            );
+            com.fatura.analytics.DebtPayoffOptimizer.ComparisonResult debtCmp =
+                    com.fatura.analytics.DebtPayoffOptimizer.compareStrategies(sampleDebts, 2000.0, YearMonth.of(2026, 11));
+            assertTrue(debtCmp.avalanche.monthsToDebtFree > 0
+                    && debtCmp.snowball.monthsToDebtFree > 0
+                    && debtCmp.interestSavedByAvalanche > 0.0
+                    && !debtCmp.avalanche.schedule.isEmpty(),
+                    "Avalanche must save strictly more interest than Snowball on heterogeneous APR debts");
+
+            // AES-256-GCM Encrypted Vault Round-Trip inside isolated temp repo
+            uRepo.getConfig().setPin("4321");
+            com.fatura.storage.VaultCrypto.unlockSession("4321", uRepo.getConfig().getPinSalt());
+            uRepo.persistAllDataFiles();
+            String rawEncryptedBills = new String(Files.readAllBytes(new File(undoDir, "faturalar.csv").toPath()), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(com.fatura.storage.VaultCrypto.isEncryptedPayload(rawEncryptedBills),
+                    "faturalar.csv on disk must be AES-256 encrypted when PIN vault is enabled");
+            com.fatura.storage.VaultCrypto.lockSession();
+            uRepo.reloadAllData();
+            assertTrue(uRepo.getBills().isEmpty(), "Locked encrypted vault must expose zero decrypted bills");
+            com.fatura.storage.VaultCrypto.unlockSession("4321", uRepo.getConfig().getPinSalt());
+            uRepo.reloadAllData();
+            assertTrue(!uRepo.getBills().isEmpty() && uRepo.getBillById("SLNT-4") != null,
+                    "Unlocking encrypted vault with PIN must transparently decrypt and load all CSVs");
+            uRepo.getConfig().setPin(null);
+            com.fatura.storage.VaultCrypto.lockSession();
+            uRepo.persistAllDataFiles();
+
+            // SankeyFlowPanel offscreen Graphics2D render check
+            com.fatura.ui.components.SankeyFlowPanel sankeyCheck = new com.fatura.ui.components.SankeyFlowPanel(uAnalyzer);
+            sankeyCheck.setSize(860, 278);
+            java.awt.image.BufferedImage skImg = new java.awt.image.BufferedImage(860, 278, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D skG = skImg.createGraphics();
+            sankeyCheck.paint(skG);
+            skG.dispose();
+
+            // PaymentCalendarPanel No-Spend Streak calculation
+            com.fatura.ui.components.PaymentCalendarPanel calCheck = new com.fatura.ui.components.PaymentCalendarPanel(uRepo, null);
+            assertTrue(calCheck.calculateLongestNoSpendStreakInMonth(YearMonth.of(2026, 11)) >= 1,
+                    "PaymentCalendarPanel No-Spend Streak calculation must be positive");
+
+            System.out.println("10f. ThemeManager, AES-256 Kasa, Turkce NLP, TSV/Win1254 Ice Aktar, Zombi/Zam, DebtOptimizer, Sankey & Heatmap: OK");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -388,6 +496,56 @@ public class TestRunner {
                     }
                 }
                 verifyNoHorizontalOverflow(frame.getContentPane());
+
+                // Extra visual verification shots for newly added Sankey/Optimizer & Payment Calendar Heatmap
+                if (captureScreenshots) {
+                    try {
+                        // Scrolled Akıllı Analiz showing Sankey + DebtPayoffOptimizer + Stress Tester
+                        frame.navigateToView(com.fatura.ui.SidebarPanel.VIEW_INSIGHTS);
+                        for (int pass = 0; pass < 3; pass++) {
+                            invalidateRecursive(frame.getContentPane());
+                            frame.validate();
+                            frame.getContentPane().doLayout();
+                        }
+                        scrollFirstScrollPaneTo(frame.getContentPane(), 455);
+                        java.awt.image.BufferedImage flowImg = new java.awt.image.BufferedImage(
+                                frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gFlow = flowImg.createGraphics();
+                        frame.getContentPane().paintAll(gFlow);
+                        gFlow.dispose();
+                        javax.imageio.ImageIO.write(flowImg, "PNG", new File(shotDir, "insights_sankey_optimizer.png"));
+
+                        scrollFirstScrollPaneTo(frame.getContentPane(), 1080);
+                        java.awt.image.BufferedImage debtImg = new java.awt.image.BufferedImage(
+                                frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gDebt = debtImg.createGraphics();
+                        frame.getContentPane().paintAll(gDebt);
+                        gDebt.dispose();
+                        javax.imageio.ImageIO.write(debtImg, "PNG", new File(shotDir, "insights_debt_stress.png"));
+
+                        // Render PaymentCalendarPanel + Heatmap via live BillTablePanel / host dialog
+                        javax.swing.JWindow calHost = new javax.swing.JWindow(frame);
+                        com.fatura.ui.components.PaymentCalendarPanel calShotPanel =
+                                new com.fatura.ui.components.PaymentCalendarPanel(rootRepo, null);
+                        calShotPanel.setMonth(YearMonth.of(2026, 11));
+                        calHost.getContentPane().setBackground(Theme.BG_DARK);
+                        calHost.getContentPane().setLayout(new java.awt.BorderLayout());
+                        calHost.getContentPane().add(calShotPanel, java.awt.BorderLayout.CENTER);
+                        calHost.setSize(1080, 560);
+                        calHost.setVisible(true);
+                        calHost.validate();
+                        calHost.getContentPane().doLayout();
+                        java.awt.image.BufferedImage calImg = new java.awt.image.BufferedImage(
+                                1080, 560, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gCal = calImg.createGraphics();
+                        calHost.getContentPane().paintAll(gCal);
+                        gCal.dispose();
+                        calHost.dispose();
+                        javax.imageio.ImageIO.write(calImg, "PNG", new File(shotDir, "calendar_heatmap.png"));
+                    } catch (Exception ex) {
+                        throw new RuntimeException("Sankey/Optimizer screenshot failed", ex);
+                    }
+                }
                 frame.setThemeAndRebuild(Theme.Mode.DARK);
 
                 // Verify macOS undecorated modal dialogs instantiate cleanly
@@ -452,6 +610,21 @@ public class TestRunner {
         }
 
         System.out.println("=== TUM MONETRA v2.2 DOGRULAMA TESTLERI BASARIYLA GECTI ===");
+    }
+
+    private static void scrollFirstScrollPaneTo(java.awt.Container root, int val) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof javax.swing.JScrollPane && c.isShowing()) {
+                javax.swing.JScrollPane sp = (javax.swing.JScrollPane) c;
+                if (sp.getVerticalScrollBar() != null && sp.getVerticalScrollBar().getMaximum() > 400) {
+                    sp.getVerticalScrollBar().setValue(val);
+                    return;
+                }
+            }
+            if (c instanceof java.awt.Container) {
+                scrollFirstScrollPaneTo((java.awt.Container) c, val);
+            }
+        }
     }
 
     private static void resetAllVerticalScrollBars(java.awt.Container root) {

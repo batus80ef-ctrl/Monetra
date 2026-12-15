@@ -1,8 +1,10 @@
 package com.fatura.ui;
 
+import com.fatura.analytics.DebtPayoffOptimizer;
 import com.fatura.analytics.Insight;
 import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.model.Bill;
+import com.fatura.model.Category;
 import com.fatura.model.SavingsGoal;
 import com.fatura.storage.CsvRepository;
 import com.fatura.ui.components.*;
@@ -10,6 +12,7 @@ import com.fatura.ui.dialog.ModalSheetHelper;
 import com.fatura.ui.dialog.ModernMessageDialog;
 
 import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.geom.GeneralPath;
 import java.time.LocalDate;
@@ -219,7 +222,12 @@ public class SmartInsightsPanel extends JPanel {
         projStrip.add(projGrid, BorderLayout.CENTER);
         addRowComponent(projStrip, 10);
 
-        // 3. GOALS TIME MACHINE (hedefler.csv) & SUBSCRIPTION LEAK / PERSONAL INFLATION ROW
+        // 3. GRAPHICS2D SANKEY CASH-FLOW DIAGRAM
+        SankeyFlowPanel sankeyPanel = new SankeyFlowPanel(analyzer);
+        sankeyPanel.setActivePeriod(currentMonth);
+        addRowComponent(sankeyPanel, 10);
+
+        // 4. GOALS TIME MACHINE (hedefler.csv) & SUBSCRIPTION LEAK / PERSONAL INFLATION ROW
         GoalTimeMachineCard goalCard = new GoalTimeMachineCard(currentMonth);
         simulatorPanel.setOnSimulatorChanged(goalCard::updateSimulatedMonthlySavings);
 
@@ -243,7 +251,10 @@ public class SmartInsightsPanel extends JPanel {
 
         addRowComponent(middleTwoCol, 10);
 
-        // 4. CRISIS STRESS TEST (%0-%50 INFLATION SHOCK) & 50/30/20 BALANCE BAR
+        // 5. DEBT PAYOFF OPTIMIZER (AVALANCHE / ÇIĞ vs SNOWBALL / KAR TOPU)
+        addRowComponent(createDebtPayoffOptimizerCard(), 10);
+
+        // 6. EXPANDED MULTI-SHOCK 'WHAT-IF' CRISIS & RUNWAY STRESS TESTER
         addRowComponent(createCrisisAndRuleStrip(currentMonth), 12);
 
         // 2. DYNAMIC DATA-DRIVEN INSIGHTS
@@ -435,95 +446,373 @@ public class SmartInsightsPanel extends JPanel {
         return card;
     }
 
-    private GlassCard createCrisisAndRuleStrip(YearMonth currentMonth) {
-        GlassCard card = new GlassCard(14);
+    private GlassCard createDebtPayoffOptimizerCard() {
+        GlassCard card = new GlassCard(16);
         card.setCornerRadius(16);
         card.setHoverEnabled(true);
-        card.setLayout(new BorderLayout(0, 8));
+        card.setLayout(new BorderLayout(0, 10));
+
+        JPanel header = new JPanel(new BorderLayout(10, 0));
+        header.setOpaque(false);
+
+        JPanel hLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        hLeft.setOpaque(false);
+        hLeft.add(VectorIcons.createAccentBadge(VectorIcon.Type.CARD, Theme.ACCENT_PURPLE, 26));
+        JPanel hTxt = new JPanel(new GridLayout(2, 1, 0, 1));
+        hTxt.setOpaque(false);
+        JLabel lTitle = new JLabel("Borç & Taksit Optimizatörü (Çığ vs Kar Topu Algoritması)");
+        lTitle.setFont(Theme.FONT_SUBTITLE);
+        lTitle.setForeground(Theme.TEXT_PRIMARY);
+        JLabel lSub = new JLabel("Kredi kartları, aktif taksitler ve borçlar için ek aylık bütçeyle en karlı kapatma planını hesaplar.");
+        lSub.setFont(Theme.FONT_SMALL);
+        lSub.setForeground(Theme.TEXT_MUTED);
+        hTxt.add(lTitle);
+        hTxt.add(lSub);
+        hLeft.add(hTxt);
+        header.add(hLeft, BorderLayout.WEST);
+
+        JPanel extraCtrl = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        extraCtrl.setOpaque(false);
+        JLabel lblExtraName = new JLabel("Ek Aylık Ödeme:");
+        lblExtraName.setFont(Theme.FONT_SMALL_BOLD);
+        lblExtraName.setForeground(Theme.TEXT_SECONDARY);
+        JSlider sldExtra = new JSlider(0, 15000, 1500);
+        sldExtra.setMajorTickSpacing(500);
+        sldExtra.setOpaque(false);
+        sldExtra.setPreferredSize(new Dimension(170, 26));
+        sldExtra.setUI(new SavingsSimulatorPanel.MacSliderUI(sldExtra, Theme.ACCENT_PURPLE));
+        JLabel lblExtraVal = new JLabel("+" + Theme.displayCurrency(1500.0));
+        lblExtraVal.setFont(Theme.FONT_BODY_BOLD);
+        lblExtraVal.setForeground(Theme.ACCENT_GREEN);
+        extraCtrl.add(lblExtraName);
+        extraCtrl.add(sldExtra);
+        extraCtrl.add(lblExtraVal);
+        header.add(extraCtrl, BorderLayout.EAST);
+        card.add(header, BorderLayout.NORTH);
+
+        // Side-by-side comparison boxes + savings badge + schedule table
+        JPanel centerStack = new JPanel(new GridBagLayout());
+        centerStack.setOpaque(false);
+        GridBagConstraints cg = new GridBagConstraints();
+        cg.gridx = 0;
+        cg.weightx = 1.0;
+        cg.fill = GridBagConstraints.HORIZONTAL;
+
+        JPanel compareRow = new JPanel(new GridLayout(1, 2, 12, 0));
+        compareRow.setOpaque(false);
+
+        JLabel lblAvTarget = new JLabel("-");
+        JLabel lblAvInterest = new JLabel("-");
+        JLabel lblAvOrder = new JLabel("-");
+        GlassCard avalancheBox = buildStrategyCompareBox(
+                "Çığ Yöntemi (Avalanche) — Yüksek Faiz Öncelikli",
+                Theme.ACCENT_GREEN, lblAvTarget, lblAvInterest, lblAvOrder);
+
+        JLabel lblSnTarget = new JLabel("-");
+        JLabel lblSnInterest = new JLabel("-");
+        JLabel lblSnOrder = new JLabel("-");
+        GlassCard snowballBox = buildStrategyCompareBox(
+                "Kar Topu Yöntemi (Snowball) — Küçük Bakiye Öncelikli",
+                Theme.PRIMARY_BLUE, lblSnTarget, lblSnInterest, lblSnOrder);
+
+        compareRow.add(avalancheBox);
+        compareRow.add(snowballBox);
+        cg.gridy = 0;
+        cg.insets = new Insets(0, 0, 10, 0);
+        centerStack.add(compareRow, cg);
+
+        String[] cols = {"Ay", "Dönem", "Odak Borç (Çığ)", "Aylık Ödeme", "Ödenen Faiz", "Kalan Borç", "Kapanan Kalem"};
+        DefaultTableModel schedModel = new DefaultTableModel(cols, 0) {
+            @Override public boolean isCellEditable(int r, int c) { return false; }
+        };
+        JTable schedTable = new JTable(schedModel);
+        schedTable.setBackground(Theme.CARD_BG);
+        schedTable.setForeground(Theme.TEXT_PRIMARY);
+        schedTable.setGridColor(Theme.CARD_BORDER);
+        schedTable.setRowHeight(28);
+        schedTable.setFont(Theme.FONT_SMALL);
+        schedTable.setShowVerticalLines(false);
+        schedTable.getTableHeader().setBackground(Theme.TABLE_HEADER_BG);
+        schedTable.getTableHeader().setForeground(Theme.TEXT_SECONDARY);
+        schedTable.getTableHeader().setFont(Theme.FONT_SMALL_BOLD);
+        schedTable.getTableHeader().setReorderingAllowed(false);
+
+        JScrollPane schedScroll = new JScrollPane(schedTable);
+        schedScroll.setBorder(BorderFactory.createLineBorder(Theme.CARD_BORDER, 1));
+        schedScroll.getViewport().setBackground(Theme.CARD_BG);
+        schedScroll.getVerticalScrollBar().setUI(new ModernScrollBarUI());
+        schedScroll.setMinimumSize(new Dimension(0, 134));
+        schedScroll.setPreferredSize(new Dimension(0, 134));
+        cg.gridy = 1;
+        cg.insets = new Insets(0, 0, 8, 0);
+        centerStack.add(schedScroll, cg);
+
+        JLabel lblAdvantage = new JLabel(" ");
+        lblAdvantage.setFont(Theme.FONT_SMALL_BOLD);
+        lblAdvantage.setForeground(Theme.ACCENT_GREEN);
+        cg.gridy = 2;
+        cg.insets = new Insets(0, 0, 0, 0);
+        centerStack.add(lblAdvantage, cg);
+
+        Runnable recompute = () -> {
+            double extra = Math.round(sldExtra.getValue() / 250.0) * 250.0;
+            lblExtraVal.setText("+" + Theme.displayCurrency(extra));
+            DebtPayoffOptimizer.ComparisonResult cmp = DebtPayoffOptimizer.compareFromRepository(analyzer.getRepository(), extra);
+
+            if (cmp.totalDebt <= 0.01) {
+                lblAvTarget.setText("Aktif borç / taksit bulunmuyor (0 Ay)");
+                lblAvInterest.setText("0,00 ₺");
+                lblAvOrder.setText("-");
+                lblSnTarget.setText("Aktif borç / taksit bulunmuyor (0 Ay)");
+                lblSnInterest.setText("0,00 ₺");
+                lblSnOrder.setText("-");
+                lblAdvantage.setText("Harika! Kayıtlı kredi kartı borcunuz veya taksitiniz bulunmuyor.");
+                schedModel.setRowCount(0);
+                return;
+            }
+
+            lblAvTarget.setText(cmp.avalanche.monthsToDebtFree + " Ay  •  Hedef: " + cmp.avalanche.getDebtFreeLabel());
+            lblAvInterest.setText("Toplam Faiz: " + Theme.displayCurrency(cmp.avalanche.totalInterestPaid));
+            lblAvOrder.setText("Sıra: " + (cmp.avalanche.payoffOrder.isEmpty() ? "-" : cmp.avalanche.payoffOrder.get(0)));
+
+            lblSnTarget.setText(cmp.snowball.monthsToDebtFree + " Ay  •  Hedef: " + cmp.snowball.getDebtFreeLabel());
+            lblSnInterest.setText("Toplam Faiz: " + Theme.displayCurrency(cmp.snowball.totalInterestPaid));
+            lblSnOrder.setText("Sıra: " + (cmp.snowball.payoffOrder.isEmpty() ? "-" : cmp.snowball.payoffOrder.get(0)));
+
+            double saved = cmp.interestSavedByAvalanche;
+            lblAdvantage.setText(String.format(Theme.TR_LOCALE,
+                    "Toplam Borç Yükü: %s  •  Çığ (Avalanche) Yöntemi Kar Topu'na göre %s daha az faiz ödetir.",
+                    Theme.displayCurrency(cmp.totalDebt),
+                    Theme.displayCurrency(Math.max(0.0, saved))));
+
+            schedModel.setRowCount(0);
+            int maxRows = Math.min(18, cmp.avalanche.schedule.size());
+            for (int i = 0; i < maxRows; i++) {
+                DebtPayoffOptimizer.MonthlyStep st = cmp.avalanche.schedule.get(i);
+                schedModel.addRow(new Object[]{
+                        st.monthNumber + ". Ay",
+                        st.monthLabel,
+                        st.focusTargetName,
+                        Theme.displayCurrency(st.monthlyPayment),
+                        Theme.displayCurrency(st.interestPaidThisMonth),
+                        Theme.displayCurrency(st.totalRemainingDebt),
+                        st.clearedNames
+                });
+            }
+        };
+
+        sldExtra.addChangeListener(e -> recompute.run());
+        recompute.run();
+
+        card.add(centerStack, BorderLayout.CENTER);
+        return card;
+    }
+
+    private GlassCard buildStrategyCompareBox(String title, Color accent, JLabel lblTarget, JLabel lblInterest, JLabel lblOrder) {
+        GlassCard box = new GlassCard(12);
+        box.setCornerRadius(12);
+        box.setCardBackground(Theme.SURFACE_SUB);
+        box.setCardBorderColor(VisualKit.withAlpha(accent, 110));
+        box.setLayout(new GridLayout(4, 1, 0, 3));
+
+        JLabel lHead = new JLabel(title);
+        lHead.setFont(Theme.FONT_SMALL_BOLD);
+        lHead.setForeground(accent);
+
+        lblTarget.setFont(Theme.FONT_BODY_BOLD);
+        lblTarget.setForeground(Theme.TEXT_PRIMARY);
+
+        lblInterest.setFont(Theme.FONT_SMALL_BOLD);
+        lblInterest.setForeground(Theme.TEXT_SECONDARY);
+
+        lblOrder.setFont(Theme.FONT_SMALL);
+        lblOrder.setForeground(Theme.TEXT_MUTED);
+
+        box.add(lHead);
+        box.add(lblTarget);
+        box.add(lblInterest);
+        box.add(lblOrder);
+        return box;
+    }
+
+    private GlassCard createCrisisAndRuleStrip(YearMonth currentMonth) {
+        GlassCard card = new GlassCard(16);
+        card.setCornerRadius(16);
+        card.setHoverEnabled(true);
+        card.setLayout(new BorderLayout(0, 10));
 
         double baseSpent = analyzer.getSpendingForPeriod(currentMonth);
-        double income = analyzer.getIncomeForPeriod(currentMonth);
+        double rentSpent = analyzer.getCategorySpendingForPeriod(currentMonth).getOrDefault(Category.KIRA, 0.0);
+        double nonRentSpent = Math.max(0.0, baseSpent - rentSpent);
+        double baseIncome = analyzer.getIncomeForPeriod(currentMonth);
         double liquid = analyzer.getTotalBankAndCashBalance();
+        int baseHealth = analyzer.evaluateFinancialHealth(currentMonth).score;
         SmartAnalyzer.BudgetRuleBreakdown rule = analyzer.getBudgetRuleBreakdown(currentMonth);
+        List<SavingsGoal> goals = analyzer.getRepository().getGoals();
+        SavingsGoal primaryGoal = goals.isEmpty() ? null : goals.get(0);
 
         JPanel topRow = new JPanel(new BorderLayout(10, 0));
         topRow.setOpaque(false);
         JPanel titleLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         titleLeft.setOpaque(false);
         titleLeft.add(VectorIcons.createAccentBadge(VectorIcon.Type.WARNING, Theme.ACCENT_DANGER, 24));
-        JLabel lTitle = new JLabel("Kriz & Enflasyon Stres Testi (%0 – %50 Zam Simülasyonu)");
-        lTitle.setFont(Theme.FONT_BODY_BOLD);
+        JLabel lTitle = new JLabel("Çoklu Kriz & Dayanıklılık Stres Testi ('What-If' Senaryo Motoru)");
+        lTitle.setFont(Theme.FONT_SUBTITLE);
         lTitle.setForeground(Theme.TEXT_PRIMARY);
         titleLeft.add(lTitle);
         topRow.add(titleLeft, BorderLayout.WEST);
 
         JLabel lRule = new JLabel(String.format(Theme.TR_LOCALE,
-                "50/30/20 Dengesi  •  İhtiyaç: %%%.0f (Hedef %%50)  •  İstek: %%%.0f (Hedef %%30)  •  Tasarruf: %%%.0f (Hedef %%20)",
+                "50/30/20 Dengesi  •  İhtiyaç: %%%.0f  •  İstek: %%%.0f  •  Tasarruf: %%%.0f",
                 rule.needsPct, rule.wantsPct, rule.savingsPct));
         lRule.setFont(Theme.FONT_SMALL_BOLD);
         lRule.setForeground(Theme.PRIMARY_BLUE);
         topRow.add(lRule, BorderLayout.EAST);
         card.add(topRow, BorderLayout.NORTH);
 
-        JPanel bodyGrid = new JPanel(new GridBagLayout());
-        bodyGrid.setOpaque(false);
-        GridBagConstraints bg = new GridBagConstraints();
-        bg.fill = GridBagConstraints.HORIZONTAL;
-        bg.gridy = 0;
+        // 4 Simultaneous Shock Sliders
+        JPanel slidersGrid = new JPanel(new GridLayout(2, 2, 14, 8));
+        slidersGrid.setOpaque(false);
 
-        JSlider sldShock = new JSlider(0, 50, 0);
-        sldShock.setOpaque(false);
-        sldShock.setFocusable(false);
-        sldShock.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        sldShock.setUI(new SavingsSimulatorPanel.MacSliderUI(sldShock, Theme.ACCENT_DANGER));
+        JSlider sldInc = new JSlider(-50, 20, 0);
+        sldInc.setUI(new SavingsSimulatorPanel.MacSliderUI(sldInc, Theme.ACCENT_GREEN));
+        JLabel lblIncVal = new JLabel("%0");
 
-        JLabel lblShockPct = new JLabel("%0 Zam");
-        lblShockPct.setFont(Theme.FONT_BODY_BOLD);
-        lblShockPct.setForeground(Theme.ACCENT_WARNING);
-        lblShockPct.setPreferredSize(new Dimension(76, 26));
+        JSlider sldRent = new JSlider(0, 60, 0);
+        sldRent.setUI(new SavingsSimulatorPanel.MacSliderUI(sldRent, Theme.ACCENT_WARNING));
+        JLabel lblRentVal = new JLabel("+%0");
 
-        JLabel lblShockedCost = new JLabel(Theme.displayCurrency(baseSpent));
-        lblShockedCost.setFont(Theme.FONT_BODY_BOLD);
-        lblShockedCost.setForeground(Theme.TEXT_PRIMARY);
+        JSlider sldBills = new JSlider(0, 50, 0);
+        sldBills.setUI(new SavingsSimulatorPanel.MacSliderUI(sldBills, Theme.ACCENT_DANGER));
+        JLabel lblBillsVal = new JLabel("+%0");
 
-        JLabel lblShockedNet = new JLabel(Theme.displayCurrency(income - baseSpent));
-        lblShockedNet.setFont(Theme.FONT_BODY_BOLD);
-        lblShockedNet.setForeground((income - baseSpent) >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+        JSlider sldEmerg = new JSlider(0, 50000, 0);
+        sldEmerg.setUI(new SavingsSimulatorPanel.MacSliderUI(sldEmerg, Theme.ACCENT_PURPLE));
+        JLabel lblEmergVal = new JLabel("0 ₺");
 
-        JLabel lblShockedRunway = new JLabel(String.format(Theme.TR_LOCALE, "%.1f Ay", analyzer.getFinancialRunwayMonths()));
-        lblShockedRunway.setFont(Theme.FONT_BODY_BOLD);
-        lblShockedRunway.setForeground(Theme.PRIMARY_BLUE);
+        slidersGrid.add(buildShockSliderBox("Gelir Şoku (-%50 .. +%20)", sldInc, lblIncVal, Theme.ACCENT_GREEN));
+        slidersGrid.add(buildShockSliderBox("Kira Zammı (%0 .. +%60)", sldRent, lblRentVal, Theme.ACCENT_WARNING));
+        slidersGrid.add(buildShockSliderBox("Fatura Enflasyonu (%0 .. +%50)", sldBills, lblBillsVal, Theme.ACCENT_DANGER));
+        slidersGrid.add(buildShockSliderBox("Acil Tek Seferlik Gider (0–50.000 ₺)", sldEmerg, lblEmergVal, Theme.ACCENT_PURPLE));
 
-        sldShock.addChangeListener(e -> {
-            int pct = sldShock.getValue();
-            double stressedSpent = baseSpent * (1.0 + pct / 100.0);
-            double stressedNet = income - stressedSpent;
-            double stressedRunway = (stressedSpent > 0 && liquid > 0) ? (liquid / stressedSpent) : 0.0;
-
-            lblShockPct.setText("%" + pct + " Zam");
-            lblShockPct.setForeground(pct >= 30 ? Theme.ACCENT_DANGER : (pct > 0 ? Theme.ACCENT_WARNING : Theme.TEXT_MUTED));
-            lblShockedCost.setText(Theme.displayCurrency(stressedSpent));
-            lblShockedNet.setText((stressedNet >= 0 && !Theme.isPrivacyMode() ? "+" : "") + Theme.displayCurrency(stressedNet));
-            lblShockedNet.setForeground(stressedNet >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
-            lblShockedRunway.setText(String.format(Theme.TR_LOCALE, "%.1f Ay (%d g)", stressedRunway, (int) Math.round(stressedRunway * 30.0)));
-            lblShockedRunway.setForeground(stressedRunway >= 2.0 ? Theme.ACCENT_GREEN : Theme.ACCENT_WARNING);
-        });
-
-        bg.gridx = 0; bg.weightx = 0.38; bg.insets = new Insets(0, 0, 0, 8);
-        bodyGrid.add(sldShock, bg);
-        bg.gridx = 1; bg.weightx = 0.08;
-        bodyGrid.add(lblShockPct, bg);
-
-        JPanel metrics = new JPanel(new GridLayout(1, 3, 12, 0));
+        // Output KPI Row (4 cells)
+        JPanel metrics = new JPanel(new GridLayout(1, 4, 12, 0));
         metrics.setOpaque(false);
-        metrics.add(buildCrisisCell("Zamlı Aylık Gider", lblShockedCost));
-        metrics.add(buildCrisisCell("Yeni Aylık Net Nakit", lblShockedNet));
-        metrics.add(buildCrisisCell("Dayanma Süresi (Runway)", lblShockedRunway));
-        bg.gridx = 2; bg.weightx = 0.54; bg.insets = new Insets(0, 8, 0, 0);
-        bodyGrid.add(metrics, bg);
+        metrics.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Theme.CARD_BORDER),
+                BorderFactory.createEmptyBorder(10, 2, 2, 2)
+        ));
 
-        card.add(bodyGrid, BorderLayout.CENTER);
+        JLabel lblShockedNet = new JLabel("-");
+        lblShockedNet.setFont(Theme.FONT_BODY_BOLD);
+        JLabel lblShockedRunway = new JLabel("-");
+        lblShockedRunway.setFont(Theme.FONT_BODY_BOLD);
+        JLabel lblShockedScore = new JLabel("-");
+        lblShockedScore.setFont(Theme.FONT_BODY_BOLD);
+        JLabel lblGoalDelay = new JLabel("-");
+        lblGoalDelay.setFont(Theme.FONT_BODY_BOLD);
+
+        metrics.add(buildCrisisCell("Stresli Net Nakit Akışı", lblShockedNet));
+        metrics.add(buildCrisisCell("Yeni Dayanma Süresi (Runway)", lblShockedRunway));
+        metrics.add(buildCrisisCell("Stres Altı Sağlık Skoru", lblShockedScore));
+        metrics.add(buildCrisisCell("Hedef Kumbarası Etkisi", lblGoalDelay));
+
+        Runnable updateShock = () -> {
+            int incPct = sldInc.getValue();
+            int rentPct = sldRent.getValue();
+            int billPct = sldBills.getValue();
+            double emerg = Math.round(sldEmerg.getValue() / 1000.0) * 1000.0;
+
+            lblIncVal.setText((incPct >= 0 ? "+" : "") + "%" + incPct);
+            lblRentVal.setText("+%" + rentPct);
+            lblBillsVal.setText("+%" + billPct);
+            lblEmergVal.setText(Theme.displayCurrency(emerg));
+
+            double shockedIncome = Math.max(0.0, baseIncome * (1.0 + incPct / 100.0));
+            double shockedSpent = rentSpent * (1.0 + rentPct / 100.0) + nonRentSpent * (1.0 + billPct / 100.0);
+            double shockedNet = shockedIncome - shockedSpent;
+            double shockedLiquid = Math.max(0.0, liquid - emerg);
+            double shockedRunway = (shockedSpent > 0 && shockedLiquid > 0) ? (shockedLiquid / shockedSpent) : 0.0;
+
+            // Recalculate stressed Financial Health Score (0-100) relative to baseline shocks
+            int deltaScore = 0;
+            boolean hasAnyShock = (incPct != 0 || rentPct != 0 || billPct != 0 || emerg > 0);
+            if (hasAnyShock) {
+                if (shockedNet < 0) deltaScore -= 28;
+                else if (shockedIncome > 0 && (shockedNet / shockedIncome) < 0.15) deltaScore -= 12;
+                if (shockedRunway < 1.0 && liquid > 0) deltaScore -= 14;
+                else if (shockedRunway < 2.0 && emerg > 0) deltaScore -= 6;
+                deltaScore -= (int) Math.round(rentPct * 0.12 + billPct * 0.15 + Math.max(0, -incPct) * 0.25);
+                if (incPct > 0) deltaScore += (int) Math.round(incPct * 0.25);
+            }
+            int stressedScore = Math.max(5, Math.min(100, baseHealth + deltaScore));
+
+            lblShockedNet.setText((shockedNet >= 0 && !Theme.isPrivacyMode() ? "+" : "") + Theme.displayCurrency(shockedNet)
+                    + " (Gider: " + Theme.displayCurrency(shockedSpent) + ")");
+            lblShockedNet.setForeground(shockedNet >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+
+            lblShockedRunway.setText(String.format(Theme.TR_LOCALE, "%.1f Ay (%d g)", shockedRunway, (int) Math.round(shockedRunway * 30.0)));
+            lblShockedRunway.setForeground(shockedRunway >= 2.0 ? Theme.ACCENT_GREEN : (shockedRunway >= 1.0 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER));
+
+            lblShockedScore.setText(stressedScore + " / 100 (" + (stressedScore >= 75 ? "Dayanıklı" : (stressedScore >= 50 ? "Hassas" : "Kritik Risk")) + ")");
+            lblShockedScore.setForeground(stressedScore >= 75 ? Theme.ACCENT_GREEN : (stressedScore >= 50 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER));
+
+            if (primaryGoal != null) {
+                double rem = primaryGoal.getRemainingAmount();
+                double baseMonthlyAlloc = Math.max(500.0, (baseIncome - baseSpent) * 0.45);
+                double shockedMonthlyAlloc = Math.max(0.0, shockedNet * 0.45);
+                if (rem <= 0) {
+                    lblGoalDelay.setText("Hedef Tamamlandı");
+                    lblGoalDelay.setForeground(Theme.ACCENT_GREEN);
+                } else if (shockedMonthlyAlloc <= 10.0) {
+                    lblGoalDelay.setText(primaryGoal.getName() + ": Birikim Durur");
+                    lblGoalDelay.setForeground(Theme.ACCENT_DANGER);
+                } else {
+                    int baseMo = (int) Math.ceil(rem / baseMonthlyAlloc);
+                    int shockMo = (int) Math.ceil((rem + emerg * 0.25) / shockedMonthlyAlloc);
+                    int delay = Math.max(0, shockMo - baseMo);
+                    lblGoalDelay.setText(delay == 0 ? "Gecikme Yok (" + shockMo + " ay)" : "+" + delay + " ay gecikme (" + shockMo + " ay)");
+                    lblGoalDelay.setForeground(delay == 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_WARNING);
+                }
+            } else {
+                lblGoalDelay.setText("Kayıtlı hedef yok");
+                lblGoalDelay.setForeground(Theme.TEXT_MUTED);
+            }
+        };
+
+        sldInc.addChangeListener(e -> updateShock.run());
+        sldRent.addChangeListener(e -> updateShock.run());
+        sldBills.addChangeListener(e -> updateShock.run());
+        sldEmerg.addChangeListener(e -> updateShock.run());
+        updateShock.run();
+
+        JPanel bodyWrap = new JPanel(new BorderLayout(0, 10));
+        bodyWrap.setOpaque(false);
+        bodyWrap.add(slidersGrid, BorderLayout.CENTER);
+        bodyWrap.add(metrics, BorderLayout.SOUTH);
+
+        card.add(bodyWrap, BorderLayout.CENTER);
         return card;
+    }
+
+    private JPanel buildShockSliderBox(String label, JSlider sld, JLabel lblVal, Color accent) {
+        JPanel box = new JPanel(new BorderLayout(6, 2));
+        box.setOpaque(false);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        JLabel l = new JLabel(label);
+        l.setFont(Theme.FONT_SMALL_BOLD);
+        l.setForeground(Theme.TEXT_SECONDARY);
+        lblVal.setFont(Theme.FONT_SMALL_BOLD);
+        lblVal.setForeground(accent);
+        top.add(l, BorderLayout.WEST);
+        top.add(lblVal, BorderLayout.EAST);
+        sld.setOpaque(false);
+        sld.setFocusable(false);
+        sld.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        box.add(top, BorderLayout.NORTH);
+        box.add(sld, BorderLayout.CENTER);
+        return box;
     }
 
     private JPanel buildCrisisCell(String label, JLabel val) {

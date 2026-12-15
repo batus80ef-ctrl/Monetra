@@ -48,6 +48,9 @@ public class MainFrame extends JFrame {
     private boolean startupDialogsChecked = false;
     private long lastActivityMillis = System.currentTimeMillis();
     private javax.swing.Timer inactivityTimer;
+    private javax.swing.Timer trayReminderTimer;
+    private boolean trayMinimizeTipShown = false;
+    private String lastTrayAlertSignature = "";
     public static final long INACTIVITY_LOCK_TIMEOUT_MS = 5L * 60L * 1000L;
 
     public MainFrame() {
@@ -55,7 +58,7 @@ public class MainFrame extends JFrame {
 
         this.repository = new CsvRepository();
         this.analyzer = new SmartAnalyzer(repository);
-        Theme.setThemeModeFromString(this.repository.getConfig().getThemeMode());
+        ThemeManager.getInstance().setModeFromString(this.repository.getConfig().getThemeMode());
         Theme.applyGlobalTheme();
 
         initWindow();
@@ -215,7 +218,7 @@ public class MainFrame extends JFrame {
 
     public void setThemeAndRebuild(Theme.Mode mode) {
         String active = (sidebarPanel != null) ? sidebarPanel.getActiveView() : SidebarPanel.VIEW_DASHBOARD;
-        Theme.setThemeMode(mode);
+        ThemeManager.getInstance().setMode(mode);
         Theme.applyGlobalTheme();
         repository.getConfig().setThemeMode(mode.name());
         getContentPane().setBackground(Theme.BG_DARK);
@@ -315,7 +318,8 @@ public class MainFrame extends JFrame {
     private boolean isSupportedReceiptFile(File f) {
         if (f == null || !f.isFile()) return false;
         String lower = f.getName().toLowerCase(Locale.ROOT);
-        return lower.endsWith(".pdf") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+        return lower.endsWith(".pdf") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".csv") || lower.endsWith(".tsv") || lower.endsWith(".txt");
     }
 
     private void showDropOverlay(boolean show) {
@@ -326,6 +330,12 @@ public class MainFrame extends JFrame {
     }
 
     private void processDroppedReceiptFile(File droppedFile) {
+        String lower = droppedFile.getName().toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".csv") || lower.endsWith(".tsv") || lower.endsWith(".txt")) {
+            BankImportDialog dlg = new BankImportDialog(this, repository, droppedFile);
+            dlg.showModal();
+            return;
+        }
         ToastManager.show(this, "Belge Taranıyor",
                 droppedFile.getName() + " analiz ediliyor...",
                 ToastManager.ToastType.INFO);
@@ -379,7 +389,11 @@ public class MainFrame extends JFrame {
             startupDialogsChecked = true;
             AppConfig cfg = repository.getConfig();
             if (cfg.hasPin()) {
-                showPinLock(this::checkOnboardingAfterUnlock);
+                showPinLock(() -> {
+                    repository.reloadAllData();
+                    notifyUpcomingBillsTrayAlert(false);
+                    checkOnboardingAfterUnlock();
+                });
             } else {
                 SwingUtilities.invokeLater(this::checkOnboardingAfterUnlock);
             }
@@ -461,6 +475,7 @@ public class MainFrame extends JFrame {
     @Override
     public void dispose() {
         if (inactivityTimer != null) inactivityTimer.stop();
+        if (trayReminderTimer != null) trayReminderTimer.stop();
         persistWindowBounds();
         removeTrayIcon();
         super.dispose();
@@ -473,31 +488,110 @@ public class MainFrame extends JFrame {
             Image iconImg = AppIconFactory.createAppIcon(16);
             PopupMenu menu = new PopupMenu();
             MenuItem openItem = new MenuItem("Monetra Penceresini Göster");
-            openItem.addActionListener(e -> SwingUtilities.invokeLater(() -> {
-                setVisible(true);
-                setState(Frame.NORMAL);
-                toFront();
+            openItem.addActionListener(e -> SwingUtilities.invokeLater(this::restoreFromTray));
+            MenuItem checkItem = new MenuItem("48 Saat Vadeleri Kontrol Et");
+            checkItem.addActionListener(e -> SwingUtilities.invokeLater(() -> notifyUpcomingBillsTrayAlert(true)));
+            MenuItem minItem = new MenuItem("Arka Plana Küçült");
+            minItem.addActionListener(e -> SwingUtilities.invokeLater(() -> {
+                if (repository.getConfig().isMinimizeToTray()) {
+                    setVisible(false);
+                } else {
+                    setState(Frame.ICONIFIED);
+                }
             }));
             MenuItem exitItem = new MenuItem("Çıkış");
-            exitItem.addActionListener(e -> System.exit(0));
+            exitItem.addActionListener(e -> {
+                dispose();
+                System.exit(0);
+            });
             menu.add(openItem);
+            menu.add(checkItem);
+            menu.add(minItem);
             menu.addSeparator();
             menu.add(exitItem);
 
             activeTrayIcon = new TrayIcon(iconImg, "Monetra — Kişisel Finans", menu);
             activeTrayIcon.setImageAutoSize(true);
+            activeTrayIcon.addActionListener(e -> SwingUtilities.invokeLater(this::restoreFromTray));
             tray.add(activeTrayIcon);
 
-            int overdue = analyzer.getOverdueBillsCount();
-            int pending = analyzer.getPendingBillsCountForPeriod(analyzer.getCurrentYearMonth());
-            if (overdue > 0 || pending > 0) {
-                String msg = (overdue > 0)
-                        ? overdue + " adet gecikmiş, " + pending + " adet bekleyen faturanız bulunuyor."
-                        : pending + " adet yaklaşan bekleyen faturanız var.";
-                activeTrayIcon.displayMessage("Monetra Fatura Hatırlatıcısı", msg,
-                        overdue > 0 ? TrayIcon.MessageType.WARNING : TrayIcon.MessageType.INFO);
+            addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowIconified(WindowEvent e) {
+                    if (!Boolean.getBoolean("monetra.testMode")
+                            && repository.getConfig().isMinimizeToTray()
+                            && activeTrayIcon != null) {
+                        setVisible(false);
+                        if (!trayMinimizeTipShown) {
+                            trayMinimizeTipShown = true;
+                            activeTrayIcon.displayMessage("Monetra Arka Planda",
+                                    "Uygulama sistem tepsisine küçültüldü. 48 saat içindeki fatura vadeleri izleniyor.",
+                                    TrayIcon.MessageType.INFO);
+                        }
+                    }
+                }
+            });
+
+            if (!repository.isVaultLocked()) {
+                notifyUpcomingBillsTrayAlert(false);
             }
+            trayReminderTimer = new javax.swing.Timer(15 * 60 * 1000, e -> {
+                if (!repository.isVaultLocked()) {
+                    notifyUpcomingBillsTrayAlert(false);
+                }
+            });
+            trayReminderTimer.start();
         } catch (Throwable ignored) {}
+    }
+
+    private void restoreFromTray() {
+        setVisible(true);
+        setExtendedState(getExtendedState() & ~Frame.ICONIFIED);
+        toFront();
+        requestFocus();
+    }
+
+    public void notifyUpcomingBillsTrayAlert(boolean forceNotify) {
+        if (activeTrayIcon == null || repository.isVaultLocked()) return;
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDate horizon = today.plusDays(2);
+        int due48h = 0;
+        double due48hAmount = 0.0;
+        int overdue = 0;
+        StringBuilder names = new StringBuilder();
+        for (Bill b : repository.getBills()) {
+            if (b.isPaid() || b.getDueDate() == null) continue;
+            if (b.getDueDate().isBefore(today)) {
+                overdue++;
+            } else if (!b.getDueDate().isAfter(horizon)) {
+                due48h++;
+                due48hAmount += b.getAmount();
+                if (names.length() > 0) names.append(", ");
+                names.append(b.getTitle());
+            }
+        }
+        String signature = overdue + "|" + due48h + "|" + Math.round(due48hAmount);
+        if (!forceNotify && signature.equals(lastTrayAlertSignature)) {
+            return;
+        }
+        lastTrayAlertSignature = signature;
+
+        if (overdue > 0 || due48h > 0) {
+            String msg;
+            if (due48h > 0 && overdue > 0) {
+                msg = overdue + " gecikmiş fatura + 48 saat içinde " + due48h + " vade (" + Theme.formatCurrency(due48hAmount) + "): " + names;
+            } else if (due48h > 0) {
+                msg = "Önümüzdeki 48 saat içinde " + due48h + " faturanızın vadesi doluyor (" + Theme.formatCurrency(due48hAmount) + "): " + names;
+            } else {
+                msg = overdue + " adet gecikmiş bekleyen faturanız bulunuyor.";
+            }
+            activeTrayIcon.displayMessage("Monetra 48 Saat Vade Hatırlatıcısı", msg,
+                    overdue > 0 ? TrayIcon.MessageType.WARNING : TrayIcon.MessageType.INFO);
+        } else if (forceNotify) {
+            activeTrayIcon.displayMessage("Monetra Vade Kontrolü",
+                    "Önümüzdeki 48 saat içinde gecikmiş veya yaklaşan bekleyen fatura yok.",
+                    TrayIcon.MessageType.INFO);
+        }
     }
 
     private void removeTrayIcon() {
