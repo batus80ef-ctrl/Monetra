@@ -22,8 +22,6 @@ import java.util.List;
  * - Interactive legend with category VectorIcons, proportional slim progress bars, and right-aligned amounts
  */
 public class DonutChartPanel extends ModernCard {
-    private static final Color SEPARATOR_BG = new Color(0x11, 0x19, 0x2B);
-
     private Map<Category, Double> data = new EnumMap<>(Category.class);
     private Map<Category, Double> budgetLimits = new EnumMap<>(Category.class);
     private double totalAmount = 0.0;
@@ -223,7 +221,7 @@ public class DonutChartPanel extends ModernCard {
                     VisualKit.applyQualityHints(g2);
                     int bw = getWidth();
                     int bh = 3;
-                    g2.setColor(new Color(0x1E, 0x29, 0x3B));
+                    g2.setColor(Theme.TRACK_BG);
                     g2.fillRoundRect(0, 0, bw, bh, bh, bh);
 
                     int fillW = Math.max(4, (int) Math.round((pct / 100.0) * bw));
@@ -374,9 +372,9 @@ public class DonutChartPanel extends ModernCard {
             g2.setPaint(sliceGrad);
             g2.fill(sliceArea);
 
-            // Uniform 2px dark separator (#11192B) around each slice when multiple slices exist
+            // Uniform 2px separator matching card surface around each slice when multiple slices exist
             if (sorted.size() > 1) {
-                g2.setColor(SEPARATOR_BG);
+                g2.setColor(Theme.CARD_BG);
                 g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.draw(sliceArea);
             }
@@ -385,7 +383,7 @@ public class DonutChartPanel extends ModernCard {
         }
 
         // Center hole surface + crisp inner glass ring
-        g2.setPaint(new GradientPaint(0, cy - holeRadius, new Color(0x13, 0x1C, 0x30), 0, cy + holeRadius, new Color(0x0D, 0x14, 0x24)));
+        g2.setPaint(new GradientPaint(0, cy - holeRadius, Theme.GLASS_TOP, 0, cy + holeRadius, Theme.GLASS_BOTTOM));
         g2.fill(innerCircle);
 
         g2.setColor(active != null ? VisualKit.withAlpha(active.getColor(), 190) : Theme.GLASS_BORDER);
@@ -476,7 +474,7 @@ public class DonutChartPanel extends ModernCard {
         if (tipY + tipH > h - 6) tipY = h - tipH - 6;
         if (tipY < 6) tipY = 6;
 
-        g2.setColor(new Color(0x0B, 0x11, 0x20, 244));
+        g2.setColor(VisualKit.withAlpha(Theme.POPUP_BG, 246));
         g2.fillRoundRect(tipX, tipY, tipW, tipH, 11, 11);
 
         g2.setColor(cat.getColor());

@@ -474,6 +474,44 @@ public final class VectorIcons {
                 g.draw(new Line2D.Double(s * 0.22, s * 0.62, s * 0.44, s * 0.62));
                 break;
             }
+            case SUN: {
+                double r = s * 0.22;
+                g.draw(new Ellipse2D.Double(s * 0.50 - r, s * 0.50 - r, r * 2, r * 2));
+                for (int i = 0; i < 8; i++) {
+                    double ang = i * (Math.PI / 4.0);
+                    double x1 = s * 0.50 + Math.cos(ang) * (s * 0.32);
+                    double y1 = s * 0.50 + Math.sin(ang) * (s * 0.32);
+                    double x2 = s * 0.50 + Math.cos(ang) * (s * 0.44);
+                    double y2 = s * 0.50 + Math.sin(ang) * (s * 0.44);
+                    g.draw(new Line2D.Double(x1, y1, x2, y2));
+                }
+                break;
+            }
+            case MOON: {
+                Area full = new Area(new Ellipse2D.Double(s * 0.14, s * 0.14, s * 0.72, s * 0.72));
+                Area cut = new Area(new Ellipse2D.Double(s * 0.36, s * 0.08, s * 0.64, s * 0.64));
+                full.subtract(cut);
+                g.setColor(VisualKit.withAlpha(color, 55));
+                g.fill(full);
+                g.setColor(color);
+                g.draw(full);
+                break;
+            }
+            case BELL: {
+                Path2D bell = new Path2D.Double();
+                bell.moveTo(s * 0.20, s * 0.68);
+                bell.curveTo(s * 0.22, s * 0.28, s * 0.32, s * 0.16, s * 0.50, s * 0.16);
+                bell.curveTo(s * 0.68, s * 0.16, s * 0.78, s * 0.28, s * 0.80, s * 0.68);
+                bell.lineTo(s * 0.88, s * 0.76);
+                bell.lineTo(s * 0.12, s * 0.76);
+                bell.closePath();
+                g.setColor(VisualKit.withAlpha(color, 38));
+                g.fill(bell);
+                g.setColor(color);
+                g.draw(bell);
+                g.draw(new Arc2D.Double(s * 0.40, s * 0.76, s * 0.20, s * 0.14, 180, 180, Arc2D.OPEN));
+                break;
+            }
         }
         g.dispose();
     }

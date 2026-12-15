@@ -114,7 +114,7 @@ public class SavingsSimulatorPanel extends ModernCard {
         // Bottom: Live Output Summary Strip + Current vs. Simulated Comparison Bar
         ModernCard outputStrip = new ModernCard(12);
         outputStrip.setCornerRadius(14);
-        outputStrip.setCardBackground(new Color(0x0B, 0x11, 0x20));
+        outputStrip.setCardBackground(Theme.SURFACE_SUB);
         outputStrip.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_GREEN, 130));
         outputStrip.setBorderWidth(1);
         outputStrip.setLayout(new BorderLayout(0, 8));
@@ -185,9 +185,9 @@ public class SavingsSimulatorPanel extends ModernCard {
                 }
 
                 // 100% Current Base Track
-                g2.setColor(new Color(0x1E, 0x29, 0x3B));
+                g2.setColor(Theme.TRACK_BG);
                 g2.fillRoundRect(0, y, w, h, arc, arc);
-                g2.setColor(new Color(0x33, 0x41, 0x55, 160));
+                g2.setColor(Theme.TRACK_BORDER);
                 g2.setStroke(new BasicStroke(1.0f));
                 g2.drawRoundRect(0, y, w - 1, h - 1, arc, arc);
 
@@ -367,12 +367,12 @@ public class SavingsSimulatorPanel extends ModernCard {
             int y = track.y + (track.height - trackH) / 2;
             int arc = trackH;
 
-            // Inner-shadowed dark glass track groove
+            // Inner-shadowed track groove
             RoundRectangle2D groove = new RoundRectangle2D.Double(track.x, y, track.width, trackH, arc, arc);
-            g2.setColor(new Color(0x09, 0x0E, 0x1A));
+            g2.setColor(Theme.TRACK_BG);
             g2.fill(groove);
 
-            g2.setColor(new Color(0x23, 0x31, 0x4C));
+            g2.setColor(Theme.TRACK_BORDER);
             g2.setStroke(new BasicStroke(1.0f));
             g2.draw(new RoundRectangle2D.Double(track.x + 0.5, y + 0.5, track.width - 1, trackH - 1, arc, arc));
 

@@ -17,6 +17,9 @@ public class CustomWindowChrome extends JPanel {
     private final JFrame targetFrame;
     private final Runnable onSpotlightRequested;
     private Runnable onPrivacyToggled;
+    private Runnable onThemeToggled;
+    private Runnable onBellClicked;
+    private int alertBadgeCount = 0;
 
     private boolean isMaximized = false;
     private Rectangle restoredBounds = null;
@@ -25,8 +28,12 @@ public class CustomWindowChrome extends JPanel {
     private boolean lightsHovered = false;
     private boolean spotlightHovered = false;
     private boolean privacyHovered = false;
+    private boolean themeHovered = false;
+    private boolean bellHovered = false;
     private JComponent privacyEyeIcon;
     private JPanel privacyPill;
+    private JComponent bellIconComp;
+    private JPanel bellPill;
 
     public CustomWindowChrome(JFrame targetFrame, String titleText, Runnable onSpotlightRequested) {
         this.targetFrame = targetFrame;
@@ -37,7 +44,7 @@ public class CustomWindowChrome extends JPanel {
         setMaximumSize(new Dimension(Integer.MAX_VALUE, HEIGHT));
         setBackground(Theme.TITLEBAR_BG);
         setLayout(new BorderLayout());
-        setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0x1E, 0x29, 0x3B)));
+        setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.CARD_BORDER));
 
         // Left: Traffic Light Buttons
         JPanel trafficLights = new JPanel() {
@@ -126,11 +133,55 @@ public class CustomWindowChrome extends JPanel {
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         add(lblTitle, BorderLayout.CENTER);
 
-        // Right: Privacy Eye Toggle (Ctrl+H) + Spotlight Trigger Pill (Ctrl+K)
-        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 7));
+        // Right: Theme Switcher (Light/Dark) + Privacy Eye (Ctrl+H) + Bell + Spotlight (Ctrl+K) + Avatar
+        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 6));
         rightBox.setOpaque(false);
-        rightBox.setPreferredSize(new Dimension(235, HEIGHT));
+        rightBox.setPreferredSize(new Dimension(355, HEIGHT));
 
+        // 1. Light/Dark Theme Switcher Pill
+        JPanel themePill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.setupAntiAliasing(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(themeHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.setColor(themeHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        themePill.setOpaque(false);
+        themePill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        themePill.setToolTipText(Theme.isLightMode() ? "Koyu Temaya Geç (Dark Mode)" : "Açık Temaya Geç (Light Mode)");
+        JComponent themeIcon = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                VectorIcon.Type iconType = Theme.isLightMode() ? VectorIcon.Type.MOON : VectorIcon.Type.SUN;
+                Color c = Theme.isLightMode() ? Theme.PRIMARY_BLUE : Theme.ACCENT_WARNING;
+                VectorIcons.paintIcon(g2, iconType, 13, 13, c);
+                g2.dispose();
+            }
+        };
+        themeIcon.setPreferredSize(new Dimension(13, 13));
+        JLabel lblThemeMode = new JLabel(Theme.isLightMode() ? "Açık" : "Koyu");
+        lblThemeMode.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        lblThemeMode.setForeground(Theme.TEXT_SECONDARY);
+        themePill.add(themeIcon);
+        themePill.add(lblThemeMode);
+        themePill.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { themeHovered = true; themePill.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { themeHovered = false; themePill.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) {
+                if (onThemeToggled != null) onThemeToggled.run();
+            }
+        });
+        rightBox.add(themePill);
+
+        // 2. Privacy Eye Pill (Ctrl+H)
         privacyPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 3)) {
             @Override
             protected void paintComponent(Graphics g) {
@@ -138,7 +189,7 @@ public class CustomWindowChrome extends JPanel {
                 Graphics2D g2 = (Graphics2D) g.create();
                 boolean priv = Theme.isPrivacyMode();
                 g2.setColor(priv ? VisualKit.withAlpha(Theme.ACCENT_WARNING, 40)
-                        : (privacyHovered ? Theme.POPUP_HOVER : new Color(0x16, 0x1E, 0x2E)));
+                        : (privacyHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG));
                 g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
                 g2.setColor(priv ? Theme.ACCENT_WARNING : (privacyHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER));
                 g2.setStroke(new BasicStroke(1.0f));
@@ -163,31 +214,63 @@ public class CustomWindowChrome extends JPanel {
         privacyEyeIcon.setPreferredSize(new Dimension(14, 14));
         privacyPill.add(privacyEyeIcon);
         privacyPill.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                privacyHovered = true;
-                privacyPill.repaint();
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                privacyHovered = false;
-                privacyPill.repaint();
-            }
-
-            @Override
-            public void mouseClicked(MouseEvent e) {
+            @Override public void mouseEntered(MouseEvent e) { privacyHovered = true; privacyPill.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { privacyHovered = false; privacyPill.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) {
                 if (onPrivacyToggled != null) onPrivacyToggled.run();
             }
         });
         rightBox.add(privacyPill);
 
+        // 3. Notification Bell Pill
+        bellPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.setupAntiAliasing(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(bellHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.setColor(bellHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        bellPill.setOpaque(false);
+        bellPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        bellPill.setToolTipText("Bildirimler ve Akıllı Uyarılar");
+        bellIconComp = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
+                VectorIcons.paintIcon(g2, VectorIcon.Type.BELL, 14, 14, Theme.TEXT_SECONDARY);
+                if (alertBadgeCount > 0) {
+                    g2.setColor(Theme.ACCENT_DANGER);
+                    g2.fillOval(9, 0, 6, 6);
+                }
+                g2.dispose();
+            }
+        };
+        bellIconComp.setPreferredSize(new Dimension(15, 14));
+        bellPill.add(bellIconComp);
+        bellPill.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { bellHovered = true; bellPill.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { bellHovered = false; bellPill.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) {
+                if (onBellClicked != null) onBellClicked.run();
+            }
+        });
+        rightBox.add(bellPill);
+
+        // 4. Spotlight Pill
         JPanel spotlightPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 3)) {
             @Override
             protected void paintComponent(Graphics g) {
                 Theme.setupAntiAliasing(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(spotlightHovered ? Theme.POPUP_HOVER : new Color(0x16, 0x1E, 0x2E));
+                g2.setColor(spotlightHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
                 g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
                 g2.setColor(spotlightHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
                 g2.setStroke(new BasicStroke(1.0f));
@@ -226,7 +309,29 @@ public class CustomWindowChrome extends JPanel {
             }
         });
         rightBox.add(spotlightPill);
-        rightBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
+
+        // 5. Crisp User Profile Avatar Pill
+        JComponent avatarBadge = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
+                int s = 24;
+                g2.setPaint(new GradientPaint(0, 0, Theme.PRIMARY_BLUE, s, s, new Color(0x06, 0xB6, 0xD4)));
+                g2.fillOval(0, 0, s, s);
+                g2.setColor(Color.WHITE);
+                g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+                FontMetrics fm = g2.getFontMetrics();
+                String ini = "M";
+                g2.drawString(ini, (s - fm.stringWidth(ini)) / 2, (s - fm.getHeight()) / 2 + fm.getAscent());
+                g2.dispose();
+            }
+        };
+        avatarBadge.setPreferredSize(new Dimension(24, 24));
+        avatarBadge.setToolTipText("Monetra Yerel Profil");
+        rightBox.add(avatarBadge);
+
+        rightBox.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
         add(rightBox, BorderLayout.EAST);
 
         // Dragging & Double-click maximize on title bar
@@ -292,6 +397,19 @@ public class CustomWindowChrome extends JPanel {
 
     public void setOnPrivacyToggled(Runnable onPrivacyToggled) {
         this.onPrivacyToggled = onPrivacyToggled;
+    }
+
+    public void setOnThemeToggled(Runnable onThemeToggled) {
+        this.onThemeToggled = onThemeToggled;
+    }
+
+    public void setOnBellClicked(Runnable onBellClicked) {
+        this.onBellClicked = onBellClicked;
+    }
+
+    public void setAlertBadgeCount(int count) {
+        this.alertBadgeCount = Math.max(0, count);
+        if (bellIconComp != null) bellIconComp.repaint();
     }
 
     public void refreshPrivacyState() {

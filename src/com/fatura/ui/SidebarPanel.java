@@ -29,7 +29,7 @@ public class SidebarPanel extends JPanel {
         setPreferredSize(new Dimension(260, 0));
         setMinimumSize(new Dimension(240, 0));
         setBackground(Theme.SIDEBAR_BG);
-        setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, new Color(0x1B, 0x25, 0x3B)));
+        setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.SIDEBAR_BORDER));
         setLayout(new BorderLayout());
 
         initUI();
@@ -89,7 +89,7 @@ public class SidebarPanel extends JPanel {
         addNavButton(menuPanel, "Genel Bakış", VectorIcon.Type.DASHBOARD, VIEW_DASHBOARD);
         addNavButton(menuPanel, "Fatura Yönetimi", VectorIcon.Type.BILLS, VIEW_TABLE);
         addNavButton(menuPanel, "Akıllı Analiz & Tasarruf", VectorIcon.Type.ANALYTICS, VIEW_INSIGHTS);
-        addNavButton(menuPanel, "Bütçe Limitleri & Uyarı", VectorIcon.Type.BUDGET, VIEW_BUDGET);
+        addNavButton(menuPanel, "Bütçe Limitleri & Uyarılar", VectorIcon.Type.BUDGET, VIEW_BUDGET);
 
         add(menuPanel, BorderLayout.CENTER);
 
@@ -162,6 +162,10 @@ public class SidebarPanel extends JPanel {
         container.add(Box.createVerticalStrut(8));
     }
 
+    public String getActiveView() {
+        return activeView;
+    }
+
     public void setActiveView(String viewKey) {
         this.activeView = viewKey;
         for (NavButton btn : navButtons) {
@@ -227,22 +231,34 @@ public class SidebarPanel extends JPanel {
             int w = getWidth();
             int h = getHeight();
 
+            boolean light = Theme.isLightMode();
             if (isActive) {
-                g2.setPaint(new GradientPaint(0, 0, new Color(0x1D, 0x2A, 0x42), 0, h, new Color(0x14, 0x1D, 0x31)));
-                g2.fillRoundRect(0, 0, w, h, 12, 12);
+                if (light) {
+                    g2.setColor(new Color(37, 99, 235, 16));
+                    g2.fillRoundRect(1, 2, w - 2, h - 1, 12, 12);
+                    g2.setPaint(new GradientPaint(0, 0, new Color(0xEF, 0xF6, 0xFF), w, h, new Color(0xDB, 0xEA, 0xFE)));
+                    g2.fillRoundRect(0, 0, w, h, 12, 12);
+                    g2.setColor(new Color(0xBF, 0xDB, 0xFE));
+                    g2.setStroke(new BasicStroke(1.0f));
+                    g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+                    g2.setColor(Theme.PRIMARY_BLUE);
+                    g2.fillRoundRect(2, 10, 3, h - 20, 3, 3);
+                } else {
+                    g2.setPaint(new GradientPaint(0, 0, new Color(0x1D, 0x2A, 0x42), 0, h, new Color(0x14, 0x1D, 0x31)));
+                    g2.fillRoundRect(0, 0, w, h, 12, 12);
 
-                g2.setColor(new Color(255, 255, 255, 28));
-                g2.drawLine(8, 1, w - 9, 1);
+                    g2.setColor(new Color(255, 255, 255, 28));
+                    g2.drawLine(8, 1, w - 9, 1);
 
-                g2.setColor(new Color(56, 189, 248, 85));
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+                    g2.setColor(new Color(56, 189, 248, 85));
+                    g2.setStroke(new BasicStroke(1.0f));
+                    g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
 
-                // Electric blue glowing pill indicator on left
-                g2.setColor(new Color(56, 189, 248, 70));
-                g2.fillRoundRect(1, 8, 5, h - 16, 4, 4);
-                g2.setColor(Theme.PRIMARY_BLUE);
-                g2.fillRoundRect(2, 10, 3, h - 20, 3, 3);
+                    g2.setColor(new Color(56, 189, 248, 70));
+                    g2.fillRoundRect(1, 8, 5, h - 16, 4, 4);
+                    g2.setColor(Theme.PRIMARY_BLUE);
+                    g2.fillRoundRect(2, 10, 3, h - 20, 3, 3);
+                }
             } else if (isHovered) {
                 g2.setColor(Theme.SIDEBAR_HOVER);
                 g2.fillRoundRect(0, 0, w, h, 12, 12);
@@ -256,7 +272,8 @@ public class SidebarPanel extends JPanel {
 
             // Draw Text
             g2.setFont(isActive ? Theme.FONT_BODY_BOLD : Theme.FONT_BODY);
-            g2.setColor(isActive ? Theme.TEXT_PRIMARY : (isHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY));
+            Color activeTxt = light ? new Color(0x1E, 0x3A, 0x8A) : Theme.TEXT_PRIMARY;
+            g2.setColor(isActive ? activeTxt : (isHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY));
             FontMetrics fmText = g2.getFontMetrics();
             int textY = (h - fmText.getHeight()) / 2 + fmText.getAscent();
             g2.drawString(text, 48, textY);

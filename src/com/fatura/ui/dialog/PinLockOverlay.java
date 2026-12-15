@@ -32,7 +32,7 @@ public class PinLockOverlay extends JPanel {
 
         GlassCard card = new GlassCard(28);
         card.setCornerRadius(18);
-        card.setCardBackground(new Color(0x0E, 0x16, 0x28));
+        card.setCardBackground(Theme.MODAL_BG);
         card.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 130));
         card.setPreferredSize(new Dimension(360, 290));
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));

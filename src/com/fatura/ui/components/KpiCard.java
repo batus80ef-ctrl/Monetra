@@ -41,6 +41,7 @@ public class KpiCard extends ModernCard {
         setBorder(BorderFactory.createEmptyBorder(12, 16, 10, 16));
         setCornerRadius(16);
         setHoverEnabled(true);
+        setBottomGlowColor(this.accentColor);
         setLayout(new BorderLayout(0, 4));
         setMinimumSize(new Dimension(0, 136));
 
@@ -107,6 +108,9 @@ public class KpiCard extends ModernCard {
 
     public void setCategoryBadge(Category category) {
         this.badgeCategory = category;
+        if (category != null) {
+            setBottomGlowColor(category.getColor());
+        }
         rebuildBadge();
     }
 
@@ -156,11 +160,11 @@ public class KpiCard extends ModernCard {
                     return;
                 }
 
-                // Inner-shadowed dark glass track
+                // Inner-shadowed track
                 RoundRectangle2D trackShape = new RoundRectangle2D.Double(0, y, w, h, arc, arc);
-                g2.setColor(new Color(0x0B, 0x11, 0x20));
+                g2.setColor(Theme.TRACK_BG);
                 g2.fill(trackShape);
-                g2.setColor(new Color(0x23, 0x31, 0x4B));
+                g2.setColor(Theme.TRACK_BORDER);
                 g2.setStroke(new BasicStroke(1.0f));
                 g2.draw(new RoundRectangle2D.Double(0.5, y + 0.5, w - 1, h - 1, arc, arc));
 
@@ -193,7 +197,7 @@ public class KpiCard extends ModernCard {
 
                 // 80% warning threshold notch
                 int x80 = (int) Math.round(w * 0.80);
-                g2.setColor(new Color(248, 250, 252, 200));
+                g2.setColor(Theme.isLightMode() ? new Color(15, 23, 42, 175) : new Color(248, 250, 252, 200));
                 g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.drawLine(x80, y - 2, x80, y + h + 2);
 

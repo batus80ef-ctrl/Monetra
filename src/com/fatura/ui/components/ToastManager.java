@@ -146,13 +146,16 @@ public final class ToastManager {
                 g2.fillRoundRect(0, s, w, h - 1, arc + s, arc + s);
             }
 
-            // Frosted dark glass fill
+            // Frosted glass fill
             RoundRectangle2D shape = new RoundRectangle2D.Double(0, 0, w - 1, h - 2, arc, arc);
-            g2.setPaint(new GradientPaint(0, 0, new Color(0x16, 0x20, 0x36, 245), 0, h, new Color(0x0E, 0x15, 0x25, 248)));
+            g2.setPaint(new GradientPaint(
+                    0, 0, VisualKit.withAlpha(Theme.GLASS_TOP, 248),
+                    0, h, VisualKit.withAlpha(Theme.POPUP_BG, 250)
+            ));
             g2.fill(shape);
 
             // Top specular highlight
-            g2.setColor(new Color(255, 255, 255, 36));
+            g2.setColor(new Color(255, 255, 255, Theme.isLightMode() ? 180 : 36));
             g2.drawLine(10, 1, w - 12, 1);
 
             // Accent-tinted glass border

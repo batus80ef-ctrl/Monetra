@@ -342,7 +342,7 @@ public class BillTablePanel extends JPanel {
         JScrollPane scrollPane = new JScrollPane(table);
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(true);
-        scrollPane.getViewport().setBackground(new Color(0x10, 0x18, 0x2A));
+        scrollPane.getViewport().setBackground(Theme.CARD_BG);
         scrollPane.setBorder(BorderFactory.createEmptyBorder());
         scrollPane.setViewportBorder(null);
         scrollPane.getVerticalScrollBar().setUI(new ModernScrollBarUI());

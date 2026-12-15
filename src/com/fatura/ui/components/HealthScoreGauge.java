@@ -83,12 +83,12 @@ public class HealthScoreGauge extends JPanel {
         g2.setPaint(centerGlow);
         g2.fillOval(cx - r, cy - r, r * 2, r * 2);
 
-        // 1. Dark glass inner-shadowed channel groove
-        g2.setColor(new Color(0x0B, 0x11, 0x20, 220));
+        // 1. Inner-shadowed channel groove
+        g2.setColor(VisualKit.withAlpha(Theme.TRACK_BG, 235));
         g2.setStroke(new BasicStroke(strokeWidth + 3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g2.draw(new Arc2D.Double(arcX, arcY, r * 2, r * 2, startAngle, -totalSweep, Arc2D.OPEN));
 
-        g2.setColor(new Color(0x22, 0x30, 0x4A, 210));
+        g2.setColor(VisualKit.withAlpha(Theme.TRACK_BORDER, 220));
         g2.setStroke(new BasicStroke(strokeWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g2.draw(new Arc2D.Double(arcX, arcY, r * 2, r * 2, startAngle, -totalSweep, Arc2D.OPEN));
 
@@ -130,7 +130,9 @@ public class HealthScoreGauge extends JPanel {
             int y2 = cy - (int) Math.round(Math.sin(rad) * innerR);
 
             g2.setStroke(new BasicStroke(isMajor ? 1.5f : 1.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.setColor(isMajor ? new Color(203, 213, 225, 165) : new Color(148, 163, 184, 95));
+            Color tickMaj = Theme.isLightMode() ? new Color(71, 85, 105, 165) : new Color(203, 213, 225, 165);
+            Color tickMin = Theme.isLightMode() ? new Color(100, 116, 139, 100) : new Color(148, 163, 184, 95);
+            g2.setColor(isMajor ? tickMaj : tickMin);
             g2.drawLine(x1, y1, x2, y2);
         }
 
@@ -158,10 +160,10 @@ public class HealthScoreGauge extends JPanel {
         g2.setColor(VisualKit.withAlpha(scoreColor, 230));
         g2.fill(needle);
 
-        // Metallic outer hub ring + dark inner core + bright pin
+        // Metallic outer hub ring + core + bright pin
         g2.setPaint(new GradientPaint(cx - 9, cy - 9, new Color(0xE2, 0xE8, 0xF0), cx + 9, cy + 9, new Color(0x64, 0x74, 0x8B)));
         g2.fillOval(cx - 9, cy - 9, 18, 18);
-        g2.setColor(new Color(0x0E, 0x15, 0x26));
+        g2.setColor(Theme.CARD_BG);
         g2.fillOval(cx - 6, cy - 6, 12, 12);
         g2.setColor(scoreColor);
         g2.fillOval(cx - 3, cy - 3, 6, 6);

@@ -200,7 +200,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             double lineVal = (maxVal / 3.0) * i;
             int y = topMargin + chartH - (int) ((lineVal / maxVal) * chartH);
 
-            g2.setColor(new Color(0x33, 0x41, 0x55, 95));
+            g2.setColor(VisualKit.withAlpha(Theme.CARD_BORDER, Theme.isLightMode() ? 185 : 105));
             g2.setStroke(new BasicStroke(1.0f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10.0f, new float[]{4.0f, 4.0f}, 0.0f));
             g2.drawLine(leftMargin, y, leftMargin + chartW, y);
 
@@ -249,9 +249,14 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
                 g2.fillRoundRect(x - 3, y - 2, barWidth + 6, barHeight + 4, 14, 14);
             }
 
-            // 10px rounded top vertical ocean-glass gradient (#38BDF8 -> #1D4ED8)
-            Color colorTop = isHovered ? new Color(0x7D, 0xD3, 0xFC) : new Color(0x38, 0xBD, 0xF8);
-            Color colorBottom = isHovered ? new Color(0x25, 0x63, 0xEB) : new Color(0x1D, 0x4E, 0xD8);
+            // 10px rounded top vertical ocean-glass gradient
+            boolean light = Theme.isLightMode();
+            Color colorTop = light
+                    ? (isHovered ? new Color(0x06, 0xB6, 0xD4) : new Color(0x3B, 0x82, 0xF6))
+                    : (isHovered ? new Color(0x7D, 0xD3, 0xFC) : new Color(0x38, 0xBD, 0xF8));
+            Color colorBottom = light
+                    ? (isHovered ? new Color(0x25, 0x63, 0xEB) : new Color(0x1D, 0x4E, 0xD8))
+                    : (isHovered ? new Color(0x25, 0x63, 0xEB) : new Color(0x1D, 0x4E, 0xD8));
 
             GradientPaint gradient = new GradientPaint(x, y, colorTop, x, topMargin + chartH, colorBottom);
             g2.setPaint(gradient);
@@ -302,9 +307,9 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
                 int pillY = avgY - pillH - 3;
                 if (pillY < topMargin - 2) pillY = avgY + 3;
 
-                g2.setColor(new Color(12, 18, 32, 228));
+                g2.setColor(VisualKit.withAlpha(Theme.POPUP_BG, 236));
                 g2.fillRoundRect(pillX, pillY, pillW, pillH, 8, 8);
-                g2.setColor(new Color(56, 189, 248, 125));
+                g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 135));
                 g2.setStroke(new BasicStroke(1.0f));
                 g2.drawRoundRect(pillX, pillY, pillW, pillH, 8, 8);
 
@@ -355,7 +360,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         if (tipY + tipH > h - 8) tipY = h - tipH - 8;
         if (tipY < 8) tipY = 8;
 
-        g2.setColor(new Color(12, 18, 32, 242));
+        g2.setColor(VisualKit.withAlpha(Theme.POPUP_BG, 245));
         g2.fillRoundRect(tipX, tipY, tipW, tipH, 12, 12);
 
         g2.setColor(Theme.POPUP_BORDER);

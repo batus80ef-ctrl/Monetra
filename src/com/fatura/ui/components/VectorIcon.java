@@ -35,7 +35,10 @@ public class VectorIcon extends JComponent {
         EYE_OFF,
         UPLOAD,
         GOAL,
-        CARD
+        CARD,
+        SUN,
+        MOON,
+        BELL
     }
 
     private final Type type;

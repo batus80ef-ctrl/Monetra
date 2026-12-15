@@ -82,7 +82,7 @@ public class AccountLedgerDialog extends JDialog {
         table.setRowHeight(34);
         table.setFont(Theme.FONT_SMALL);
         table.setShowVerticalLines(false);
-        table.setSelectionBackground(new Color(0x1E, 0x3A, 0x5F));
+        table.setSelectionBackground(Theme.TABLE_SELECT_BG);
         table.setSelectionForeground(Theme.TEXT_PRIMARY);
         table.getTableHeader().setBackground(Theme.POPUP_BG);
         table.getTableHeader().setForeground(Theme.TEXT_SECONDARY);
@@ -102,7 +102,7 @@ public class AccountLedgerDialog extends JDialog {
             public Component getTableCellRendererComponent(JTable t, Object val, boolean sel, boolean foc, int row, int col) {
                 super.getTableCellRendererComponent(t, val, sel, foc, row, col);
                 String s = String.valueOf(val);
-                setBackground(sel ? t.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : new Color(0x18, 0x22, 0x34)));
+                setBackground(sel ? t.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : Theme.TABLE_ALT_ROW));
                 setForeground(s.startsWith("+") ? Theme.ACCENT_GREEN : (s.startsWith("-") ? Theme.ACCENT_DANGER : Theme.TEXT_PRIMARY));
                 setFont(Theme.FONT_SMALL_BOLD);
                 setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 10));
@@ -114,7 +114,7 @@ public class AccountLedgerDialog extends JDialog {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object val, boolean sel, boolean foc, int row, int col) {
                 super.getTableCellRendererComponent(t, val, sel, foc, row, col);
-                setBackground(sel ? t.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : new Color(0x18, 0x22, 0x34)));
+                setBackground(sel ? t.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : Theme.TABLE_ALT_ROW));
                 setForeground(Theme.TEXT_SECONDARY);
                 setFont(Theme.FONT_SMALL_BOLD);
                 setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 10));

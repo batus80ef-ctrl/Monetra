@@ -16,7 +16,7 @@ public class FileDropOverlay extends JPanel {
 
         GlassCard centerCard = new GlassCard(28);
         centerCard.setCornerRadius(18);
-        centerCard.setCardBackground(new Color(0x0E, 0x17, 0x2B));
+        centerCard.setCardBackground(Theme.MODAL_BG);
         centerCard.setCardBorderColor(Theme.PRIMARY_BLUE);
         centerCard.setLayout(new BoxLayout(centerCard, BoxLayout.Y_AXIS));
         centerCard.setPreferredSize(new Dimension(420, 210));
@@ -47,7 +47,7 @@ public class FileDropOverlay extends JPanel {
         Graphics2D g2 = (Graphics2D) g.create();
         VisualKit.applyQualityHints(g2);
 
-        g2.setColor(new Color(6, 11, 22, 208));
+        g2.setColor(Theme.isLightMode() ? new Color(241, 245, 249, 215) : new Color(6, 11, 22, 208));
         g2.fillRect(0, 0, getWidth(), getHeight());
 
         // Dashed icy-blue drop zone frame

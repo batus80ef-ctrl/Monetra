@@ -26,14 +26,14 @@ public class ModernTable extends JTable {
 
     private void init() {
         setOpaque(true);
-        setBackground(new Color(0x10, 0x18, 0x2A));
+        setBackground(Theme.CARD_BG);
         setForeground(Theme.TEXT_PRIMARY);
-        setGridColor(new Color(0x23, 0x30, 0x4A, 120));
+        setGridColor(VisualKit.withAlpha(Theme.CARD_BORDER, Theme.isLightMode() ? 200 : 120));
         setShowVerticalLines(false);
         setShowHorizontalLines(true);
         setRowHeight(46);
         setFont(Theme.FONT_BODY);
-        setSelectionBackground(new Color(56, 189, 248, 36));
+        setSelectionBackground(Theme.TABLE_SELECT_BG);
         setSelectionForeground(Theme.TEXT_PRIMARY);
         setIntercellSpacing(new Dimension(0, 1));
         setFillsViewportHeight(true);
@@ -42,7 +42,7 @@ public class ModernTable extends JTable {
         // Header Styling
         JTableHeader header = getTableHeader();
         header.setOpaque(true);
-        header.setBackground(new Color(0x0B, 0x11, 0x20));
+        header.setBackground(Theme.TABLE_HEADER_BG);
         header.setForeground(Theme.TEXT_SECONDARY);
         header.setFont(Theme.FONT_HEADER);
         header.setPreferredSize(new Dimension(header.getWidth(), 42));
@@ -53,11 +53,11 @@ public class ModernTable extends JTable {
             public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 JLabel label = (JLabel) super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
                 label.setOpaque(true);
-                label.setBackground(new Color(0x0B, 0x11, 0x20));
+                label.setBackground(Theme.TABLE_HEADER_BG);
                 label.setForeground(Theme.TEXT_SECONDARY);
                 label.setFont(Theme.FONT_HEADER);
                 label.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0x26, 0x33, 0x4E)),
+                        BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.CARD_BORDER),
                         BorderFactory.createEmptyBorder(8, 12, 8, 12)
                 ));
                 if (column == 3) {
@@ -139,12 +139,12 @@ public class ModernTable extends JTable {
 
     public Color getRowBackgroundColor(int row, boolean isSelected) {
         if (isSelected) {
-            return new Color(0x16, 0x2B, 0x48);
+            return Theme.TABLE_SELECT_BG;
         }
         if (row == hoveredRow) {
-            return new Color(0x19, 0x25, 0x3D);
+            return Theme.CARD_HOVER;
         }
-        return (row % 2 == 0) ? new Color(0x11, 0x19, 0x2B) : new Color(0x0E, 0x15, 0x25);
+        return (row % 2 == 0) ? Theme.CARD_BG : Theme.TABLE_ALT_ROW;
     }
 
     @Override

@@ -55,6 +55,8 @@ public class MainFrame extends JFrame {
 
         this.repository = new CsvRepository();
         this.analyzer = new SmartAnalyzer(repository);
+        Theme.setThemeModeFromString(this.repository.getConfig().getThemeMode());
+        Theme.applyGlobalTheme();
 
         initWindow();
         initUI();
@@ -102,7 +104,7 @@ public class MainFrame extends JFrame {
     private void initUI() {
         JPanel rootFrameWrapper = new JPanel(new BorderLayout());
         rootFrameWrapper.setBackground(Theme.BG_DARK);
-        rootFrameWrapper.setBorder(BorderFactory.createLineBorder(new Color(0x1F, 0x29, 0x37), 1));
+        rootFrameWrapper.setBorder(BorderFactory.createLineBorder(Theme.CARD_BORDER, 1));
 
         // 38px macOS Custom Window Chrome
         windowChrome = new CustomWindowChrome(
@@ -111,6 +113,8 @@ public class MainFrame extends JFrame {
                 this::openSpotlight
         );
         windowChrome.setOnPrivacyToggled(this::togglePrivacyMode);
+        windowChrome.setOnThemeToggled(this::toggleThemeMode);
+        windowChrome.setOnBellClicked(() -> navigateToView(SidebarPanel.VIEW_INSIGHTS));
         rootFrameWrapper.add(windowChrome, BorderLayout.NORTH);
 
         // Body: Sidebar + Main Content
@@ -151,6 +155,7 @@ public class MainFrame extends JFrame {
 
         setContentPane(rootFrameWrapper);
         cardLayout.show(mainContentPanel, SidebarPanel.VIEW_DASHBOARD);
+        refreshAlertBadge();
     }
 
     private void initGlobalShortcuts() {
@@ -189,6 +194,41 @@ public class MainFrame extends JFrame {
                 openBankImportWizard();
             }
         });
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_L, InputEvent.CTRL_DOWN_MASK), "toggleThemeMode");
+        am.put("toggleThemeMode", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                toggleThemeMode();
+            }
+        });
+    }
+
+    public void toggleThemeMode() {
+        Theme.Mode next = Theme.isLightMode() ? Theme.Mode.DARK : Theme.Mode.LIGHT;
+        setThemeAndRebuild(next);
+        ToastManager.show(this,
+                next == Theme.Mode.LIGHT ? "Açık Tema Etkin (Light Mode)" : "Koyu Tema Etkin (Dark Mode)",
+                "Tüm paneller ve grafikler yeni temaya uyarlandı (Ctrl+L).",
+                ToastManager.ToastType.INFO);
+    }
+
+    public void setThemeAndRebuild(Theme.Mode mode) {
+        String active = (sidebarPanel != null) ? sidebarPanel.getActiveView() : SidebarPanel.VIEW_DASHBOARD;
+        Theme.setThemeMode(mode);
+        Theme.applyGlobalTheme();
+        repository.getConfig().setThemeMode(mode.name());
+        getContentPane().setBackground(Theme.BG_DARK);
+        initUI();
+        if (fileDropOverlay != null) {
+            getLayeredPane().remove(fileDropOverlay);
+            fileDropOverlay = new FileDropOverlay();
+            fileDropOverlay.setVisible(false);
+            getLayeredPane().add(fileDropOverlay, JLayeredPane.DRAG_LAYER);
+        }
+        navigateToView(active);
+        revalidate();
+        repaint();
     }
 
     public void togglePrivacyMode() {
@@ -522,6 +562,11 @@ public class MainFrame extends JFrame {
             }
 
             @Override
+            public void onToggleTheme() {
+                toggleThemeMode();
+            }
+
+            @Override
             public void onFilterSmartQuery(String query) {
                 navigateToView(SidebarPanel.VIEW_TABLE);
                 billTablePanel.applySpotlightFilter(query);
@@ -554,11 +599,21 @@ public class MainFrame extends JFrame {
     }
 
     public void refreshAllPanels() {
+        refreshAlertBadge();
         if (windowChrome != null) windowChrome.refreshPrivacyState();
         if (dashboardPanel != null) dashboardPanel.refresh();
         if (billTablePanel != null) billTablePanel.refresh();
         if (smartInsightsPanel != null) smartInsightsPanel.refresh();
         if (budgetPanel != null) budgetPanel.refresh();
+    }
+
+    private void refreshAlertBadge() {
+        if (windowChrome == null || analyzer == null) return;
+        int alerts = analyzer.getOverdueBillsCount();
+        for (com.fatura.analytics.Insight ins : analyzer.generateInsightsForPeriod(analyzer.getCurrentYearMonth())) {
+            if (ins.getSeverity() == com.fatura.analytics.Insight.Severity.DANGER) alerts++;
+        }
+        windowChrome.setAlertBadgeCount(alerts);
     }
 
     private int activeResizeDir = Cursor.DEFAULT_CURSOR;

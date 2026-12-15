@@ -28,24 +28,24 @@
 - **Akıllı Analiz, Hedef Kumbarası (`hedefler.csv`), Kriz Stres Testi & Kademeli Tarife:** Kategori tabanlı ay sonu projeksiyonu, 0–100 **Finansal Sağlık Skoru** kadranı, elektrik (`240 kWh`) & su kademeli tarife analizleri, **50/30/20 kural dengesi**, **Kriz Stres Testi (%0–%50 Zam Simülasyonu)** ve `MacSliderUI` simülatöre bağlı **Hedef Kumbarası** eğrisi sunar.
 - **Bütçe Limitleri & Taşınabilir `.monetra` Yedek Paketi:** 4×2 simetrik Bento düzeninde bütçe kartları; **Ayarlar** üzerinden tüm `.csv` verileri, `config.properties` ve `dekontlar/` klasörünü paketleyen **Tam Yedek Paketi (.monetra)** ve tuzlanmış SHA-256 **macOS PIN Kilidi**.
 
-### Ekran Görüntüleri
+### Ekran Görüntüleri (Dark & Light Mode)
 
 <table>
   <tr>
-    <td align="center"><strong>Genel Bakış &amp; Finansal Özet</strong></td>
-    <td align="center"><strong>Fatura Yönetimi</strong></td>
+    <td align="center"><strong>Genel Bakış — Koyu Tema (Dark Mode)</strong></td>
+    <td align="center"><strong>Genel Bakış — Açık Tema (Light Mode)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/dashboard.png" alt="Genel Bakış" /></td>
-    <td><img src="docs/screenshots/bills.png" alt="Fatura Yönetimi" /></td>
+    <td><img src="docs/screenshots/dashboard.png" alt="Genel Bakış Dark Mode" /></td>
+    <td><img src="docs/screenshots/dashboard_light.png" alt="Genel Bakış Light Mode" /></td>
   </tr>
   <tr>
-    <td align="center"><strong>Akıllı Analiz &amp; Tasarruf Simülatörü</strong></td>
-    <td align="center"><strong>Bütçe Limitleri &amp; Uyarı</strong></td>
+    <td align="center"><strong>Fatura Yönetimi (Dark / Light)</strong></td>
+    <td align="center"><strong>Akıllı Analiz &amp; Bütçe (Dark / Light)</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/insights.png" alt="Akıllı Analiz" /></td>
-    <td><img src="docs/screenshots/budget.png" alt="Bütçe Limitleri" /></td>
+    <td><img src="docs/screenshots/bills_light.png" alt="Fatura Yönetimi Light Mode" /></td>
+    <td><img src="docs/screenshots/budget_light.png" alt="Bütçe Limitleri Light Mode" /></td>
   </tr>
 </table>
 
@@ -64,6 +64,7 @@
 | Kısayol / Etkileşim | İşlev |
 | --- | --- |
 | `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`, `alacak`) |
+| `Ctrl + L` | Açık / Koyu Tema Değiştir (Light Mode ↔ Dark Mode) |
 | `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
 | `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
 | `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |

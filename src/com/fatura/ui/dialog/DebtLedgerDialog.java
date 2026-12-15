@@ -85,7 +85,7 @@ public class DebtLedgerDialog extends JDialog {
         // Quick add bar
         GlassCard addBar = new GlassCard(10);
         addBar.setCornerRadius(12);
-        addBar.setCardBackground(new Color(0x0B, 0x13, 0x24));
+        addBar.setCardBackground(Theme.SURFACE_SUB);
         addBar.setLayout(new GridBagLayout());
         GridBagConstraints g = new GridBagConstraints();
         g.insets = new Insets(2, 4, 2, 4);
@@ -114,7 +114,7 @@ public class DebtLedgerDialog extends JDialog {
         table.setRowHeight(34);
         table.setFont(Theme.FONT_SMALL);
         table.setShowVerticalLines(false);
-        table.setSelectionBackground(new Color(0x1E, 0x3A, 0x5F));
+        table.setSelectionBackground(Theme.TABLE_SELECT_BG);
         table.setSelectionForeground(Theme.TEXT_PRIMARY);
         table.getTableHeader().setBackground(Theme.POPUP_BG);
         table.getTableHeader().setForeground(Theme.TEXT_SECONDARY);
@@ -135,7 +135,7 @@ public class DebtLedgerDialog extends JDialog {
             public Component getTableCellRendererComponent(JTable t, Object val, boolean sel, boolean foc, int row, int col) {
                 super.getTableCellRendererComponent(t, val, sel, foc, row, col);
                 String type = String.valueOf(t.getModel().getValueAt(row, 1));
-                setBackground(sel ? t.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : new Color(0x18, 0x22, 0x34)));
+                setBackground(sel ? t.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : Theme.TABLE_ALT_ROW));
                 setForeground(DebtEntry.TYPE_RECEIVABLE.equals(type) ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
                 setFont(Theme.FONT_SMALL_BOLD);
                 setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 10));

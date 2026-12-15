@@ -127,7 +127,7 @@ public class CreditCardPayDialog extends JDialog {
         // Live Simulation Output Card
         GlassCard simCard = new GlassCard(12);
         simCard.setCornerRadius(14);
-        simCard.setCardBackground(new Color(0x0B, 0x11, 0x20));
+        simCard.setCardBackground(Theme.SURFACE_SUB);
         simCard.setAlignmentX(Component.LEFT_ALIGNMENT);
         simCard.setLayout(new GridLayout(1, 3, 10, 0));
 

@@ -22,8 +22,8 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
 
     @Override
     protected void configureScrollBarColors() {
-        this.thumbColor = THUMB_NORMAL;
-        this.thumbHighlightColor = THUMB_HOVER;
+        this.thumbColor = Theme.isLightMode() ? new Color(0xCB, 0xD5, 0xE1) : THUMB_NORMAL;
+        this.thumbHighlightColor = Theme.isLightMode() ? new Color(0x94, 0xA3, 0xB8) : THUMB_HOVER;
         this.trackColor = Theme.BG_DARK;
     }
 
@@ -61,7 +61,11 @@ public class ModernScrollBarUI extends BasicScrollBarUI {
         Graphics2D g2 = (Graphics2D) g.create();
         VisualKit.applyQualityHints(g2);
 
-        Color fill = isDragging ? THUMB_DRAG : (isThumbRollover() ? THUMB_HOVER : THUMB_NORMAL);
+        boolean light = Theme.isLightMode();
+        Color norm = light ? new Color(0xCB, 0xD5, 0xE1) : THUMB_NORMAL;
+        Color hov = light ? new Color(0x94, 0xA3, 0xB8) : THUMB_HOVER;
+        Color drg = light ? new Color(0x64, 0x74, 0x8B) : THUMB_DRAG;
+        Color fill = isDragging ? drg : (isThumbRollover() ? hov : norm);
         g2.setColor(fill);
 
         if (scrollbar.getOrientation() == Adjustable.VERTICAL) {

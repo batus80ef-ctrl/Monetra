@@ -330,13 +330,16 @@ public class TestRunner {
                         com.fatura.ui.SidebarPanel.VIEW_INSIGHTS,
                         com.fatura.ui.SidebarPanel.VIEW_BUDGET
                 };
-                String[] shotNames = {"dashboard.png", "bills.png", "insights.png", "budget.png"};
+                String[] darkShotNames = {"dashboard.png", "bills.png", "insights.png", "budget.png"};
+                String[] lightShotNames = {"dashboard_light.png", "bills_light.png", "insights_light.png", "budget_light.png"};
 
                 File shotDir = new File("docs", "screenshots");
                 if (captureScreenshots && !shotDir.exists()) {
                     shotDir.mkdirs();
                 }
 
+                // Pass A: Dark Mode
+                frame.setThemeAndRebuild(Theme.Mode.DARK);
                 for (int i = 0; i < views.length; i++) {
                     frame.navigateToView(views[i]);
                     for (int pass = 0; pass < 3; pass++) {
@@ -352,15 +355,40 @@ public class TestRunner {
                             java.awt.Graphics2D g2 = img.createGraphics();
                             frame.getContentPane().paintAll(g2);
                             g2.dispose();
-                            javax.imageio.ImageIO.write(img, "PNG", new File(shotDir, shotNames[i]));
+                            javax.imageio.ImageIO.write(img, "PNG", new File(shotDir, darkShotNames[i]));
                         } catch (Exception ex) {
-                            throw new RuntimeException("Screenshot failed for " + shotNames[i], ex);
+                            throw new RuntimeException("Dark screenshot failed for " + darkShotNames[i], ex);
                         }
                     }
                 }
-
-                // Verify ScrollPanes in Dashboard, SmartInsights, Budget have no horizontal overflow
                 verifyNoHorizontalOverflow(frame.getContentPane());
+
+                // Pass B: Light Mode live switch + layout verification + screenshots
+                frame.setThemeAndRebuild(Theme.Mode.LIGHT);
+                assertTrue(Theme.isLightMode() && Theme.BG_DARK.getRed() > 240, "Light Mode palette must activate cleanly");
+                for (int i = 0; i < views.length; i++) {
+                    frame.navigateToView(views[i]);
+                    for (int pass = 0; pass < 3; pass++) {
+                        invalidateRecursive(frame.getContentPane());
+                        frame.validate();
+                        frame.getContentPane().doLayout();
+                    }
+                    resetAllVerticalScrollBars(frame.getContentPane());
+                    if (captureScreenshots) {
+                        try {
+                            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
+                                    frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                            java.awt.Graphics2D g2 = img.createGraphics();
+                            frame.getContentPane().paintAll(g2);
+                            g2.dispose();
+                            javax.imageio.ImageIO.write(img, "PNG", new File(shotDir, lightShotNames[i]));
+                        } catch (Exception ex) {
+                            throw new RuntimeException("Light screenshot failed for " + lightShotNames[i], ex);
+                        }
+                    }
+                }
+                verifyNoHorizontalOverflow(frame.getContentPane());
+                frame.setThemeAndRebuild(Theme.Mode.DARK);
 
                 // Verify macOS undecorated modal dialogs instantiate cleanly
                 com.fatura.ui.dialog.BillDialog bd = new com.fatura.ui.dialog.BillDialog(frame, null, rootRepo);
@@ -403,6 +431,7 @@ public class TestRunner {
                     @Override public void onOpenSettings() {}
                     @Override public void onOpenDebtLedger() {}
                     @Override public void onTogglePrivacy() {}
+                    @Override public void onToggleTheme() {}
                     @Override public void onFilterSmartQuery(String query) {}
                     @Override public void onNavigate(String viewKey) {}
                     @Override public void onOpenBill(String billId) {}

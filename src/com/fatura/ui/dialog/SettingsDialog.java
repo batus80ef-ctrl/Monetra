@@ -133,7 +133,7 @@ public class SettingsDialog extends JDialog {
 
         GlassCard addCard = new GlassCard(10);
         addCard.setCornerRadius(12);
-        addCard.setCardBackground(new Color(0x0B, 0x13, 0x24));
+        addCard.setCardBackground(Theme.SURFACE_SUB);
         addCard.setLayout(new GridBagLayout());
         GridBagConstraints g = new GridBagConstraints();
         g.insets = new Insets(3, 4, 3, 4);
@@ -326,7 +326,7 @@ public class SettingsDialog extends JDialog {
         // Portable .monetra Full Archive Pack
         GlassCard portableCard = new GlassCard(12);
         portableCard.setCornerRadius(12);
-        portableCard.setCardBackground(new Color(0x0E, 0x1A, 0x2F));
+        portableCard.setCardBackground(Theme.SURFACE_SUB);
         portableCard.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 130));
         portableCard.setLayout(new BorderLayout(10, 0));
 
@@ -360,7 +360,7 @@ public class SettingsDialog extends JDialog {
 
         GlassCard dangerCard = new GlassCard(12);
         dangerCard.setCornerRadius(12);
-        dangerCard.setCardBackground(new Color(0x2B, 0x12, 0x16));
+        dangerCard.setCardBackground(Theme.getSeverityBgTint(com.fatura.analytics.Insight.Severity.DANGER));
         dangerCard.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_DANGER, 130));
         dangerCard.setLayout(new BorderLayout(10, 0));
 

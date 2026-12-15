@@ -61,6 +61,15 @@ public class AppConfig {
         save();
     }
 
+    public synchronized String getThemeMode() {
+        return props.getProperty("ui.theme", "DARK");
+    }
+
+    public synchronized void setThemeMode(String mode) {
+        props.setProperty("ui.theme", "LIGHT".equalsIgnoreCase(mode) ? "LIGHT" : "DARK");
+        save();
+    }
+
     public synchronized boolean configExists() {
         return configFile.exists();
     }

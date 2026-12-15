@@ -262,8 +262,8 @@ public class SmartInsightsPanel extends JPanel {
 
         if (!hasCritical) {
             ModernCard safeCard = new ModernCard(14);
-            safeCard.setCardBorderColor(Theme.ACCENT_GREEN);
-            safeCard.setCardBackground(new Color(0x06, 0x4E, 0x3B, 100));
+            safeCard.setCardBorderColor(Theme.getSeverityBorder(Insight.Severity.SUCCESS));
+            safeCard.setCardBackground(Theme.getSeverityBgTint(Insight.Severity.SUCCESS));
             safeCard.setLayout(new BorderLayout(12, 0));
 
             JPanel inner = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
@@ -316,8 +316,8 @@ public class SmartInsightsPanel extends JPanel {
     private ModernCard createInsightCard(Insight insight) {
         ModernCard card = new ModernCard(16);
         card.setCornerRadius(16);
-        card.setCardBackground(insight.getSeverity().getBgTint());
-        card.setCardBorderColor(insight.getSeverity().getAccentColor());
+        card.setCardBackground(Theme.getSeverityBgTint(insight.getSeverity()));
+        card.setCardBorderColor(Theme.getSeverityBorder(insight.getSeverity()));
         card.setBorderWidth(1);
 
         JPanel inner = new JPanel(new BorderLayout(0, 6));
@@ -358,7 +358,7 @@ public class SmartInsightsPanel extends JPanel {
 
         WrappedTextArea msgArea = new WrappedTextArea(insight.getMessage(), 920);
         msgArea.setFont(Theme.FONT_BODY);
-        msgArea.setForeground(new Color(0xE2, 0xE8, 0xF0));
+        msgArea.setForeground(Theme.isLightMode() ? Theme.TEXT_SECONDARY : new Color(0xE2, 0xE8, 0xF0));
         msgArea.setBorder(BorderFactory.createEmptyBorder(2, 2, 0, 4));
 
         inner.add(msgArea, BorderLayout.CENTER);
@@ -540,7 +540,7 @@ public class SmartInsightsPanel extends JPanel {
     private JPanel buildSubStatBox(String label, String value, String note, Color accent) {
         GlassCard sub = new GlassCard(10);
         sub.setCornerRadius(12);
-        sub.setCardBackground(new Color(0x0B, 0x11, 0x20));
+        sub.setCardBackground(Theme.SURFACE_SUB);
         sub.setCardBorderColor(VisualKit.withAlpha(accent, 95));
         sub.setLayout(new BorderLayout(8, 2));
 

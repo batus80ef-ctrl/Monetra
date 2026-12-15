@@ -294,7 +294,7 @@ public class PaymentCalendarPanel extends JPanel {
                     int ch = (int) Math.round(cellH) - 6;
 
                     if (dayNum < 1 || dayNum > daysInMonth) {
-                        g2.setColor(new Color(0x0B, 0x11, 0x20, 90));
+                        g2.setColor(VisualKit.withAlpha(Theme.SURFACE_SUB, 120));
                         g2.fillRoundRect(x, y, cw, ch, 10, 10);
                         continue;
                     }
@@ -303,10 +303,10 @@ public class PaymentCalendarPanel extends JPanel {
                     boolean isSel = date.equals(selectedDate);
                     List<Bill> dayBills = byDate.getOrDefault(date, Collections.emptyList());
 
-                    g2.setColor(isSel ? new Color(0x16, 0x27, 0x44) : new Color(0x10, 0x18, 0x2A));
+                    g2.setColor(isSel ? VisualKit.withAlpha(Theme.PRIMARY_BLUE, Theme.isLightMode() ? 28 : 42) : Theme.CARD_BG);
                     g2.fillRoundRect(x, y, cw, ch, 10, 10);
 
-                    g2.setColor(isSel ? Theme.PRIMARY_BLUE : new Color(0x22, 0x30, 0x4A));
+                    g2.setColor(isSel ? Theme.PRIMARY_BLUE : Theme.CARD_BORDER);
                     g2.setStroke(new BasicStroke(isSel ? 1.5f : 1.0f));
                     g2.drawRoundRect(x, y, cw - 1, ch - 1, 10, 10);
 

@@ -40,24 +40,25 @@ public final class VisualKit {
         g.setColor(Theme.BG_DARK);
         g.fillRect(0, 0, w, h);
 
-        // Top-left cyan/sky ambient wash: rgba(56, 189, 248, 0.055) -> alpha ~ 14
+        boolean light = Theme.isLightMode();
         float r1 = Math.max(w, h) * 0.65f;
+        Color c1 = light ? new Color(37, 99, 235, 16) : new Color(56, 189, 248, 16);
         RadialGradientPaint rg1 = new RadialGradientPaint(
                 new Point2D.Float(w * 0.12f, h * 0.08f),
                 Math.max(60f, r1),
                 new float[]{0.0f, 1.0f},
-                new Color[]{new Color(56, 189, 248, 15), new Color(56, 189, 248, 0)}
+                new Color[]{c1, withAlpha(c1, 0)}
         );
         g.setPaint(rg1);
         g.fillRect(0, 0, w, h);
 
-        // Bottom-right indigo ambient wash: rgba(99, 102, 241, 0.045) -> alpha ~ 12
         float r2 = Math.max(w, h) * 0.62f;
+        Color c2 = light ? new Color(6, 182, 212, 14) : new Color(99, 102, 241, 14);
         RadialGradientPaint rg2 = new RadialGradientPaint(
                 new Point2D.Float(w * 0.88f, h * 0.90f),
                 Math.max(60f, r2),
                 new float[]{0.0f, 1.0f},
-                new Color[]{new Color(99, 102, 241, 13), new Color(99, 102, 241, 0)}
+                new Color[]{c2, withAlpha(c2, 0)}
         );
         g.setPaint(rg2);
         g.fillRect(0, 0, w, h);

@@ -71,7 +71,7 @@ public class SubscriptionManagerDialog extends JDialog {
         // Quick Add Subscription Strip
         GlassCard addStrip = new GlassCard(10);
         addStrip.setCornerRadius(12);
-        addStrip.setCardBackground(new Color(0x0B, 0x13, 0x24));
+        addStrip.setCardBackground(Theme.SURFACE_SUB);
         addStrip.setLayout(new GridBagLayout());
         GridBagConstraints g = new GridBagConstraints();
         g.insets = new Insets(3, 4, 3, 4);

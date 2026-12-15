@@ -377,10 +377,10 @@ public class BudgetPanel extends JPanel {
                     return;
                 }
 
-                // Inner-shadowed dark track
-                g2.setColor(new Color(0x0A, 0x10, 0x1E));
+                // Inner-shadowed track
+                g2.setColor(Theme.TRACK_BG);
                 g2.fillRoundRect(0, y, w, h, arc, arc);
-                g2.setColor(new Color(0x23, 0x31, 0x4C));
+                g2.setColor(Theme.TRACK_BORDER);
                 g2.setStroke(new BasicStroke(1.0f));
                 g2.drawRoundRect(0, y, w - 1, h - 1, arc, arc);
 
@@ -402,7 +402,7 @@ public class BudgetPanel extends JPanel {
 
                 // 80% warning threshold notch
                 int x80 = (int) Math.round(w * 0.80);
-                g2.setColor(new Color(248, 250, 252, 185));
+                g2.setColor(Theme.isLightMode() ? new Color(15, 23, 42, 165) : new Color(248, 250, 252, 185));
                 g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.drawLine(x80, y - 2, x80, y + h + 2);
 

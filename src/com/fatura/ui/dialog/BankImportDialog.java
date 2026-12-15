@@ -91,7 +91,7 @@ public class BankImportDialog extends JDialog {
 
         GlassCard inputCard = new GlassCard(12);
         inputCard.setCornerRadius(12);
-        inputCard.setCardBackground(new Color(0x0B, 0x13, 0x24));
+        inputCard.setCardBackground(Theme.SURFACE_SUB);
         inputCard.setLayout(new BorderLayout(8, 8));
 
         JPanel inputTop = new JPanel(new BorderLayout());
@@ -160,7 +160,7 @@ public class BankImportDialog extends JDialog {
         previewTable.setGridColor(Theme.CARD_BORDER);
         previewTable.setRowHeight(34);
         previewTable.setFont(Theme.FONT_SMALL);
-        previewTable.setSelectionBackground(new Color(0x1E, 0x3A, 0x5F));
+        previewTable.setSelectionBackground(Theme.TABLE_SELECT_BG);
         previewTable.setSelectionForeground(Theme.TEXT_PRIMARY);
         previewTable.setShowVerticalLines(false);
         previewTable.getTableHeader().setBackground(Theme.POPUP_BG);
@@ -186,7 +186,7 @@ public class BankImportDialog extends JDialog {
             @Override
             public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-                setBackground(isSelected ? table.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : new Color(0x18, 0x22, 0x34)));
+                setBackground(isSelected ? table.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : Theme.TABLE_ALT_ROW));
                 String type = String.valueOf(table.getModel().getValueAt(row, 4));
                 setForeground("Gelir".equals(type) ? Theme.ACCENT_GREEN : Theme.TEXT_PRIMARY);
                 setFont(Theme.FONT_SMALL_BOLD);
@@ -380,7 +380,7 @@ public class BankImportDialog extends JDialog {
                 }
             };
             lbl.setOpaque(true);
-            lbl.setBackground(isSelected ? table.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : new Color(0x18, 0x22, 0x34)));
+            lbl.setBackground(isSelected ? table.getSelectionBackground() : (row % 2 == 0 ? Theme.CARD_BG : Theme.TABLE_ALT_ROW));
             lbl.setForeground(fg);
             lbl.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
             return lbl;

@@ -107,7 +107,7 @@ public class BillDialog extends JDialog {
         // 1. Multi-line Smart Paste Bar
         GlassCard pasteBox = new GlassCard(10);
         pasteBox.setCornerRadius(12);
-        pasteBox.setCardBackground(new Color(0x0B, 0x13, 0x24));
+        pasteBox.setCardBackground(Theme.SURFACE_SUB);
         pasteBox.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 95));
         pasteBox.setAlignmentX(Component.LEFT_ALIGNMENT);
         pasteBox.setLayout(new BorderLayout(8, 4));

@@ -434,9 +434,9 @@ public class DashboardPanel extends JPanel {
         if (critical != null) {
             ModernCard banner = new ModernCard(12);
             banner.setCornerRadius(16);
-            banner.setCardBorderColor(critical.getSeverity().getAccentColor());
+            banner.setCardBorderColor(Theme.getSeverityBorder(critical.getSeverity()));
             banner.setBorderWidth(1);
-            banner.setCardBackground(critical.getSeverity().getBgTint());
+            banner.setCardBackground(Theme.getSeverityBgTint(critical.getSeverity()));
             banner.setLayout(new BorderLayout(12, 0));
 
             VectorIcon.Type iconType = (critical.getSeverity() == Insight.Severity.DANGER) ? VectorIcon.Type.DANGER : VectorIcon.Type.WARNING;
