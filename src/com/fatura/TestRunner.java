@@ -415,6 +415,31 @@ public class TestRunner {
                     "PaymentCalendarPanel No-Spend Streak calculation must be positive");
 
             System.out.println("10f. ThemeManager, AES-256 Kasa, Turkce NLP, TSV/Win1254 Ice Aktar, Zombi/Zam, DebtOptimizer, Sankey & Heatmap: OK");
+
+            // 10g. Monte Carlo Financial Digital Twin (750 iterations, 12-month P10/P50/P90 cone & goal probability)
+            com.fatura.model.SavingsGoal mcGoal = uRepo.getGoals().isEmpty() ? null : uRepo.getGoals().get(0);
+            com.fatura.analytics.MonteCarloSimulator.SimulationResult mcRes =
+                    com.fatura.analytics.MonteCarloSimulator.runFromRepository(uAnalyzer, mcGoal, 750, 202611L);
+            assertTrue(mcRes.iterations == 750
+                    && mcRes.p10.length == 13 && mcRes.p50.length == 13 && mcRes.p90.length == 13,
+                    "MonteCarloSimulator must return 13 points (m=0..12) for 750 iterations");
+            for (int m = 0; m <= 12; m++) {
+                assertTrue(mcRes.p10[m] <= mcRes.p50[m] + 0.01 && mcRes.p50[m] <= mcRes.p90[m] + 0.01,
+                        "Percentile cone invariant P10 <= P50 <= P90 failed at month " + m);
+            }
+            assertTrue(mcRes.goalHitProbabilityPct >= 0.0 && mcRes.goalHitProbabilityPct <= 100.0,
+                    "Goal hit probability must be within 0..100%");
+
+            com.fatura.ui.components.MonteCarloFanChartPanel mcChartCheck =
+                    new com.fatura.ui.components.MonteCarloFanChartPanel(uAnalyzer);
+            mcChartCheck.setSize(900, 322);
+            java.awt.image.BufferedImage mcImg = new java.awt.image.BufferedImage(900, 322, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            java.awt.Graphics2D mcG = mcImg.createGraphics();
+            mcChartCheck.paint(mcG);
+            mcG.dispose();
+
+            System.out.println("10g. Monte Carlo 12-Aylik Finansal Ikiz (750 Senaryo, P10/P50/P90 & Hedef Olasiligi): OK ("
+                    + String.format(Theme.TR_LOCALE, "%%%.1f", mcRes.goalHitProbabilityPct) + ")");
         } finally {
             deleteRecursive(undoDir);
         }
@@ -515,13 +540,34 @@ public class TestRunner {
                         gFlow.dispose();
                         javax.imageio.ImageIO.write(flowImg, "PNG", new File(shotDir, "insights_sankey_optimizer.png"));
 
-                        scrollFirstScrollPaneTo(frame.getContentPane(), 1080);
+                        scrollFirstScrollPaneTo(frame.getContentPane(), 785);
+                        java.awt.image.BufferedImage mcShotImg = new java.awt.image.BufferedImage(
+                                frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gMc = mcShotImg.createGraphics();
+                        frame.getContentPane().paintAll(gMc);
+                        gMc.dispose();
+                        javax.imageio.ImageIO.write(mcShotImg, "PNG", new File(shotDir, "insights_montecarlo.png"));
+
+                        scrollFirstScrollPaneTo(frame.getContentPane(), 1410);
                         java.awt.image.BufferedImage debtImg = new java.awt.image.BufferedImage(
                                 frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
                         java.awt.Graphics2D gDebt = debtImg.createGraphics();
                         frame.getContentPane().paintAll(gDebt);
                         gDebt.dispose();
                         javax.imageio.ImageIO.write(debtImg, "PNG", new File(shotDir, "insights_debt_stress.png"));
+
+                        // Floating Desktop Mini-HUD verification & screenshot
+                        frame.toggleMiniHud();
+                        com.fatura.ui.MiniHudFrame hud = frame.getMiniHudFrame();
+                        assertTrue(hud != null && hud.isVisible() && hud.isAlwaysOnTop(),
+                                "MiniHudFrame must open as always-on-top floating window");
+                        java.awt.image.BufferedImage hudImg = new java.awt.image.BufferedImage(
+                                hud.getWidth(), hud.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gHud = hudImg.createGraphics();
+                        hud.paintAll(gHud);
+                        gHud.dispose();
+                        javax.imageio.ImageIO.write(hudImg, "PNG", new File(shotDir, "mini_hud.png"));
+                        frame.toggleMiniHud();
 
                         // Render PaymentCalendarPanel + Heatmap via live BillTablePanel / host dialog
                         javax.swing.JWindow calHost = new javax.swing.JWindow(frame);
@@ -590,6 +636,7 @@ public class TestRunner {
                     @Override public void onOpenDebtLedger() {}
                     @Override public void onTogglePrivacy() {}
                     @Override public void onToggleTheme() {}
+                    @Override public void onToggleHud() {}
                     @Override public void onFilterSmartQuery(String query) {}
                     @Override public void onNavigate(String viewKey) {}
                     @Override public void onOpenBill(String billId) {}

@@ -26,12 +26,13 @@
 - **Akıllı İçe Aktarım, Sürükle-Bırak & Türkçe NLP (`Ctrl+K` / `Ctrl+I`):**
   - `Ctrl+K` Spotlight içine doğal Türkçe cümle yazarak (`"dün doğalgaza 2350 tl ödedim otomatik talimat"`, `"market 420,50 karttan"`, `"yarın su faturası 450 tl"`) tıklanabilir düzenleme çipleriyle anında fatura ekleyin.
   - Pencere üzerine `.pdf` (`FlateDecode`), `.png/.jpg` (Windows OCR) veya banka `.csv`/`.tsv` ekstresi (`UTF-8` & `Windows-1254` otomatik kod çözme, dinamik sütun sıralaması, tekrar algılama ve **Tümünü İçe Aktar**) sürükleyip bırakın.
-- **Sankey Nakit Akışı, GitHub Harcama Isı Haritası & İleri Finansal Zeka:**
+- **Monte Carlo Finansal İkiz (12 Aylık Olasılık Konisi), Sankey & Isı Haritası:**
+  - `750` stokastik senaryoyla 12 aylık iyimser (**P90**), beklenen medyan (**P50**) ve stres riski (**P10**) net varlık konisini çizer; seçili **Hedef Kumbarası** hedefini zamanında tutturma olasılığını (%) istatistiksel olarak hesaplar.
   - `Graphics2D` Bezier **Sankey Nakit Akışı Diyagramı**, **Zombi Abonelik & Sessiz Fiyat Artışı Tespiti** (3 aylık hareketli ortalamaya göre sessiz artışları yakalar).
   - **Borç & Taksit Optimizatörü (Çığ / Avalanche vs Kar Topu / Snowball):** Kredi kartı, aktif taksit ve borçları ek aylık bütçeyle karşılaştırır; borçtan kurtulma tarihini, faiz tasarrufunu ve aylık ödeme takvimini sunar.
   - **Çoklu Kriz Stres Testi (`What-If`):** Gelir şoku, kira zammı, fatura enflasyonu ve tek seferlik acil gideri eşzamanlı simüle ederek *Runway*, **Stres Altı Sağlık Skoru** ve **Hedef Kumbarası** gecikme etkisini hesaplar.
   - **Ödeme Takvimi & Harcama Isı Haritası:** 20 haftalık GitHub tarzı harcama yoğunluk haritası ve **Harcamasız Gün Serisi (No-Spend Day)** takibi.
-- **AES-256 Şifreli Yerel Kasa (`PBKDF2` + `AES/GCM`) & Sistem Tepsisi Bildirimleri:** PIN kilidi açıldığında tüm CSV verileri yerel olarak **PBKDF2WithHmacSHA256 + AES-256-GCM** ile şifrelenir; arka plana küçültme ve 48 saat içinde vadesi dolacak faturalar için sistem tepsisi hatırlatıcısı çalışır.
+- **Yüzen Masaüstü Mini-HUD (`Ctrl+M`), AES-256 Kasa & Tepsi Uyarıları:** Ana pencere küçültüldüğünde veya `Ctrl+M` ile açılabilen her zaman üstte şeffaf Mini-HUD (günlük kalan limit, sıradaki fatura geri sayımı ve canlı döviz kurları). PIN kilidi açıldığında tüm `.csv` verileri **PBKDF2WithHmacSHA256 + AES-256-GCM** ile şifrelenir ve 48 saat içinde vadesi dolacak faturalar için sistem tepsisi hatırlatıcısı çalışır.
 
 ### Ekran Görüntüleri (Dark & Light Mode)
 
@@ -45,19 +46,19 @@
     <td><img src="docs/screenshots/dashboard_light.png" alt="Genel Bakış Light Mode" /></td>
   </tr>
   <tr>
-    <td align="center"><strong>Sankey Nakit Akışı &amp; Hedef Zaman Makinesi</strong></td>
+    <td align="center"><strong>Monte Carlo 12 Aylık Finansal İkiz</strong></td>
+    <td align="center"><strong>Yüzen Masaüstü Mini-HUD &amp; Borç Optimizatörü</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/insights_montecarlo.png" alt="Monte Carlo Finansal İkiz" /></td>
+    <td align="center"><img src="docs/screenshots/mini_hud.png" alt="Monetra Mini-HUD" /><br/><br/><img src="docs/screenshots/insights_sankey_optimizer.png" alt="Sankey Nakit Akışı" /></td>
+  </tr>
+  <tr>
     <td align="center"><strong>Borç Optimizatörü (Çığ vs Kar Topu) &amp; Kriz Testi</strong></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/insights_sankey_optimizer.png" alt="Sankey Nakit Akışı" /></td>
-    <td><img src="docs/screenshots/insights_debt_stress.png" alt="Borç Optimizatörü ve Kriz Testi" /></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Fatura Yönetimi (Açık Tema)</strong></td>
     <td align="center"><strong>Ödeme Takvimi &amp; Harcama Isı Haritası</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/bills_light.png" alt="Fatura Yönetimi Light Mode" /></td>
+    <td><img src="docs/screenshots/insights_debt_stress.png" alt="Borç Optimizatörü ve Kriz Testi" /></td>
     <td><img src="docs/screenshots/calendar_heatmap.png" alt="Ödeme Takvimi ve Harcama Isı Haritası" /></td>
   </tr>
 </table>
@@ -78,6 +79,7 @@
 | --- | --- |
 | `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`, `alacak`) |
 | `Ctrl + L` | Açık / Koyu Tema Değiştir (Light Mode ↔ Dark Mode) |
+| `Ctrl + M` | Yüzen Masaüstü Mini-HUD Widget'ını Aç / Kapat |
 | `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
 | `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
 | `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |

@@ -9,9 +9,11 @@ import java.awt.geom.CubicCurve2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
+import java.util.function.DoubleFunction;
 
 /**
  * macOS Glass KPI Card featuring:
+ * - 60 FPS easeOutCubic animated KPI counters & progress bars
  * - Top-right 28x28 translucent category/status vector icon badge
  * - Bold KPI figure + subtitle
  * - CubicCurve2D Mini-Sparkline with area gradient & glowing endpoint OR glowing multi-stop progress capsule with 80% tick
@@ -26,8 +28,13 @@ public class KpiCard extends ModernCard {
     private VectorIcon.Type iconType = VectorIcon.Type.WALLET;
     private Category badgeCategory = null;
     private Double progressValue = null;
+    private double displayProgress = 0.0;
     private double[] sparklineData = null;
     private Color sparklineColor = Theme.PRIMARY_BLUE;
+
+    private javax.swing.Timer valueAnimTimer;
+    private javax.swing.Timer progressAnimTimer;
+    private Double lastNumericValue = null;
 
     public KpiCard(String title, String initialValue, String subtitle, Color accentColor) {
         this(title, initialValue, subtitle, accentColor, VectorIcon.Type.WALLET);
@@ -115,8 +122,47 @@ public class KpiCard extends ModernCard {
     }
 
     public void setValue(String value) {
+        if (valueAnimTimer != null && valueAnimTimer.isRunning()) {
+            valueAnimTimer.stop();
+        }
         lblValue.setText(value);
         repaint();
+    }
+
+    public void setAnimatedCurrency(double targetAmount) {
+        setAnimatedNumericValue(targetAmount, Theme::displayCurrency);
+    }
+
+    public void setAnimatedPercent(double targetPct) {
+        setAnimatedNumericValue(targetPct, Theme::formatPercent);
+    }
+
+    public void setAnimatedCount(int targetCount, String suffix) {
+        setAnimatedNumericValue(targetCount, v -> Math.round(v) + (suffix != null ? suffix : ""));
+    }
+
+    public void setAnimatedNumericValue(double target, DoubleFunction<String> formatter) {
+        if (formatter == null) return;
+        double start = (lastNumericValue != null) ? lastNumericValue : 0.0;
+        lastNumericValue = target;
+
+        if (GraphicsEnvironment.isHeadless() || Boolean.getBoolean("monetra.testMode")
+                || Theme.isPrivacyMode() || Math.abs(target - start) < 0.01) {
+            if (valueAnimTimer != null && valueAnimTimer.isRunning()) valueAnimTimer.stop();
+            lblValue.setText(formatter.apply(target));
+            repaint();
+            return;
+        }
+        if (valueAnimTimer != null && valueAnimTimer.isRunning()) {
+            valueAnimTimer.stop();
+        }
+        valueAnimTimer = VisualKit.animateEaseOutCubic(420, p -> {
+            double cur = start + (target - start) * p;
+            lblValue.setText(formatter.apply(cur));
+        }, () -> {
+            lblValue.setText(formatter.apply(target));
+            repaint();
+        });
     }
 
     public void setSubtitle(String subtitle) {
@@ -137,6 +183,7 @@ public class KpiCard extends ModernCard {
     }
 
     public void setProgress(Double progressPercentage, Color barColor) {
+        double prevProg = (this.progressValue != null) ? this.displayProgress : 0.0;
         this.progressValue = progressPercentage;
         this.sparklineData = null;
 
@@ -168,7 +215,7 @@ public class KpiCard extends ModernCard {
                 g2.setStroke(new BasicStroke(1.0f));
                 g2.draw(new RoundRectangle2D.Double(0.5, y + 0.5, w - 1, h - 1, arc, arc));
 
-                double clamped = Math.min(Math.max(progressValue, 0.0), 100.0);
+                double clamped = Math.min(Math.max(displayProgress, 0.0), 100.0);
                 int fillW = (int) Math.round((clamped / 100.0) * w);
 
                 if (fillW > 2) {
@@ -207,7 +254,25 @@ public class KpiCard extends ModernCard {
         progressBar.setOpaque(false);
         bottomPanel.add(progressBar, BorderLayout.CENTER);
         bottomPanel.revalidate();
-        repaint();
+
+        double targetProg = (progressPercentage != null) ? progressPercentage : 0.0;
+        if (progressAnimTimer != null && progressAnimTimer.isRunning()) {
+            progressAnimTimer.stop();
+        }
+        if (GraphicsEnvironment.isHeadless() || Boolean.getBoolean("monetra.testMode")
+                || Math.abs(targetProg - prevProg) < 0.1) {
+            this.displayProgress = targetProg;
+            repaint();
+        } else {
+            this.displayProgress = prevProg;
+            progressAnimTimer = VisualKit.animateEaseOutCubic(420, p -> {
+                displayProgress = prevProg + (targetProg - prevProg) * p;
+                progressBar.repaint();
+            }, () -> {
+                displayProgress = targetProg;
+                progressBar.repaint();
+            });
+        }
     }
 
     private class SparklineCanvas extends JComponent {

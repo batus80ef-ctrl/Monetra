@@ -26,7 +26,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
     private double[] displayTotals = new double[0];
     private double[] targetTotals = new double[0];
     private javax.swing.Timer animTimer;
-    private boolean animateNextUpdate = false;
+    private boolean animateNextUpdate = true;
 
     private int hoveredBarIndex = -1;
     private Point hoverPoint = null;
@@ -114,14 +114,17 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             nextTargets[i] = barStats.get(i).total;
         }
 
-        if (animateNextUpdate && displayTotals.length == n && !GraphicsEnvironment.isHeadless()) {
+        if (animateNextUpdate && !GraphicsEnvironment.isHeadless() && !Boolean.getBoolean("monetra.testMode")) {
             animateNextUpdate = false;
+            if (displayTotals.length != n) {
+                displayTotals = new double[n];
+            }
             startTotals = Arrays.copyOf(displayTotals, n);
             targetTotals = nextTargets;
             if (animTimer != null && animTimer.isRunning()) {
                 animTimer.stop();
             }
-            animTimer = VisualKit.animateEaseOutCubic(280, p -> {
+            animTimer = VisualKit.animateEaseOutCubic(380, p -> {
                 for (int i = 0; i < n; i++) {
                     displayTotals[i] = startTotals[i] + (targetTotals[i] - startTotals[i]) * p;
                 }
@@ -344,8 +347,22 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
             }
         }
 
-        // Floating glass tooltip
+        // Interactive Hover Crosshair + Floating glass tooltip
         if (hoveredBarIndex >= 0 && hoveredStats != null && hoverPoint != null) {
+            int barCenterX = leftMargin + (hoveredBarIndex * slotWidth) + slotWidth / 2;
+            double barAmt = (hoveredBarIndex < displayTotals.length) ? displayTotals[hoveredBarIndex] : hoveredStats.total;
+            int barTopY = topMargin + chartH - (int) ((barAmt / maxVal) * chartH);
+
+            g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 155));
+            g2.setStroke(new BasicStroke(1.1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 6f, new float[]{4f, 4f}, 0f));
+            g2.drawLine(barCenterX, topMargin, barCenterX, topMargin + chartH);
+            g2.drawLine(leftMargin, barTopY, leftMargin + chartW, barTopY);
+
+            g2.setColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 80));
+            g2.fillOval(barCenterX - 6, barTopY - 6, 12, 12);
+            g2.setColor(Color.WHITE);
+            g2.fillOval(barCenterX - 3, barTopY - 3, 6, 6);
+
             paintGlassTooltip(g2, hoveredStats, prevAmount, hoverPoint.x, hoverPoint.y, width, height);
         }
         g2.dispose();

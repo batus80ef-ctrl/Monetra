@@ -19,6 +19,7 @@ public class CustomWindowChrome extends JPanel {
     private Runnable onPrivacyToggled;
     private Runnable onThemeToggled;
     private Runnable onBellClicked;
+    private Runnable onHudToggled;
     private int alertBadgeCount = 0;
 
     private boolean isMaximized = false;
@@ -30,6 +31,7 @@ public class CustomWindowChrome extends JPanel {
     private boolean privacyHovered = false;
     private boolean themeHovered = false;
     private boolean bellHovered = false;
+    private boolean hudHovered = false;
     private JComponent privacyEyeIcon;
     private JPanel privacyPill;
     private JComponent bellIconComp;
@@ -133,10 +135,39 @@ public class CustomWindowChrome extends JPanel {
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         add(lblTitle, BorderLayout.CENTER);
 
-        // Right: Theme Switcher (Light/Dark) + Privacy Eye (Ctrl+H) + Bell + Spotlight (Ctrl+K) + Avatar
+        // Right: Mini-HUD + Theme Switcher + Privacy Eye + Bell + Spotlight + Avatar
         JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 6));
         rightBox.setOpaque(false);
-        rightBox.setPreferredSize(new Dimension(355, HEIGHT));
+        rightBox.setPreferredSize(new Dimension(418, HEIGHT));
+
+        // 0. Floating Mini-HUD Pill
+        JPanel hudPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Theme.setupAntiAliasing(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(hudHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.setColor(hudHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        hudPill.setOpaque(false);
+        hudPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        hudPill.setToolTipText("Mini-HUD Yüzen Masaüstü Özeti (Ctrl+M)");
+        JLabel lblHud = new JLabel("HUD");
+        lblHud.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
+        lblHud.setForeground(Theme.PRIMARY_BLUE);
+        hudPill.add(lblHud);
+        hudPill.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { hudHovered = true; hudPill.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { hudHovered = false; hudPill.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) { if (onHudToggled != null) onHudToggled.run(); }
+        });
+        rightBox.add(hudPill);
 
         // 1. Light/Dark Theme Switcher Pill
         JPanel themePill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
@@ -405,6 +436,10 @@ public class CustomWindowChrome extends JPanel {
 
     public void setOnBellClicked(Runnable onBellClicked) {
         this.onBellClicked = onBellClicked;
+    }
+
+    public void setOnHudToggled(Runnable onHudToggled) {
+        this.onHudToggled = onHudToggled;
     }
 
     public void setAlertBadgeCount(int count) {

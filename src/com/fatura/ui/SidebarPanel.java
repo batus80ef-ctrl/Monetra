@@ -67,9 +67,9 @@ public class SidebarPanel extends JPanel {
         JPanel brandPanel = new JPanel();
         brandPanel.setOpaque(false);
         brandPanel.setLayout(new BorderLayout());
-        brandPanel.setBorder(BorderFactory.createEmptyBorder(28, 22, 28, 22));
+        brandPanel.setBorder(BorderFactory.createEmptyBorder(22, 18, 22, 14));
 
-        JPanel logoRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        JPanel logoRow = new JPanel(new BorderLayout(10, 0));
         logoRow.setOpaque(false);
 
         // Custom macOS squircle Monetra badge
@@ -83,7 +83,10 @@ public class SidebarPanel extends JPanel {
         };
         logoBadge.setOpaque(false);
         logoBadge.setPreferredSize(new Dimension(38, 38));
-        logoRow.add(logoBadge);
+        JPanel badgeWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        badgeWrap.setOpaque(false);
+        badgeWrap.add(logoBadge);
+        logoRow.add(badgeWrap, BorderLayout.WEST);
 
         JPanel titleBlock = new JPanel(new GridLayout(2, 1, 0, 2));
         titleBlock.setOpaque(false);
@@ -92,13 +95,13 @@ public class SidebarPanel extends JPanel {
         lblBrand.setFont(Theme.FONT_SUBTITLE);
         lblBrand.setForeground(Theme.TEXT_PRIMARY);
 
-        JLabel lblTag = new JLabel("v3.0 • Yerel Finans Motoru");
-        lblTag.setFont(Theme.FONT_SMALL_BOLD);
+        JLabel lblTag = new JLabel("v3.5 Pro • Yerel Finans");
+        lblTag.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
         lblTag.setForeground(Theme.PRIMARY_BLUE);
 
         titleBlock.add(lblBrand);
         titleBlock.add(lblTag);
-        logoRow.add(titleBlock);
+        logoRow.add(titleBlock, BorderLayout.CENTER);
 
         brandPanel.add(logoRow, BorderLayout.CENTER);
         add(brandPanel, BorderLayout.NORTH);

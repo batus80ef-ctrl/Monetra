@@ -38,6 +38,7 @@ public class SpotlightDialog extends JDialog {
         void onOpenDebtLedger();
         void onTogglePrivacy();
         void onToggleTheme();
+        void onToggleHud();
         void onFilterSmartQuery(String query);
         void onNavigate(String viewKey);
         void onOpenBill(String billId);
@@ -595,6 +596,7 @@ public class SpotlightDialog extends JDialog {
         list.add(new SpotlightEntry("Banka Ekstresi Akıllı İçe Aktar (Ctrl+I)", "Banka CSV veya internet bankacılığı satırlarını içe aktar", "Komut", Theme.PRIMARY_BLUE, VectorIcon.Type.IMPORT, handler::onImportCsv));
         list.add(new SpotlightEntry("Gizlilik Modunu Aç / Kapat (Ctrl+H)", "Ekrandaki tüm tutarları maskele veya görünür yap", "Gizlilik", Theme.ACCENT_WARNING, VectorIcon.Type.EYE, handler::onTogglePrivacy));
         list.add(new SpotlightEntry("Tema Değiştir: Açık / Koyu (Ctrl+L)", "Light Mode ve Dark Mode arasında anında geçiş yap", "Görünüm", Theme.PRIMARY_BLUE, VectorIcon.Type.SUN, handler::onToggleTheme));
+        list.add(new SpotlightEntry("Mini-HUD Masaüstü Widget'ı (Ctrl+M)", "Her zaman üstte yüzen günlük limit, vade ve kur özetini aç/kapat", "Widget", Theme.ACCENT_GREEN, VectorIcon.Type.DASHBOARD, handler::onToggleHud));
         list.add(new SpotlightEntry("CSV Dışa Aktar / Rapor Al", "Tüm faturaları Excel uyumlu CSV olarak kaydet", "Komut", Theme.ACCENT_GREEN, VectorIcon.Type.EXPORT, handler::onExportCsv));
         list.add(new SpotlightEntry("Gecikmiş Faturaları Göster (geciken)", "Tabloda yalnızca gecikmiş faturaları listele", "Filtre", Theme.ACCENT_DANGER, VectorIcon.Type.WARNING, () -> handler.onFilterSmartQuery("geciken")));
         list.add(new SpotlightEntry("Bekleyen Faturaları Göster (bekleyen)", "Tabloda bekleyen faturaları listele", "Filtre", Theme.PRIMARY_BLUE, VectorIcon.Type.BILLS, () -> handler.onFilterSmartQuery("bekleyen")));

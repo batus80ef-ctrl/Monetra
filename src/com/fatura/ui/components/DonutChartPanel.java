@@ -28,6 +28,8 @@ public class DonutChartPanel extends ModernCard {
     private Category hoveredCategory = null;
     private Category selectedCategory = null;
     private Point hoverPoint = null;
+    private final Map<Category, Double> sliceExpandFactor = new EnumMap<>(Category.class);
+    private javax.swing.Timer expandTimer;
 
     private final JPanel chartCanvas;
     private final JPanel legendPanel;
@@ -86,6 +88,7 @@ public class DonutChartPanel extends ModernCard {
                 Category hit = findSliceAt(e.getPoint());
                 selectedCategory = (hit == selectedCategory) ? null : hit;
                 chartCanvas.repaint();
+                triggerHoverAnimation();
                 updateLegendHighlight();
             }
 
@@ -94,6 +97,7 @@ public class DonutChartPanel extends ModernCard {
                 hoveredCategory = null;
                 hoverPoint = null;
                 chartCanvas.repaint();
+                triggerHoverAnimation();
                 updateLegendHighlight();
             }
         });
@@ -240,6 +244,7 @@ public class DonutChartPanel extends ModernCard {
                 @Override
                 public void mouseEntered(MouseEvent e) {
                     hoveredCategory = cat;
+                    triggerHoverAnimation();
                     chartCanvas.repaint();
                     updateLegendHighlight();
                 }
@@ -247,6 +252,7 @@ public class DonutChartPanel extends ModernCard {
                 @Override
                 public void mouseClicked(MouseEvent e) {
                     selectedCategory = (selectedCategory == cat) ? null : cat;
+                    triggerHoverAnimation();
                     chartCanvas.repaint();
                     updateLegendHighlight();
                 }
@@ -254,6 +260,7 @@ public class DonutChartPanel extends ModernCard {
                 @Override
                 public void mouseExited(MouseEvent e) {
                     hoveredCategory = null;
+                    triggerHoverAnimation();
                     chartCanvas.repaint();
                     updateLegendHighlight();
                 }
@@ -282,7 +289,7 @@ public class DonutChartPanel extends ModernCard {
                         if (textLine.getComponentCount() >= 2) {
                             JLabel nameLbl = (JLabel) textLine.getComponent(0);
                             JLabel amtLbl = (JLabel) textLine.getComponent(1);
-                            nameLbl.setForeground(matches ? Color.WHITE : Theme.TEXT_PRIMARY);
+                            nameLbl.setForeground(matches ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
                             amtLbl.setForeground(matches ? active.getColor() : Theme.TEXT_SECONDARY);
                         }
                     }
@@ -343,8 +350,9 @@ public class DonutChartPanel extends ModernCard {
             double sweepAngle = (amt / totalAmount) * 360.0;
             Category cat = entry.getKey();
             boolean isActive = (cat == active);
+            double animFrac = sliceExpandFactor.getOrDefault(cat, isActive ? 1.0 : 0.0);
 
-            int expand = isActive ? 6 : 0;
+            int expand = (int) Math.round(7.0 * animFrac);
             int rExt = radius + expand;
             Shape sliceOuter = new Ellipse2D.Double(cx - rExt, cy - rExt, rExt * 2, rExt * 2);
 
@@ -554,11 +562,44 @@ public class DonutChartPanel extends ModernCard {
         return null;
     }
 
+    private void triggerHoverAnimation() {
+        Category targetActive = getActiveCategory();
+        if (GraphicsEnvironment.isHeadless() || Boolean.getBoolean("monetra.testMode")) {
+            for (Category c : Category.values()) {
+                sliceExpandFactor.put(c, c == targetActive ? 1.0 : 0.0);
+            }
+            chartCanvas.repaint();
+            return;
+        }
+        if (expandTimer != null && expandTimer.isRunning()) {
+            expandTimer.stop();
+        }
+        final Map<Category, Double> startMap = new EnumMap<>(Category.class);
+        for (Category c : Category.values()) {
+            startMap.put(c, sliceExpandFactor.getOrDefault(c, 0.0));
+        }
+        expandTimer = VisualKit.animateEaseOutCubic(180, prog -> {
+            Category act = getActiveCategory();
+            for (Category c : Category.values()) {
+                double from = startMap.getOrDefault(c, 0.0);
+                double to = (c == act) ? 1.0 : 0.0;
+                sliceExpandFactor.put(c, from + (to - from) * prog);
+            }
+            chartCanvas.repaint();
+        }, () -> {
+            Category act = getActiveCategory();
+            for (Category c : Category.values()) {
+                sliceExpandFactor.put(c, c == act ? 1.0 : 0.0);
+            }
+            chartCanvas.repaint();
+        });
+    }
+
     private void checkHover(Point p) {
         Category found = findSliceAt(p);
         if (found != hoveredCategory) {
             hoveredCategory = found;
-            chartCanvas.repaint();
+            triggerHoverAnimation();
             updateLegendHighlight();
         } else if (found != null) {
             chartCanvas.repaint();

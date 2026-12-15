@@ -43,6 +43,7 @@ public class MainFrame extends JFrame {
     private SmartInsightsPanel smartInsightsPanel;
     private BudgetPanel budgetPanel;
     private TrayIcon activeTrayIcon;
+    private MiniHudFrame miniHudFrame;
     private PinLockOverlay pinLockOverlay;
     private FileDropOverlay fileDropOverlay;
     private boolean startupDialogsChecked = false;
@@ -117,6 +118,7 @@ public class MainFrame extends JFrame {
         );
         windowChrome.setOnPrivacyToggled(this::togglePrivacyMode);
         windowChrome.setOnThemeToggled(this::toggleThemeMode);
+        windowChrome.setOnHudToggled(this::toggleMiniHud);
         windowChrome.setOnBellClicked(() -> navigateToView(SidebarPanel.VIEW_INSIGHTS));
         rootFrameWrapper.add(windowChrome, BorderLayout.NORTH);
 
@@ -205,6 +207,32 @@ public class MainFrame extends JFrame {
                 toggleThemeMode();
             }
         });
+
+        im.put(KeyStroke.getKeyStroke(KeyEvent.VK_M, InputEvent.CTRL_DOWN_MASK), "toggleMiniHud");
+        am.put("toggleMiniHud", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                toggleMiniHud();
+            }
+        });
+    }
+
+    public void toggleMiniHud() {
+        if (miniHudFrame == null) {
+            miniHudFrame = new MiniHudFrame(repository, analyzer, this::restoreFromTray);
+        }
+        boolean show = !miniHudFrame.isVisible();
+        if (show) {
+            miniHudFrame.refresh();
+            miniHudFrame.setVisible(true);
+            miniHudFrame.toFront();
+        } else {
+            miniHudFrame.setVisible(false);
+        }
+    }
+
+    public MiniHudFrame getMiniHudFrame() {
+        return miniHudFrame;
     }
 
     public void toggleThemeMode() {
@@ -231,6 +259,16 @@ public class MainFrame extends JFrame {
         }
         navigateToView(active);
         Theme.recursivelyRepaint(this);
+        if (miniHudFrame != null) {
+            boolean wasVisible = miniHudFrame.isVisible();
+            Point prevLoc = miniHudFrame.getLocation();
+            miniHudFrame.dispose();
+            miniHudFrame = new MiniHudFrame(repository, analyzer, this::restoreFromTray);
+            miniHudFrame.setLocation(prevLoc);
+            if (wasVisible) {
+                miniHudFrame.setVisible(true);
+            }
+        }
         validate();
         repaint();
     }
@@ -476,6 +514,10 @@ public class MainFrame extends JFrame {
     public void dispose() {
         if (inactivityTimer != null) inactivityTimer.stop();
         if (trayReminderTimer != null) trayReminderTimer.stop();
+        if (miniHudFrame != null) {
+            miniHudFrame.dispose();
+            miniHudFrame = null;
+        }
         persistWindowBounds();
         removeTrayIcon();
         super.dispose();
@@ -491,10 +533,17 @@ public class MainFrame extends JFrame {
             openItem.addActionListener(e -> SwingUtilities.invokeLater(this::restoreFromTray));
             MenuItem checkItem = new MenuItem("48 Saat Vadeleri Kontrol Et");
             checkItem.addActionListener(e -> SwingUtilities.invokeLater(() -> notifyUpcomingBillsTrayAlert(true)));
+            MenuItem hudItem = new MenuItem("Mini-HUD Masaüstü Widget'ı (Ctrl+M)");
+            hudItem.addActionListener(e -> SwingUtilities.invokeLater(this::toggleMiniHud));
             MenuItem minItem = new MenuItem("Arka Plana Küçült");
             minItem.addActionListener(e -> SwingUtilities.invokeLater(() -> {
                 if (repository.getConfig().isMinimizeToTray()) {
                     setVisible(false);
+                    if (miniHudFrame == null) {
+                        miniHudFrame = new MiniHudFrame(repository, analyzer, this::restoreFromTray);
+                    }
+                    miniHudFrame.refresh();
+                    miniHudFrame.setVisible(true);
                 } else {
                     setState(Frame.ICONIFIED);
                 }
@@ -505,6 +554,7 @@ public class MainFrame extends JFrame {
                 System.exit(0);
             });
             menu.add(openItem);
+            menu.add(hudItem);
             menu.add(checkItem);
             menu.add(minItem);
             menu.addSeparator();
@@ -522,10 +572,15 @@ public class MainFrame extends JFrame {
                             && repository.getConfig().isMinimizeToTray()
                             && activeTrayIcon != null) {
                         setVisible(false);
+                        if (miniHudFrame == null) {
+                            miniHudFrame = new MiniHudFrame(repository, analyzer, MainFrame.this::restoreFromTray);
+                        }
+                        miniHudFrame.refresh();
+                        miniHudFrame.setVisible(true);
                         if (!trayMinimizeTipShown) {
                             trayMinimizeTipShown = true;
                             activeTrayIcon.displayMessage("Monetra Arka Planda",
-                                    "Uygulama sistem tepsisine küçültüldü. 48 saat içindeki fatura vadeleri izleniyor.",
+                                    "Uygulama sistem tepsisine küçültüldü ve Mini-HUD açıldı.",
                                     TrayIcon.MessageType.INFO);
                         }
                     }
@@ -662,6 +717,11 @@ public class MainFrame extends JFrame {
             }
 
             @Override
+            public void onToggleHud() {
+                toggleMiniHud();
+            }
+
+            @Override
             public void onFilterSmartQuery(String query) {
                 navigateToView(SidebarPanel.VIEW_TABLE);
                 billTablePanel.applySpotlightFilter(query);
@@ -700,6 +760,7 @@ public class MainFrame extends JFrame {
         if (billTablePanel != null) billTablePanel.refresh();
         if (smartInsightsPanel != null) smartInsightsPanel.refresh();
         if (budgetPanel != null) budgetPanel.refresh();
+        if (miniHudFrame != null) miniHudFrame.refresh();
     }
 
     private void refreshAlertBadge() {

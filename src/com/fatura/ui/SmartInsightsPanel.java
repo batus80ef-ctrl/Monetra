@@ -227,6 +227,10 @@ public class SmartInsightsPanel extends JPanel {
         sankeyPanel.setActivePeriod(currentMonth);
         addRowComponent(sankeyPanel, 10);
 
+        // 3b. MONTE CARLO FINANCIAL DIGITAL TWIN (12-Month Probability Cone)
+        MonteCarloFanChartPanel mcPanel = new MonteCarloFanChartPanel(analyzer);
+        addRowComponent(mcPanel, 10);
+
         // 4. GOALS TIME MACHINE (hedefler.csv) & SUBSCRIPTION LEAK / PERSONAL INFLATION ROW
         GoalTimeMachineCard goalCard = new GoalTimeMachineCard(currentMonth);
         simulatorPanel.setOnSimulatorChanged(goalCard::updateSimulatedMonthlySavings);

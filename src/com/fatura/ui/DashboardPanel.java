@@ -260,7 +260,7 @@ public class DashboardPanel extends JPanel {
 
         // 1. KPI: Total Spending + Sparkline
         double totalSpent = analyzer.getSpendingForPeriod(selectedPeriod);
-        kpiTotalSpent.setValue(Theme.displayCurrency(totalSpent));
+        kpiTotalSpent.setAnimatedCurrency(totalSpent);
 
         String periodSubtitle = (selectedPeriod != null)
                 ? selectedPeriod.format(SmartAnalyzer.MONTH_FULL_FORMATTER) + " toplamı"
@@ -298,7 +298,7 @@ public class DashboardPanel extends JPanel {
 
         // 3. KPI: Budget Usage (glowing multi-stop capsule + 80% tick)
         double usagePct = analyzer.getBudgetUsagePercentage(selectedPeriod);
-        kpiBudgetUsage.setValue(Theme.formatPercent(usagePct));
+        kpiBudgetUsage.setAnimatedPercent(usagePct);
         kpiBudgetUsage.setSubtitle("Toplam Limit: " + Theme.displayCurrency(analyzer.getTotalMonthlyBudget()));
         Color barColor = (usagePct > 100) ? Theme.ACCENT_DANGER : (usagePct >= 80 ? Theme.ACCENT_WARNING : Theme.ACCENT_GREEN);
         kpiBudgetUsage.setProgress(usagePct, barColor);
@@ -306,7 +306,7 @@ public class DashboardPanel extends JPanel {
         // 4. KPI: Pending Bills + Pending Sparkline
         int pendingCount = analyzer.getPendingBillsCountForPeriod(selectedPeriod);
         double pendingTotal = analyzer.getPendingBillsTotalForPeriod(selectedPeriod);
-        kpiPendingBills.setValue(pendingCount + " Fatura");
+        kpiPendingBills.setAnimatedCount(pendingCount, " Fatura");
         kpiPendingBills.setSubtitle("Bekleyen: " + Theme.displayCurrency(pendingTotal));
         YearMonth baseYm = analyzer.getCurrentYearMonth();
         double[] pendingSeries = new double[5];
