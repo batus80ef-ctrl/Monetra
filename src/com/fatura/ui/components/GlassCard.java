@@ -127,63 +127,78 @@ public class GlassCard extends JPanel {
 
         boolean light = Theme.isLightMode();
 
-        // 1. Multi-layer soft drop shadow
-        for (int s = 3; s >= 1; s--) {
-            int alpha = light ? (10 - s * 2) : (26 - s * 5);
+        // 1. Multi-layer soft ambient drop shadow
+        for (int s = 4; s >= 1; s--) {
+            int alpha = light ? (13 - s * 2) : (34 - s * 6);
             Color sc = light ? new Color(15, 23, 42, Math.max(2, alpha)) : new Color(2, 6, 16, Math.max(4, alpha));
             g2.setColor(sc);
             g2.fillRoundRect(cardX - s / 2, cardY + s, cardW + s, cardH + 1, arc + s, arc + s);
         }
 
-        // 2. Vertical frosted glass gradient fill or custom tinted surface
+        // 2. Translucent Frosted Glass surface fill (Alpha-blended over diagonal gradient canvas)
         RoundRectangle2D cardShape = new RoundRectangle2D.Double(cardX, cardY, cardW, cardH, arc, arc);
         if (customBackground != null) {
-            Color topTint = VisualKit.interpolate(customBackground, Theme.GLASS_TOP, light ? 0.35 : 0.25);
-            Color botTint = VisualKit.interpolate(customBackground, Theme.GLASS_BOTTOM, light ? 0.15 : 0.35);
-            g2.setPaint(new GradientPaint(0, cardY, topTint, 0, cardY + cardH, botTint));
+            Color topTint = VisualKit.interpolate(customBackground, Theme.GLASS_TOP, light ? 0.30 : 0.22);
+            Color botTint = VisualKit.interpolate(customBackground, Theme.GLASS_BOTTOM, light ? 0.14 : 0.34);
+            int aTop = light ? 226 : 196;
+            int aBot = light ? 212 : 218;
+            g2.setPaint(new GradientPaint(
+                    0, cardY, VisualKit.withAlpha(topTint, aTop),
+                    0, cardY + cardH, VisualKit.withAlpha(botTint, aBot)
+            ));
         } else {
-            Color glassTop = Theme.GLASS_TOP;
-            Color glassBottom = Theme.GLASS_BOTTOM;
+            Color glassTop = light ? new Color(255, 255, 255, 218) : new Color(0x16, 0x22, 0x3E, 178);
+            Color glassBot = light ? new Color(248, 250, 252, 194) : new Color(0x0C, 0x14, 0x26, 206);
             if (hoverProgress > 0.0) {
-                glassTop = VisualKit.interpolate(glassTop, Theme.GLASS_HOVER_TOP, hoverProgress);
+                Color hovTop = light ? new Color(255, 255, 255, 240) : new Color(0x1E, 0x2E, 0x52, 204);
+                glassTop = VisualKit.interpolate(glassTop, hovTop, hoverProgress);
             }
-            g2.setPaint(new GradientPaint(0, cardY, glassTop, 0, cardY + cardH, glassBottom));
+            g2.setPaint(new GradientPaint(0, cardY, glassTop, 0, cardY + cardH, glassBot));
         }
         g2.fill(cardShape);
 
-        // 3. Subtle bottom gradient glow & top specular reflection
+        // 3. Bottom glowing aura + subtle inner frosted shimmer + crisp 1px top specular highlight
         Shape prevClip = g2.getClip();
         g2.clip(cardShape);
         if (bottomGlowColor != null) {
             g2.setPaint(new GradientPaint(
-                    0, cardY + cardH * 0.52f, VisualKit.withAlpha(bottomGlowColor, 0),
-                    0, cardY + cardH, VisualKit.withAlpha(bottomGlowColor, light ? 20 : 28)
+                    0, cardY + cardH * 0.48f, VisualKit.withAlpha(bottomGlowColor, 0),
+                    0, cardY + cardH, VisualKit.withAlpha(bottomGlowColor, light ? 28 : 40)
             ));
             g2.fillRect(cardX, cardY, cardW, cardH);
         }
 
-        GradientPaint specSide = new GradientPaint(
-                0, cardY, new Color(255, 255, 255, light ? 180 : 36),
-                0, cardY + 24, new Color(255, 255, 255, light ? 10 : 5)
-        );
-        g2.setPaint(specSide);
-        g2.setStroke(new BasicStroke(1.0f));
-        g2.drawRoundRect(cardX, cardY, cardW, cardH, arc, arc);
+        // Upper glass sheen fading softly downward
+        g2.setPaint(new GradientPaint(
+                0, cardY, new Color(255, 255, 255, light ? 140 : 24),
+                0, cardY + 34, new Color(255, 255, 255, 0)
+        ));
+        g2.fillRect(cardX, cardY, cardW, 34);
 
+        // Inner 1px bright top-edge specular hairline
         GradientPaint topHairline = new GradientPaint(
-                cardX + 12f, cardY + 1, new Color(255, 255, 255, light ? 90 : 10),
-                cardX + cardW * 0.5f, cardY + 1, new Color(255, 255, 255, light ? 220 : 42)
+                cardX + 12f, cardY + 1, new Color(255, 255, 255, light ? 140 : 18),
+                cardX + cardW * 0.5f, cardY + 1, new Color(255, 255, 255, light ? 245 : 88)
         );
         g2.setPaint(topHairline);
+        g2.setStroke(new BasicStroke(1.0f));
         g2.drawLine(cardX + arc / 2, cardY + 1, cardX + cardW - arc / 2, cardY + 1);
         g2.setClip(prevClip);
 
-        // 4. Outer subtle rim -> electric blue on hover
-        Color baseRim = (borderColor != null) ? borderColor : Theme.CARD_BORDER;
-        Color hoverRim = VisualKit.withAlpha(Theme.PRIMARY_BLUE, light ? 145 : 115);
-        Color activeRim = (hoverProgress > 0.0) ? VisualKit.interpolate(baseRim, hoverRim, hoverProgress) : baseRim;
+        // 4. 1px gradient glass border brightening smoothly on hover
         if (borderWidth > 0) {
-            g2.setColor(activeRim);
+            Color rimStart = (borderColor != null)
+                    ? VisualKit.withAlpha(borderColor, 220)
+                    : (light ? new Color(255, 255, 255, 235) : new Color(148, 197, 255, 92));
+            Color rimEnd = (borderColor != null)
+                    ? VisualKit.withAlpha(borderColor, 145)
+                    : (light ? new Color(203, 213, 225, 200) : new Color(56, 189, 248, 36));
+            if (hoverProgress > 0.0) {
+                Color hoverGlow = VisualKit.withAlpha(Theme.PRIMARY_BLUE, light ? 185 : 155);
+                rimStart = VisualKit.interpolate(rimStart, hoverGlow, hoverProgress);
+                rimEnd = VisualKit.interpolate(rimEnd, VisualKit.withAlpha(Theme.PRIMARY_BLUE, 95), hoverProgress);
+            }
+            g2.setPaint(new GradientPaint(cardX, cardY, rimStart, cardX + cardW, cardY + cardH, rimEnd));
             g2.setStroke(new BasicStroke(borderWidth));
             g2.drawRoundRect(cardX, cardY, cardW, cardH, arc, arc);
         }

@@ -28,11 +28,34 @@ public class SidebarPanel extends JPanel {
         this.onNavigate = onNavigate;
         setPreferredSize(new Dimension(260, 0));
         setMinimumSize(new Dimension(240, 0));
+        setOpaque(true);
         setBackground(Theme.SIDEBAR_BG);
         setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, Theme.SIDEBAR_BORDER));
         setLayout(new BorderLayout());
 
         initUI();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        VisualKit.applyQualityHints(g2);
+        int w = getWidth();
+        int h = getHeight();
+        boolean light = Theme.isLightMode();
+
+        Color topC = light ? new Color(0xFF, 0xFF, 0xFF) : new Color(0x0B, 0x11, 0x22);
+        Color botC = light ? new Color(0xF1, 0xF5, 0xF9) : new Color(0x07, 0x0B, 0x15);
+        g2.setPaint(new GradientPaint(0, 0, topC, 0, h, botC));
+        g2.fillRect(0, 0, w, h);
+
+        // Subtle atmospheric radial glow behind Monetra brand logo
+        Color glowC = light ? new Color(37, 99, 235, 18) : new Color(56, 189, 248, 22);
+        g2.setPaint(new RadialGradientPaint(w * 0.35f, 52f, Math.max(80f, w * 0.85f),
+                new float[]{0f, 1f}, new Color[]{glowC, VisualKit.withAlpha(glowC, 0)}));
+        g2.fillRect(0, 0, w, 160);
+
+        g2.dispose();
     }
 
     public void setOnOpenSettings(Runnable onOpenSettings) {
@@ -69,7 +92,7 @@ public class SidebarPanel extends JPanel {
         lblBrand.setFont(Theme.FONT_SUBTITLE);
         lblBrand.setForeground(Theme.TEXT_PRIMARY);
 
-        JLabel lblTag = new JLabel("v2.2 • Yerel Finans Motoru");
+        JLabel lblTag = new JLabel("v3.0 • Yerel Finans Motoru");
         lblTag.setFont(Theme.FONT_SMALL_BOLD);
         lblTag.setForeground(Theme.PRIMARY_BLUE);
 
@@ -234,45 +257,63 @@ public class SidebarPanel extends JPanel {
             boolean light = Theme.isLightMode();
             if (isActive) {
                 if (light) {
-                    g2.setColor(new Color(37, 99, 235, 16));
-                    g2.fillRoundRect(1, 2, w - 2, h - 1, 12, 12);
-                    g2.setPaint(new GradientPaint(0, 0, new Color(0xEF, 0xF6, 0xFF), w, h, new Color(0xDB, 0xEA, 0xFE)));
-                    g2.fillRoundRect(0, 0, w, h, 12, 12);
-                    g2.setColor(new Color(0xBF, 0xDB, 0xFE));
-                    g2.setStroke(new BasicStroke(1.0f));
+                    // Soft ambient shadow under active frosted blue pill
+                    g2.setColor(new Color(37, 99, 235, 22));
+                    g2.fillRoundRect(2, 3, w - 3, h - 1, 13, 13);
+
+                    g2.setPaint(new GradientPaint(0, 0, new Color(0xDB, 0xEA, 0xFE), w, h, new Color(0xEF, 0xF6, 0xFF)));
+                    g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
+
+                    g2.setPaint(new GradientPaint(0, 0, new Color(0x93, 0xC5, 0xFD), w, h, new Color(0xBF, 0xDB, 0xFE)));
+                    g2.setStroke(new BasicStroke(1.1f));
                     g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+
+                    // Glowing Royal Blue left accent bar
+                    g2.setColor(new Color(37, 99, 235, 58));
+                    g2.fillRoundRect(1, 7, 7, h - 14, 5, 5);
                     g2.setColor(Theme.PRIMARY_BLUE);
-                    g2.fillRoundRect(2, 10, 3, h - 20, 3, 3);
+                    g2.fillRoundRect(3, 9, 4, h - 18, 4, 4);
                 } else {
-                    g2.setPaint(new GradientPaint(0, 0, new Color(0x1D, 0x2A, 0x42), 0, h, new Color(0x14, 0x1D, 0x31)));
-                    g2.fillRoundRect(0, 0, w, h, 12, 12);
+                    // Luminous cyan-royal glass gradient pill (#1D4ED8 -> #0284C7 tint)
+                    g2.setColor(new Color(2, 132, 199, 32));
+                    g2.fillRoundRect(1, 2, w - 2, h - 1, 13, 13);
 
-                    g2.setColor(new Color(255, 255, 255, 28));
-                    g2.drawLine(8, 1, w - 9, 1);
+                    g2.setPaint(new GradientPaint(
+                            0, 0, new Color(0x1D, 0x4E, 0xD8, 135),
+                            w, h, new Color(0x02, 0x84, 0xC7, 68)
+                    ));
+                    g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
 
-                    g2.setColor(new Color(56, 189, 248, 85));
-                    g2.setStroke(new BasicStroke(1.0f));
+                    // Specular upper glass edge
+                    g2.setColor(new Color(255, 255, 255, 48));
+                    g2.drawLine(10, 1, w - 10, 1);
+
+                    // Gradient border
+                    g2.setPaint(new GradientPaint(0, 0, new Color(56, 189, 248, 155), w, h, new Color(59, 130, 246, 55)));
+                    g2.setStroke(new BasicStroke(1.1f));
                     g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
 
-                    g2.setColor(new Color(56, 189, 248, 70));
-                    g2.fillRoundRect(1, 8, 5, h - 16, 4, 4);
-                    g2.setColor(Theme.PRIMARY_BLUE);
-                    g2.fillRoundRect(2, 10, 3, h - 20, 3, 3);
+                    // Glowing electric cyan left accent bar
+                    g2.setColor(new Color(0, 242, 254, 75));
+                    g2.fillRoundRect(1, 7, 7, h - 14, 6, 6);
+                    g2.setPaint(new GradientPaint(0, 9, new Color(0x00, 0xF2, 0xFE), 0, h - 9, Theme.PRIMARY_BLUE));
+                    g2.fillRoundRect(2, 9, 4, h - 18, 4, 4);
                 }
             } else if (isHovered) {
                 g2.setColor(Theme.SIDEBAR_HOVER);
-                g2.fillRoundRect(0, 0, w, h, 12, 12);
+                g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
             }
 
-            // Draw crisp 1.8px Vector Icon
-            Color iconColor = isActive ? Theme.PRIMARY_BLUE : (isHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
+            // Crisp 1.8px Vector Icon
+            Color iconColor = isActive ? (light ? Theme.PRIMARY_BLUE : new Color(0x7D, 0xD3, 0xFC))
+                    : (isHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
             Graphics2D gIcon = (Graphics2D) g2.create(16, (h - 18) / 2, 18, 18);
             VectorIcons.paintIcon(gIcon, iconType, 18, 18, iconColor);
             gIcon.dispose();
 
             // Draw Text
             g2.setFont(isActive ? Theme.FONT_BODY_BOLD : Theme.FONT_BODY);
-            Color activeTxt = light ? new Color(0x1E, 0x3A, 0x8A) : Theme.TEXT_PRIMARY;
+            Color activeTxt = light ? new Color(0x1E, 0x3A, 0x8A) : Color.WHITE;
             g2.setColor(isActive ? activeTxt : (isHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY));
             FontMetrics fmText = g2.getFontMetrics();
             int textY = (h - fmText.getHeight()) / 2 + fmText.getAscent();

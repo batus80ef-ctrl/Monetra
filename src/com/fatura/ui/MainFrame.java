@@ -227,7 +227,8 @@ public class MainFrame extends JFrame {
             getLayeredPane().add(fileDropOverlay, JLayeredPane.DRAG_LAYER);
         }
         navigateToView(active);
-        revalidate();
+        Theme.recursivelyRepaint(this);
+        validate();
         repaint();
     }
 

@@ -268,16 +268,24 @@ public class KpiCard extends ModernCard {
             areaPath.lineTo(xs[n - 1], h - 1);
             areaPath.closePath();
 
-            // Transparent vertical gradient area fill beneath sparkline
+            // Luminous gradient area fill beneath sparkline
             g2.setPaint(new GradientPaint(
-                    0, padTop, VisualKit.withAlpha(sparklineColor, 68),
+                    0, padTop, VisualKit.withAlpha(sparklineColor, Theme.isLightMode() ? 64 : 88),
                     0, h, VisualKit.withAlpha(sparklineColor, 0)
             ));
             g2.fill(areaPath);
 
-            // Smooth sparkline curve
-            g2.setColor(sparklineColor);
-            g2.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            // Soft outer neon glow pass along sparkline curve
+            g2.setColor(VisualKit.withAlpha(sparklineColor, Theme.isLightMode() ? 42 : 68));
+            g2.setStroke(new BasicStroke(5.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(linePath);
+
+            // Crisp luminous sparkline curve
+            g2.setPaint(new GradientPaint(
+                    (float) xs[0], 0f, VisualKit.interpolate(sparklineColor, Color.WHITE, 0.25),
+                    (float) xs[n - 1], 0f, sparklineColor
+            ));
+            g2.setStroke(new BasicStroke(2.1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.draw(linePath);
 
             // Glowing accent dot at final point

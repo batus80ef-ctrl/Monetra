@@ -158,14 +158,12 @@ public class DashboardPanel extends JPanel {
         contentContainer.add(kpiRow);
         contentContainer.add(Box.createVerticalStrut(8));
 
-        // 1b. Income, Net Cash Flow, Safe-to-Spend Daily, Wallet Assets & Credit Card Usage Glass Strip
-        GlassCard cashflowStrip = new GlassCard(8);
-        cashflowStrip.setCornerRadius(14);
-        cashflowStrip.setHoverEnabled(true);
+        // 1b. Income, Net Cash Flow, Safe-to-Spend Daily, Runway, Wallet Assets & Credit Card 6 Frosted Mini-Glass Pills
+        JPanel cashflowStrip = new JPanel(new GridLayout(1, 6, 8, 0));
+        cashflowStrip.setOpaque(false);
         cashflowStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
-        cashflowStrip.setPreferredSize(new Dimension(0, 52));
-        cashflowStrip.setLayout(new GridLayout(1, 6, 8, 0));
+        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+        cashflowStrip.setPreferredSize(new Dimension(0, 56));
 
         lblMonthlyIncomeVal = new JLabel(Theme.displayCurrency(0.0));
         lblNetCashVal = new JLabel(Theme.displayCurrency(0.0));
@@ -387,8 +385,13 @@ public class DashboardPanel extends JPanel {
     }
 
     private JPanel buildCashflowCell(String title, JLabel valLabel, Color accent, VectorIcon.Type iconType) {
-        JPanel cell = new JPanel(new BorderLayout(8, 0));
-        cell.setOpaque(false);
+        GlassCard cell = new GlassCard(8);
+        cell.setCornerRadius(12);
+        cell.setHoverEnabled(true);
+        cell.setBottomGlowColor(accent);
+        cell.setLayout(new BorderLayout(8, 0));
+        cell.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 10));
+
         JPanel iconWrap = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 5));
         iconWrap.setOpaque(false);
         iconWrap.add(VectorIcons.createAccentBadge(iconType, accent, 24));
@@ -434,15 +437,17 @@ public class DashboardPanel extends JPanel {
         if (critical != null) {
             ModernCard banner = new ModernCard(12);
             banner.setCornerRadius(16);
+            banner.setHoverEnabled(true);
             banner.setCardBorderColor(Theme.getSeverityBorder(critical.getSeverity()));
             banner.setBorderWidth(1);
             banner.setCardBackground(Theme.getSeverityBgTint(critical.getSeverity()));
+            banner.setBottomGlowColor(critical.getSeverity().getAccentColor());
             banner.setLayout(new BorderLayout(12, 0));
 
             VectorIcon.Type iconType = (critical.getSeverity() == Insight.Severity.DANGER) ? VectorIcon.Type.DANGER : VectorIcon.Type.WARNING;
             JPanel iconBox = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 2));
             iconBox.setOpaque(false);
-            iconBox.add(new VectorIcon(iconType, 22, critical.getSeverity().getAccentColor()));
+            iconBox.add(VectorIcons.createAccentBadge(iconType, critical.getSeverity().getAccentColor(), 28));
             banner.add(iconBox, BorderLayout.WEST);
 
             JPanel textBlock = new JPanel(new BorderLayout(0, 4));

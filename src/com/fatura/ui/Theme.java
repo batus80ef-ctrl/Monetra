@@ -308,6 +308,20 @@ public class Theme {
         }
     }
 
+    public static void recursivelyRepaint(Component root) {
+        if (root == null) return;
+        root.invalidate();
+        if (root instanceof JComponent) {
+            ((JComponent) root).revalidate();
+        }
+        root.repaint();
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                recursivelyRepaint(child);
+            }
+        }
+    }
+
     public static void applyGlobalTheme() {
         try {
             UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());

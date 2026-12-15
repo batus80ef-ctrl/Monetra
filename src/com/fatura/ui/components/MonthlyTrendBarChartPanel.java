@@ -160,7 +160,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
         int leftMargin = 48;
         int rightMargin = 16;
-        int topMargin = 34;
+        int topMargin = 38;
         int bottomMargin = 44;
 
         int chartW = width - leftMargin - rightMargin;
@@ -243,46 +243,72 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
                 }
             }
 
-            // Soft outer glow on hovered or peak bar
-            if ((isHovered || isPeak) && barHeight > 4) {
-                g2.setColor(new Color(56, 189, 248, isHovered ? 52 : 28));
+            boolean light = Theme.isLightMode();
+
+            // Ambient outer glow behind bars (stronger on peak/hovered bar)
+            if (barHeight > 4) {
+                int glowA = isHovered ? 72 : (isPeak ? (light ? 36 : 52) : (light ? 12 : 18));
+                g2.setColor(new Color(56, 189, 248, glowA));
                 g2.fillRoundRect(x - 3, y - 2, barWidth + 6, barHeight + 4, 14, 14);
             }
 
-            // 10px rounded top vertical ocean-glass gradient
-            boolean light = Theme.isLightMode();
+            // Illuminated vertical cyan-to-royal-blue 3D-like bar gradient
             Color colorTop = light
-                    ? (isHovered ? new Color(0x06, 0xB6, 0xD4) : new Color(0x3B, 0x82, 0xF6))
-                    : (isHovered ? new Color(0x7D, 0xD3, 0xFC) : new Color(0x38, 0xBD, 0xF8));
-            Color colorBottom = light
-                    ? (isHovered ? new Color(0x25, 0x63, 0xEB) : new Color(0x1D, 0x4E, 0xD8))
-                    : (isHovered ? new Color(0x25, 0x63, 0xEB) : new Color(0x1D, 0x4E, 0xD8));
+                    ? (isHovered ? new Color(0x06, 0xB6, 0xD4) : new Color(0x22, 0xD3, 0xEE))
+                    : (isHovered ? new Color(0x67, 0xE8, 0xF9) : new Color(0x00, 0xD2, 0xFF));
+            Color colorMid = light ? new Color(0x3B, 0x82, 0xF6) : new Color(0x25, 0x63, 0xEB);
+            Color colorBottom = light ? new Color(0x1D, 0x4E, 0xD8) : new Color(0x1E, 0x3A, 0x8A);
 
-            GradientPaint gradient = new GradientPaint(x, y, colorTop, x, topMargin + chartH, colorBottom);
-            g2.setPaint(gradient);
+            LinearGradientPaint barGrad = new LinearGradientPaint(
+                    x, y, x, Math.max(y + 10, topMargin + chartH),
+                    new float[]{0.0f, 0.45f, 1.0f},
+                    new Color[]{colorTop, colorMid, colorBottom}
+            );
+            g2.setPaint(barGrad);
 
-            RoundRectangle2D.Double roundBar = new RoundRectangle2D.Double(x, y, barWidth, barHeight + 10, 10, 10);
+            RoundRectangle2D.Double roundBar = new RoundRectangle2D.Double(x, y, barWidth, barHeight + 12, 12, 12);
             Shape oldClip = g2.getClip();
-            g2.clipRect(leftMargin, topMargin - 20, chartW, chartH + 20);
+            g2.clipRect(leftMargin, topMargin - 24, chartW, chartH + 24);
             g2.fill(roundBar);
+
+            // Subtle 3D left glass specular highlight strip along inner left edge
+            if (barHeight > 6) {
+                g2.setPaint(new GradientPaint(x + 2, y, new Color(255, 255, 255, 65), x + 9, y, new Color(255, 255, 255, 0)));
+                g2.fillRect(x + 2, y + 4, 7, Math.max(0, barHeight - 4));
+            }
             g2.setClip(oldClip);
 
-            // 2px crisp bright glass highlight along top edge of bar
+            // 2px luminous top lip highlight
             if (amt > 0) {
-                g2.setColor(isHovered ? Color.WHITE : new Color(0xE0, 0xF2, 0xFE, 215));
+                g2.setColor(isHovered ? Color.WHITE : new Color(0xE0, 0xF2, 0xFE, 225));
                 g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.drawLine(x + 4, y + 1, x + barWidth - 4, y + 1);
+                g2.drawLine(x + 5, y + 1, x + barWidth - 5, y + 1);
             }
 
-            // Value label above bar
-            g2.setFont(Theme.FONT_SMALL_BOLD);
-            FontMetrics fmBold = g2.getFontMetrics();
-            g2.setColor(isHovered ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
+            // Floating translucent frosted value pill above bar
+            g2.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 10));
+            FontMetrics fmPill = g2.getFontMetrics();
             String valStr = Theme.displayCurrency(amt);
-            int valW = fmBold.stringWidth(valStr);
-            g2.drawString(valStr, x + (barWidth - valW) / 2, Math.max(y - 8, topMargin - 4));
+            int valW = fmPill.stringWidth(valStr);
+            int pillPadX = 7;
+            int pillW = valW + pillPadX * 2;
+            int pillH = 18;
+            int pillX = x + (barWidth - pillW) / 2;
+            pillX = Math.max(leftMargin - 4, Math.min(leftMargin + chartW - pillW + 4, pillX));
+            int pillY = Math.max(6, y - pillH - 6);
+
+            g2.setColor(light ? new Color(255, 255, 255, 226) : new Color(15, 27, 51, 215));
+            g2.fillRoundRect(pillX, pillY, pillW, pillH, 9, 9);
+            g2.setColor(isHovered || isPeak ? VisualKit.withAlpha(Theme.PRIMARY_BLUE, 185) : VisualKit.withAlpha(Theme.POPUP_BORDER, 190));
+            g2.setStroke(new BasicStroke(1.0f));
+            g2.drawRoundRect(pillX, pillY, pillW - 1, pillH - 1, 9, 9);
+
+            g2.setColor(isHovered ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
+            g2.drawString(valStr, pillX + pillPadX, pillY + 13);
 
             // Month label below axis
+            g2.setFont(Theme.FONT_SMALL_BOLD);
+            FontMetrics fmBold = g2.getFontMetrics();
             g2.setColor(isHovered ? Theme.PRIMARY_BLUE : Theme.TEXT_SECONDARY);
             String monthName = st.label;
             int monthW = fmBold.stringWidth(monthName);
@@ -390,7 +416,7 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
         int height = canvas.getHeight();
         int leftMargin = 48;
         int rightMargin = 16;
-        int topMargin = 34;
+        int topMargin = 38;
         int bottomMargin = 44;
 
         int chartW = width - leftMargin - rightMargin;

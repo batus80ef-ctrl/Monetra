@@ -392,8 +392,8 @@ public class SmartInsightsPanel extends JPanel {
         JPanel top = new JPanel(new BorderLayout(8, 0));
         top.setOpaque(false);
         top.add(VectorIcons.createAccentBadge(VectorIcon.Type.ANALYTICS, Theme.ACCENT_WARNING, 26), BorderLayout.WEST);
-        JLabel title = new JLabel("Abonelik & Fatura Enflasyonu");
-        title.setFont(Theme.FONT_SUBTITLE);
+        JLabel title = new JLabel("Abonelik & Enflasyon Analizi");
+        title.setFont(Theme.FONT_HEADER);
         title.setForeground(Theme.TEXT_PRIMARY);
         top.add(title, BorderLayout.CENTER);
         card.add(top, BorderLayout.NORTH);

@@ -37,30 +37,52 @@ public final class VisualKit {
         Graphics2D g = (Graphics2D) g2.create();
         applyQualityHints(g);
 
-        g.setColor(Theme.BG_DARK);
+        boolean light = Theme.isLightMode();
+
+        // Rich multi-stop diagonal canvas gradient
+        Color[] stops = light
+                ? new Color[]{new Color(0xF1, 0xF5, 0xF9), new Color(0xF8, 0xFA, 0xFC), new Color(0xE2, 0xE8, 0xF0)}
+                : new Color[]{new Color(0x0B, 0x12, 0x21), new Color(0x0F, 0x1B, 0x33), new Color(0x09, 0x0E, 0x1A)};
+        LinearGradientPaint bgGrad = new LinearGradientPaint(
+                0f, 0f, Math.max(1f, w), Math.max(1f, h),
+                new float[]{0.0f, 0.50f, 1.0f},
+                stops
+        );
+        g.setPaint(bgGrad);
         g.fillRect(0, 0, w, h);
 
-        boolean light = Theme.isLightMode();
-        float r1 = Math.max(w, h) * 0.65f;
-        Color c1 = light ? new Color(37, 99, 235, 16) : new Color(56, 189, 248, 16);
+        // Luminous ambient atmospheric orbs behind translucent frosted glass cards
+        float r1 = Math.max(w, h) * 0.58f;
+        Color c1 = light ? new Color(37, 99, 235, 24) : new Color(0, 210, 255, 26);
         RadialGradientPaint rg1 = new RadialGradientPaint(
-                new Point2D.Float(w * 0.12f, h * 0.08f),
-                Math.max(60f, r1),
-                new float[]{0.0f, 1.0f},
-                new Color[]{c1, withAlpha(c1, 0)}
+                new Point2D.Float(w * 0.16f, h * 0.12f),
+                Math.max(80f, r1),
+                new float[]{0.0f, 0.55f, 1.0f},
+                new Color[]{c1, withAlpha(c1, light ? 8 : 9), withAlpha(c1, 0)}
         );
         g.setPaint(rg1);
         g.fillRect(0, 0, w, h);
 
-        float r2 = Math.max(w, h) * 0.62f;
-        Color c2 = light ? new Color(6, 182, 212, 14) : new Color(99, 102, 241, 14);
+        float r2 = Math.max(w, h) * 0.60f;
+        Color c2 = light ? new Color(6, 182, 212, 22) : new Color(99, 102, 241, 24);
         RadialGradientPaint rg2 = new RadialGradientPaint(
-                new Point2D.Float(w * 0.88f, h * 0.90f),
-                Math.max(60f, r2),
-                new float[]{0.0f, 1.0f},
-                new Color[]{c2, withAlpha(c2, 0)}
+                new Point2D.Float(w * 0.85f, h * 0.82f),
+                Math.max(80f, r2),
+                new float[]{0.0f, 0.55f, 1.0f},
+                new Color[]{c2, withAlpha(c2, light ? 7 : 8), withAlpha(c2, 0)}
         );
         g.setPaint(rg2);
+        g.fillRect(0, 0, w, h);
+
+        float r3 = Math.max(w, h) * 0.45f;
+        Color c3 = light ? new Color(139, 92, 246, 14) : new Color(16, 185, 129, 15);
+        RadialGradientPaint rg3 = new RadialGradientPaint(
+                new Point2D.Float(w * 0.54f, h * 0.42f),
+                Math.max(80f, r3),
+                new float[]{0.0f, 1.0f},
+                new Color[]{c3, withAlpha(c3, 0)}
+        );
+        g.setPaint(rg3);
         g.fillRect(0, 0, w, h);
 
         g.dispose();

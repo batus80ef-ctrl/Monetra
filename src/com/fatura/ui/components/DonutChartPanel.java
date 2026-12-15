@@ -328,7 +328,16 @@ public class DonutChartPanel extends ModernCard {
         double currentAngle = 90.0;
         Shape innerCircle = new Ellipse2D.Double(cx - holeRadius, cy - holeRadius, holeRadius * 2, holeRadius * 2);
 
-        // Draw slices with RadialGradientPaint + 2px dark separator gap (#11192B)
+        // 3D Ambient drop shadow ellipse beneath the donut ring
+        boolean light = Theme.isLightMode();
+        for (int s = 5; s >= 1; s--) {
+            Shape shadowRing = new Area(new Ellipse2D.Double(cx - radius + 1 - s / 2.0, cy - radius + 3 + s, radius * 2 + s, radius * 2 + s));
+            ((Area) shadowRing).subtract(new Area(new Ellipse2D.Double(cx - holeRadius + 1, cy - holeRadius + 3 + s * 0.5, holeRadius * 2, holeRadius * 2)));
+            g2.setColor(light ? new Color(15, 23, 42, Math.max(3, 12 - s * 2)) : new Color(0, 0, 0, Math.max(8, 34 - s * 5)));
+            g2.fill(shadowRing);
+        }
+
+        // Draw slices with 3D volumetric RadialGradientPaint shading + glowing segment borders
         for (Map.Entry<Category, Double> entry : sorted) {
             double amt = entry.getValue();
             double sweepAngle = (amt / totalAmount) * 360.0;
@@ -352,42 +361,58 @@ public class DonutChartPanel extends ModernCard {
 
             // Glow halo on hovered/selected slice
             if (isActive) {
-                g2.setColor(VisualKit.withAlpha(cat.getColor(), 78));
-                g2.setStroke(new BasicStroke(5.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.setColor(VisualKit.withAlpha(cat.getColor(), light ? 70 : 95));
+                g2.setStroke(new BasicStroke(6.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.draw(sliceArea);
             }
 
-            // RadialGradientPaint depth per slice
+            // 3D Volumetric inner-to-mid-to-outer radial shading (ridge highlight + beveled rim)
             Color base = cat.getColor();
-            Color innerTone = isActive ? base.brighter() : VisualKit.interpolate(base, Color.WHITE, 0.18);
-            Color outerTone = isActive ? base : VisualKit.interpolate(base, Color.BLACK, 0.22);
+            Color ridgeTone = VisualKit.interpolate(base, Color.WHITE, isActive ? 0.34 : 0.22);
+            Color innerBevel = VisualKit.interpolate(base, Color.BLACK, 0.16);
+            Color outerBevel = VisualKit.interpolate(base, Color.BLACK, 0.28);
 
-            float innerStop = Math.max(0.1f, Math.min(0.85f, (float) holeRadius / Math.max(1f, rExt)));
+            float innerStop = Math.max(0.15f, Math.min(0.75f, (float) holeRadius / Math.max(1f, rExt)));
+            float ridgeStop = Math.min(0.88f, innerStop + (1.0f - innerStop) * 0.42f);
             RadialGradientPaint sliceGrad = new RadialGradientPaint(
                     new Point2D.Float(cx, cy),
                     Math.max(10f, rExt),
-                    new float[]{0.0f, innerStop, 0.82f, 1.0f},
-                    new Color[]{innerTone, innerTone, base, outerTone}
+                    new float[]{0.0f, innerStop, ridgeStop, 0.88f, 1.0f},
+                    new Color[]{innerBevel, innerBevel, ridgeTone, base, outerBevel}
             );
             g2.setPaint(sliceGrad);
             g2.fill(sliceArea);
 
-            // Uniform 2px separator matching card surface around each slice when multiple slices exist
+            // Subtle glowing inner highlight edge + crisp segment separator
+            Shape prevClip = g2.getClip();
+            g2.setClip(sliceArea);
+            g2.setColor(new Color(255, 255, 255, isActive ? 110 : 52));
+            g2.setStroke(new BasicStroke(2.0f));
+            g2.draw(sliceArea);
+            g2.setClip(prevClip);
+
             if (sorted.size() > 1) {
                 g2.setColor(Theme.CARD_BG);
                 g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g2.draw(sliceArea);
             }
 
+            // Illuminated edge accent on active slice
+            if (isActive) {
+                g2.setColor(VisualKit.interpolate(base, Color.WHITE, 0.55));
+                g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.draw(sliceArea);
+            }
+
             currentAngle -= sweepAngle;
         }
 
-        // Center hole surface + crisp inner glass ring
+        // Illuminated frosted glass center hole + subtle glowing inner rim
         g2.setPaint(new GradientPaint(0, cy - holeRadius, Theme.GLASS_TOP, 0, cy + holeRadius, Theme.GLASS_BOTTOM));
         g2.fill(innerCircle);
 
-        g2.setColor(active != null ? VisualKit.withAlpha(active.getColor(), 190) : Theme.GLASS_BORDER);
-        g2.setStroke(new BasicStroke(1.3f));
+        g2.setColor(active != null ? VisualKit.withAlpha(active.getColor(), 200) : VisualKit.withAlpha(Theme.PRIMARY_BLUE, light ? 95 : 115));
+        g2.setStroke(new BasicStroke(1.5f));
         g2.draw(innerCircle);
 
         // Center content: Category icon + name + amount + % OR Total
