@@ -1,14 +1,14 @@
 <div align="center">
   <img src="docs/screenshots/monetra_icon.png" alt="Monetra Logo" width="112" height="112" />
-  <h1>Monetra v5.0 Apex</h1>
-  <p><strong>Kişisel Finans İstihbarat &amp; Algoritmik Komuta Merkezi — Zero-Dependency Java Swing Desktop App</strong></p>
+  <h1>Monetra v9.0</h1>
+  <p><strong>Kişisel Finans İstihbarat &amp; Algoritmik Komuta Merkezi — Hybrid Desktop + Web App</strong></p>
   <p>
-    <a href="https://github.com/batus80ef-ctrl/Monetra/releases/latest/download/Monetra.exe">
-      <strong>⬇️ Monetra.exe İndir (Windows — Konsolsuz Native Başlatıcı)</strong>
+    <a href="https://github.com/batus80ef-ctrl/Monetra/releases/latest">
+      <strong>⬇️ Monetra v9.0 Sürümünü İndir (Windows App-Image &amp; Taşınabilir JAR)</strong>
     </a>
   </p>
   <p>
-    <code>Java 8+</code> • <code>Java Swing + Graphics2D</code> • <code>0 Harici Kütüphane</code> • <code>UTF-8 CSV</code>
+    <code>Java 8+ HttpServer</code> • <code>0 Harici Java Kütüphanesi</code> • <code>React 18 + Vite + Tailwind CSS</code> • <code>UTF-8 CSV + AES-256-GCM Vault</code>
   </p>
   <p>
     <a href="https://batu-portfolio-jet.vercel.app">🌐 Canlı Portfolyo Vitrini (batu-portfolio-jet.vercel.app)</a>
@@ -19,30 +19,27 @@
 
 ## Türkçe Genel Bakış
 
-**Monetra**, harici hiçbir Maven/Gradle kütüphanesine ihtiyaç duymadan tamamen standart **JDK (Java Swing + Java 2D Graphics)** ile geliştirilmiş, **macOS masaüstü estetiğine** sahip modern bir kişisel fatura yönetimi ve finansal analiz uygulamasıdır. Tüm veriler yerel olarak `faturalar.csv` ve `butce_limitleri.csv` dosyalarında (`UTF-8`, ayırıcı `;`, atomik `.tmp` yazma ve otomatik yedekleme ile) saklanır.
+**Monetra v9.0**, harici hiçbir Maven/Gradle bağımlılığı gerektirmeyen standart **JDK 8+ (`com.sun.net.httpserver.HttpServer`)** arka ucunu, `Monetra.jar` içine gömülü **React 18 + TypeScript + Vite + Tailwind CSS + Recharts** arayüzüyle birleştiren yerel bir **Hybrid Desktop + Web** kişisel finans ve fatura istihbarat uygulamasıdır. Uygulama açılışta yerel sunucuyu (`127.0.0.1:8765`, port çakışmasında `8765–8775`) başlatıp Edge/Chrome uygulama penceresinde (`--app`) açılır, sistem tepsisine yerleşir ve istemcinin gönderdiği **5 saniyelik `/api/ping` yaşam sinyali (watchdog)** ile sekme kapandığında verileri güvenle yedekleyerek kapanır (`--swing` ile klasik Java Swing masaüstü kipi de kullanılabilir).
+
+Tüm finansal kayıtlar yerel olarak `data/` altındaki UTF-8 noktalı virgül (`;`) ayraçlı CSV dosyalarında (`faturalar.csv`, `butce_limitleri.csv`, `gelirler.csv`, `hesaplar.csv`, `hesap_hareketleri.csv`, `hedefler.csv`, `abonelikler.csv`, `borc_alacak.csv`, `otomasyon_kurallari.csv`) tutulur. `StorageEngine` fair `ReentrantReadWriteLock`, `FileDescriptor.sync()` ve atomik `.tmp` (`ATOMIC_MOVE`) yazma ile veri bozulmasını önler; `backups/` altında dönen yedekler alır ve PIN etkinleştirildiğinde verileri `VaultCrypto` (**PBKDF2WithHmacSHA256 + AES-256-GCM**) ile `monetra.vault` kasasında şifreler.
 
 ### Öne Çıkan Özellikler
 
-- **Özel macOS Pencere Tasarımı, Gizlilik & Otomatik Kilit:** Özel `38px` üst pencere çubuğu (kapat/küçült/büyüt, **Gizlilik Modu `Ctrl+H`**, `Ctrl+K` Spotlight akıllı sorguları `>1000`, `geciken`, `bekleyen`, `kart`, `alacak`), kenardan boyutlandırma, arka planı karartan (`DimmingGlassPane`) modal pencereler ve PIN etkinse **5 dakika hareketsizlik sonrası otomatik kilit ekranı**.
-- **Genel Bakış, Nakit Açığı, *Runway* & 50/30/20 Dengesi (`gelirler.csv`):** Dönem filtresi, `CubicCurve2D` Mini-Sparkline KPI kartları, **Aylık Gelir**, **Net Kalan Nakit**, **Günlük Güvenli Limit (*Safe-to-Spend*)**, **Acil Durum Dayanma Süresi (*Financial Runway*)**, **Nakit Açığı Uyarısı**, `RadialGradientPaint` Halka Grafik ve **Sabit Kirayı Gizle** anahtarlı Trend grafiği.
-- **Gerçek Hesap Hareketleri (`hesap_hareketleri.csv`) & Kredi Kartı Ekstre / Faiz Döngüsü:** Fatura ödemeleri, gelirler, ekstre ödemeleri ve alacak tahsilatları tarih/saat ve bakiye detayıyla işlem günlüğüne yazılır. Kredi kartlarında kesime kalan gün, **Tam Ödeme (%100) veya Asgari Ödeme (%20–%40) + Aylık Faiz/Vergi Maliyeti** simülatörü bulunur.
-- **0/1 Knapsack Bütçe Kesinti Optimizatörü (`O(N·W)`):** Hedef aylık tasarruf miktarı girildiğinde dinamik programlama (0/1 Knapsack) çözücüsü ile yaşam kalitesi etkisini en aza indirerek kesilecek en uygun abonelik/değişken gider kombinasyonunu önerir.
-- **Nakit Akışı Darboğaz Radarı (`O(B + D)`):** Ay içi fatura vadelerini ve maaş öncesi likidite dipleri olan darboğaz günlerini `Graphics2D` zaman serisi olarak çizer.
-- **Canlı Algoritma Telemetri Çekmecesi (`F11`) & Tek Tuş Kısayollar (`N`, `T`, `D`, `1`–`5`):** Tüm aktif motorların (`0/1 Knapsack`, `Monte Carlo`, `Z-Skor Anomali`, `Darboğaz Radarı`, `Borç Kapatma`, `AES-256 Kasa`) gerçek zamanlı gecikme (`ms`), girdi boyutu (`N`) ve Big-O karmaşıklığını gösterir.
-- **Zaman Yolculuğu Karşılaştırma Modu (`Karşılaştır / Diff Mode`):** Dönem seçicinin yanındaki anahtar etkinleştirildiğinde tüm KPI kartlarında, kategori dağılımı satırlarında ve aylık trend sütunlarında bir önceki aya göre net tutar (`₺`) ve yüzde (`%`) fark rozetleri görüntülenir.
-- **Çift Taraflı Muhasebe Defteri (`hesap_hareketleri.csv`) & XML / HTML e-Fatura Dropzone:** İç hesaplar arası transfer (`Banka → Nakit / Kredi Kartı`) ve **Hedef Kumbarası Aktarımı** gider KPI'larını bozmadan iki hesabı da atomik günceller. Pencereye sürüklenen `.xml` (GİB UBL-TR e-Fatura), `.html`, `.pdf`, `.png/.jpg` veya `.csv/.tsv` dosyalarından tutar, kurum, vade ve birim tüketim (`kWh` / `m³`) otomatik çıkarılır.
-- **Otomasyon Kuralları Stüdyosu (`If-This-Then-That` — `otomasyon_kurallari.csv`):** Kod yazmadan finansal kurallar tanımlayın ve tek tıkla açıp kapatın (*Gelir eklendiğinde %15'ini hedef kumbarasına aktar*, *Fatura 3 aylık ortalamayı >%30 aşarsa Günlük Limiti sıkılaştır*, *Gecikmiş fatura alarmı*).
-- **Canlı Sunum Modu (`F11`) & Motor Telemetrisi:** `F11` ile gerçek kullanıcı dosyalarını bozmadan 12 aylık izole demo veri setine geçin ve alt bardaki **Motor Telemetrisi** üzerinden Monte Carlo (1.000 senaryo), Z-Skor Anomali Motoru ve AES-256 PBKDF2 yürütme sürelerini (`ms`) anlık izleyin.
-- **Akıllı İçe Aktarım, Sürükle-Bırak & Türkçe NLP (`Ctrl+K` / `Ctrl+I`):**
-  - `Ctrl+K` Spotlight içine doğal Türkçe cümle yazarak (`"dün doğalgaza 2350 tl ödedim otomatik talimat"`, `"market 420,50 karttan"`, `"yarın su faturası 450 tl"`) tıklanabilir düzenleme çipleriyle anında fatura ekleyin.
-  - Pencere üzerine `.pdf` (`FlateDecode`), `.png/.jpg` (Windows OCR) veya banka `.csv`/`.tsv` ekstresi (`UTF-8` & `Windows-1254` otomatik kod çözme, dinamik sütun sıralaması, tekrar algılama ve **Tümünü İçe Aktar**) sürükleyip bırakın.
-- **Monte Carlo Finansal İkiz (12 Aylık Olasılık Konisi), Sankey & Isı Haritası:**
-  - `750` stokastik senaryoyla 12 aylık iyimser (**P90**), beklenen medyan (**P50**) ve stres riski (**P10**) net varlık konisini çizer; seçili **Hedef Kumbarası** hedefini zamanında tutturma olasılığını (%) istatistiksel olarak hesaplar.
-  - `Graphics2D` Bezier **Sankey Nakit Akışı Diyagramı**, **Zombi Abonelik & Sessiz Fiyat Artışı Tespiti** (3 aylık hareketli ortalamaya göre sessiz artışları yakalar).
-  - **Borç & Taksit Optimizatörü (Çığ / Avalanche vs Kar Topu / Snowball):** Kredi kartı, aktif taksit ve borçları ek aylık bütçeyle karşılaştırır; borçtan kurtulma tarihini, faiz tasarrufunu ve aylık ödeme takvimini sunar.
-  - **Çoklu Kriz Stres Testi (`What-If`):** Gelir şoku, kira zammı, fatura enflasyonu ve tek seferlik acil gideri eşzamanlı simüle ederek *Runway*, **Stres Altı Sağlık Skoru** ve **Hedef Kumbarası** gecikme etkisini hesaplar.
-  - **Ödeme Takvimi & Harcama Isı Haritası:** 20 haftalık GitHub tarzı harcama yoğunluk haritası ve **Harcamasız Gün Serisi (No-Spend Day)** takibi.
-- **Yüzen Masaüstü Mini-HUD (`Ctrl+M`), AES-256 Kasa & Tepsi Uyarıları:** Ana pencere küçültüldüğünde veya `Ctrl+M` ile açılabilen her zaman üstte şeffaf Mini-HUD (günlük kalan limit, sıradaki fatura geri sayımı ve canlı döviz kurları). PIN kilidi açıldığında tüm `.csv` verileri **PBKDF2WithHmacSHA256 + AES-256-GCM** ile şifrelenir ve 48 saat içinde vadesi dolacak faturalar için sistem tepsisi hatırlatıcısı çalışır.
+- **Karşılama & AES-256-GCM Kasa Kilidi:** Uygulama açılışında PIN korumalı veya hızlı giriş destekli `WelcomeVaultScreen` karşılama ekranı, dönem özeti ve anlık kasa durumu.
+- **Genel Bakış, Nakit Akışı, *Diff Mode* & *Sabit Kirayı Gizle*:** Dönem filtresi, canlı USD/EUR kur göstergesi, KPI kartları, halka/trend grafikleri, **Karşılaştır (*Diff Mode*)** ile önceki aya göre tutar/yüzde fark rozetleri ve **Sabit Kirayı Gizle** anahtarı.
+- **Fatura Yönetimi, Takvim & Harcama Isı Haritası:** Arama/filtreleme, sabit kalemleri kopyalama, banka `.csv`/`.tsv` ekstresi ve `.xml`/`.html` e-fatura sürükle-bırak (`FileDropPortal`) ayrıştırma, ödeme takvimi ve harcama yoğunluğu ısı haritası.
+- **Akıllı Analiz & Tasarruf Merkezi:**
+  - **Finansal Sağlık Skoru (0–100)** ve kategori bazlı interaktif **Tasarruf & Yıllık Projeksiyon Simülatörü**.
+  - **0/1 Knapsack Bütçe Kesinti Optimizatörü (`O(N·W)`):** Hedef aylık tasarruf tutarı için dinamik programlama matrisiyle en verimli kesinti planını hesaplar.
+  - **Nakit Akışı Darboğaz Radarı (`O(B + D)`):** Ay içi fatura vadelerini ve maaş öncesi likidite dipleri olan kritik günleri çizer.
+  - **Monte Carlo Finansal İkiz (12 Aylık Olasılık Konisi):** Stokastik senaryolarla (varsayılan `1.000`, web analiz görünümünde `1.500` iterasyon) **P90** (iyimser), **P50** (medyan) ve **P10** (stres) varlık konisini ve hedef tutturma olasılığını (%) hesaplar.
+  - **Sankey Nakit Akışı Diyagramı & Orbital Hedef Halkası:** Gelir → Kategori → Tasarruf/Gider akışını etkileşimli SVG olarak görselleştirir.
+- **Bütçe Limitleri & Otomasyon Kuralları Stüdyosu:** Kategori bazlı aylık hedefler, `%80` eşik uyarıları ve kod yazmadan tanımlanan yerel *If-This-Then-That* kuralları (`otomasyon_kurallari.csv`).
+- **Çift Taraflı Muhasebe Defteri, Holografik Kart & Veri Merkezi:** Banka/nakit/kredi kartı hesapları, harcama KPI'larını bozmayan iç transferler, kredi kartı ekstre ödemesi, yedek önizleme/geri yükleme ve veri bütünlüğü denetimi.
+- **12 Aylık Mevsimsel Veri Seti (`Ara 2025 – Kas 2026`):** `DemoDataFactory` üzerinden sunum veya örnek yükleme için kış doğalgaz pikleri, yaz klima elektrik artışları, arızi harcamalar ve maaş artışları içeren izole 12 aylık veri seti.
+- **Geliştirici Telemetri Çekmecesi (`F11` / `Ctrl + Shift + D`):** `StorageEngine` kilit/atomik yazma modu, `monetra.vault` AES-256-GCM durumu, `5s /api/ping` yaşam sinyali, `0/1 Knapsack DP` matris boyutu (`N × W`), `Monte Carlo` P10/P50/P90 değerleri, 6 motor yürütme süresi (`ms`) ve kategori Z-skor eşiklerini (`σ ≥ 1.65`) canlı gösterir.
+
+---
 
 ### Ekran Görüntüleri (Dark & Light Mode)
 
@@ -56,78 +53,126 @@
     <td><img src="docs/screenshots/dashboard_light.png" alt="Genel Bakış Light Mode" /></td>
   </tr>
   <tr>
+    <td align="center"><strong>Karşılaştırma Modu (Diff Mode)</strong></td>
+    <td align="center"><strong>Sabit Kirayı Gizle &amp; Trend Analizi</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/dashboard_diff.png" alt="Genel Bakış Diff Mode" /></td>
+    <td><img src="docs/screenshots/dashboard_norent.png" alt="Sabit Kirayı Gizle Görünümü" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Fatura Yönetimi — Koyu Tema (Dark Mode)</strong></td>
+    <td align="center"><strong>Fatura Yönetimi — Açık Tema (Light Mode)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/bills.png" alt="Fatura Yönetimi Dark Mode" /></td>
+    <td><img src="docs/screenshots/bills_light.png" alt="Fatura Yönetimi Light Mode" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Ödeme Takvimi &amp; Harcama Isı Haritası</strong></td>
+    <td align="center"><strong>Karşılama &amp; AES-256-GCM Kasa Kilidi</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/calendar_heatmap.png" alt="Ödeme Takvimi ve Harcama Isı Haritası" /></td>
+    <td><img src="docs/screenshots/welcome_vault.png" alt="Karşılama ve Kasa Ekranı" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Akıllı Analiz &amp; Tasarruf — Koyu Tema</strong></td>
+    <td align="center"><strong>Akıllı Analiz &amp; Tasarruf — Açık Tema</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/insights.png" alt="Akıllı Analiz Dark Mode" /></td>
+    <td><img src="docs/screenshots/insights_light.png" alt="Akıllı Analiz Light Mode" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Sankey Nakit Akışı &amp; Tasarruf Optimizasyonu</strong></td>
+    <td align="center"><strong>Monte Carlo 12 Aylık Finansal İkiz</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/insights_sankey_optimizer.png" alt="Sankey Nakit Akışı ve Optimizasyon" /></td>
+    <td><img src="docs/screenshots/insights_montecarlo.png" alt="Monte Carlo Finansal İkiz" /></td>
+  </tr>
+  <tr>
     <td align="center"><strong>0/1 Knapsack DP &amp; Darboğaz Radarı</strong></td>
-    <td align="center"><strong>Algoritma Telemetri Çekmecesi (F11) &amp; Diff Mode</strong></td>
+    <td align="center"><strong>Ayarlar, Hesaplar &amp; Veri Merkezi</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/insights_knapsack_bottleneck.png" alt="Knapsack ve Darboğaz Radarı" /></td>
-    <td><img src="docs/screenshots/dashboard_diff.png" alt="Diff Mode ve Telemetri Çekmecesi" /></td>
+    <td><img src="docs/screenshots/insights_knapsack_bottleneck.png" alt="0/1 Knapsack ve Darboğaz Radarı" /></td>
+    <td><img src="docs/screenshots/settings_accounts.png" alt="Ayarlar ve Hesaplar" /></td>
   </tr>
   <tr>
-    <td align="center"><strong>Otomasyon Kuralları Stüdyosu (If-This-Then-That)</strong></td>
-    <td align="center"><strong>Genel Bakış — Koyu Tema (Dark Mode)</strong></td>
+    <td align="center"><strong>Bütçe Limitleri — Koyu Tema (Dark Mode)</strong></td>
+    <td align="center"><strong>Bütçe Limitleri — Açık Tema (Light Mode)</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/budget.png" alt="Bütçe Limitleri Dark Mode" /></td>
+    <td><img src="docs/screenshots/budget_light.png" alt="Bütçe Limitleri Light Mode" /></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Otomasyon Kuralları — Koyu Tema (Dark Mode)</strong></td>
+    <td align="center"><strong>Otomasyon Kuralları — Açık Tema (Light Mode)</strong></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/automation.png" alt="Otomasyon Kuralları Dark Mode" /></td>
-    <td><img src="docs/screenshots/dashboard.png" alt="Genel Bakış Dark Mode" /></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Monte Carlo 12 Aylık Finansal İkiz (1.000 Senaryo)</strong></td>
-    <td align="center"><strong>Yüzen Masaüstü Mini-HUD &amp; Sankey Akışı</strong></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/insights_montecarlo.png" alt="Monte Carlo Finansal İkiz" /></td>
-    <td align="center"><img src="docs/screenshots/mini_hud.png" alt="Monetra Mini-HUD" /><br/><br/><img src="docs/screenshots/insights_sankey_optimizer.png" alt="Sankey Nakit Akışı" /></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Borç Optimizatörü (Çığ vs Kar Topu) &amp; Kriz Testi</strong></td>
-    <td align="center"><strong>Ödeme Takvimi &amp; Harcama Isı Haritası</strong></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/insights_debt_stress.png" alt="Borç Optimizatörü ve Kriz Testi" /></td>
-    <td><img src="docs/screenshots/calendar_heatmap.png" alt="Ödeme Takvimi ve Harcama Isı Haritası" /></td>
+    <td><img src="docs/screenshots/automation_light.png" alt="Otomasyon Kuralları Light Mode" /></td>
   </tr>
 </table>
 
-### Kurulum, Çalıştırma ve Derleme
+---
 
-- **Doğrudan Kullanım (Windows):** [Monetra.exe](https://github.com/batus80ef-ctrl/Monetra/releases/latest/download/Monetra.exe) ve/veya `Monetra.jar` dosyasını aynı klasöre indirip `Monetra.exe` üzerine çift tıklayın (sistemde Java 8 veya üzeri yüklü olmalıdır).
-- **Kaynak Koddan Derleme:**
+### Kurulum, Derleme ve Çalıştırma
+
+- **Kaynak Koddan Derleme (`build-tools\build.bat`):**
   ```bat
-  build.bat
+  build-tools\build.bat
   ```
-  `build.bat`; Java kaynaklarını `bin/` altına derler, `AppIconFactory` ile çok katmanlı `Monetra.ico` dosyasını oluşturur, `Monetra.jar` paketini hazırlar ve Windows yerleşik `.NET csc.exe` derleyicisiyle konsolsuz `Monetra.exe` başlatıcısını üretir.
-- **Başlatma Seçenekleri:** `Monetra.exe` (önerilen) veya `run.bat` (`javaw -Dfile.encoding=UTF-8 -jar Monetra.jar`).
+  `build-tools\build.bat` adımları:
+  1. `[0/4]` `web\` içindeki React 18 / TypeScript / Vite arayüzünü (`npm --prefix web run build`) derleyip `web\dist` çıktısını üretir (`--skipweb` ile atlanabilir).
+  2. `src\*.java` kaynaklarını `javac --release 8 -encoding UTF-8 -d bin` ile derler ve `web\dist` dosyalarını `bin\web` altına kopyalar.
+  3. `[2/4]` `com.fatura.ui.components.AppIconFactory` ile çok katmanlı `build-tools\Monetra.ico` ve `docs\screenshots\monetra_icon.png` dosyalarını üretir.
+  4. `[3/4]` Çalıştırılabilir `Monetra.jar` (`--main-class com.fatura.Main`) paketini oluşturur.
+  5. `[4/4]` Sistemde **JDK 17+ `jpackage`** varsa bağımsız native Windows paketi `Monetra-App\Monetra\Monetra.exe` üretir; `jpackage` yoksa sessiz `javaw` sarmalayıcısı `Monetra-Silent.vbs` ile devam eder ve kök dizinde `Monetra.lnk` kısayolunu oluşturur (`--nopause` ile duraklatmasız çalışır).
 
-### Kısayollar
+- **Başlatma Seçenekleri:**
+  - `run.bat` — Varsa `Monetra-App\Monetra\Monetra.exe` paketini, yoksa `javaw -Dfile.encoding=UTF-8 -jar Monetra.jar` (veya `bin` sınıf yolunu) başlatır ve ek argümanları iletir.
+  - `Monetra.lnk` / `Monetra-Silent.vbs` — Konsolsuz masaüstü başlatıcıları.
+  - **CLI Bayrakları:**
+    - `--swing` — Hibrit web penceresi yerine klasik Java Swing masaüstü arayüzünü (`MainFrame`) başlatır.
+    - `--no-browser` — Yerel HTTP sunucusunu (`127.0.0.1:8765`) ve sistem tepsisini tarayıcı penceresi açmadan başlatır.
+  - **Yaşam Döngüsü:** İstemci her **5 saniyede** bir `/api/ping` sinyali gönderir; sunucu tarafındaki `heartbeatWatchdog` bağlantı kesildikten sonra (`10s` boşta kalma eşiği, ilk açılışta `45s` tolerans) verileri diske yazıp yedekleyerek temiz kapanış yapar.
+
+### Kısayollar ve Etkileşimler
 
 | Kısayol / Etkileşim | İşlev |
 | --- | --- |
-| `Ctrl + K` | Hızlı Arama, Komutlar ve Akıllı Filtreler (`>1000`, `geciken`, `bekleyen`, `kart`, `alacak`) |
-| `Ctrl + L` | Açık / Koyu Tema Değiştir (Light Mode ↔ Dark Mode) |
-| `Ctrl + M` | Yüzen Masaüstü Mini-HUD Widget'ını Aç / Kapat |
-| `F11` | Canlı Sunum / 12 Aylık İzole Demo Modu & Telemetri Çekmecesi |
-| `N` / `T` / `D` / `1–5` | Yeni Fatura (`N`), Tema (`T`), Diff (`D`), Sekme Geçişi (`1–5`) |
-| `Ctrl + H` | Omuz Arkası Gizlilik Modunu Aç / Kapat (tüm tutarları maskeler) |
-| `Ctrl + I` | Banka Ekstresi Akıllı İçe Aktarım Sihirbazını Aç |
-| `Ctrl + Z` | Son fatura / kredi kartı ekstre ödemesi işlemini geri al (Undo) |
-| Sürükle & Bırak | PDF/JPG/PNG faturayı pencereye bırakarak otomatik ayrıştır ve ekle |
-| Sağ tık menüsü | Ödendi değiştir, düzenle, dekont aç, paylaşım özeti kopyala, benzerini üret, aboneliğe çevir, sil |
-| Tablo satırına çift tıklama | Seçili faturayı düzenle |
-| `Delete` | Seçili faturayı sil |
-| `Esc` | Açık modal pencereyi kapat |
+| `F11` / `Ctrl + Shift + D` | Geliştirici Telemetri Çekmecesini Aç / Kapat (`StorageEngine`, Knapsack DP, Monte Carlo, Z-Skor) |
+| `Ctrl + K` | Komut Paleti, Hızlı Görünüm Geçişi & Türkçe Doğal Dil (NLP) Fatura Ayrıştırıcı |
+| `Ctrl + Z` | Son fatura / hesap işlemini geri al (Undo) |
+| `Z` | Zen Odak Modunu Aç / Kapat |
+| `Esc` | Açık Telemetri Çekmecesi, Zen Modu veya Komut Paletini kapat |
+| `Ctrl + W` / `F5` / `Ctrl + R` | Kaydedilmemiş fatura veya gelir formu açıkken yanlışlıkla kapatma/yenileme koruması |
+| Sürükle & Bırak (`FileDropPortal`) | Pencereye `.csv`/`.tsv` banka ekstresi veya `.xml`/`.html` e-fatura bırakarak otomatik içe aktar |
 
 ---
 
 ## English Overview
 
-**Monetra** is a **zero-dependency personal finance & bill intelligence desktop application** built entirely with standard **JDK, Java Swing, and Java 2D (`Graphics2D`)**, styled after a modern dark macOS desktop experience. All data is persisted locally in UTF-8 semicolon-delimited CSV files (`faturalar.csv` and `butce_limitleri.csv`) with RFC-4180 escaping, atomic `.tmp` writes, and automatic rolling backups (`backups/`).
+**Monetra v9.0** is a local-first **Hybrid Desktop + Web personal finance intelligence and algorithmic command center**. It pairs a **zero-external-dependency Java 8+ backend** (`com.sun.net.httpserver.HttpServer` on `127.0.0.1:8765`) with a **React 18 + TypeScript + Vite + Tailwind CSS + Recharts** frontend bundled directly inside `Monetra.jar`. On startup, `com.fatura.Main` opens an Edge/Chrome app window (`--app`), installs a `SystemTray` icon, and stays synchronized via a **5-second `/api/ping` heartbeat watchdog** that flushes and backs up data on exit (with `--swing` available for the legacy Java Swing UI and `--no-browser` for headless server startup).
 
-- **Custom macOS Chrome & Dialogs:** Undecorated `38px` window header with traffic-light controls, edge resizing, dimmed modal sheets (`DimmingGlassPane`), `Ctrl+K` Spotlight command palette, custom dark `JComboBox` popups, and capsule scrollbars.
-- **Visual Analytics:** Interactive Donut Chart with hover highlights, Monthly Trend Bar Chart with a *"Hide Fixed Rent"* macOS toggle switch, dynamic **Financial Health Score (0–100)** gauge, category-aware month-end projection, and an interactive **Monthly & 12-Month Savings Simulator**.
-- **Console-Free Native Launcher:** Built-in Windows `.NET Framework csc.exe` builds `Monetra.exe` with the custom multi-DPI `Monetra.ico` squircle icon so launching the app opens no background console window.
+All records are persisted locally in UTF-8 semicolon-delimited CSV files under `data/` using `StorageEngine` (fair `ReentrantReadWriteLock`, `FileDescriptor.sync()`, atomic `.tmp` `ATOMIC_MOVE` writes, and rolling backups in `backups/`), optionally encrypted inside `monetra.vault` via **PBKDF2WithHmacSHA256 + AES-256-GCM** (`VaultCrypto`).
 
-### Quick Start
+### Key Capabilities & Tooling
 
-1. Download [Monetra.exe](https://github.com/batus80ef-ctrl/Monetra/releases/latest/download/Monetra.exe) (requires Java 8+ installed).
-2. Or clone the repository and run `build.bat` to compile `Monetra.ico`, `Monetra.jar`, and `Monetra.exe` from `src/`.
+- **Algorithmic Engines:** `0/1 Knapsack` budget cut optimizer (`O(N·W)`), `Cash Flow Bottleneck Radar` (`O(B + D)`), 12-month `Monte Carlo` financial digital twin (`P10`/`P50`/`P90` cones & goal hit probability), `Sankey` cash-flow diagram, `Z-Score` anomaly detection (`σ ≥ 1.65`), and `If-This-Then-That` local automation rules.
+- **12-Month Seasonal Dataset (`Ara 2025 – Kas 2026`):** `DemoDataFactory` ships an isolated 12-month seasonal dataset (winter gas peaks, summer cooling electricity spikes, irregular expenses, and salary growth) for demo mode and sample loading.
+- **Developer Telemetry Drawer (`F11` / `Ctrl+Shift+D`):** Live inspection of `StorageEngine` lock/atomic mode, `monetra.vault` state, `/api/ping` heartbeat, Knapsack DP matrix dimensions, Monte Carlo percentiles, 6-engine latencies, and Z-score thresholds.
+
+### Build & Run
+
+```bat
+build-tools\build.bat
+run.bat
+```
+
+- `build-tools\build.bat` builds `web\dist` (`npm --prefix web run build`), compiles `src\*.java` with `javac --release 8`, bundles `bin\web`, generates `build-tools\Monetra.ico` and `docs\screenshots\monetra_icon.png`, packages `Monetra.jar`, and builds `Monetra-App\Monetra\Monetra.exe` via JDK 17+ `jpackage` (or falls back to the silent `javaw` launcher `Monetra-Silent.vbs`, plus `Monetra.lnk` and `run.bat`).
+- Pass `--swing` or `--no-browser` to `run.bat` / `Monetra.jar` to switch to the legacy Swing desktop UI or run without launching a browser window.
