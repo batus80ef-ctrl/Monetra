@@ -10,6 +10,9 @@
   <p>
     <code>Java 8+</code> • <code>Java Swing + Graphics2D</code> • <code>0 Harici Kütüphane</code> • <code>UTF-8 CSV</code>
   </p>
+  <p>
+    <a href="https://batu-portfolio-jet.vercel.app">🌐 Canlı Portfolyo Vitrini (batu-portfolio-jet.vercel.app)</a>
+  </p>
 </div>
 
 ---
