@@ -116,7 +116,8 @@ public class SettingsDialog extends JDialog {
         shell.add(footer, BorderLayout.SOUTH);
 
         add(shell);
-        setSize(720, 520);
+        setSize(860, 560);
+        setMinimumSize(new Dimension(780, 520));
         setLocationRelativeTo(owner);
 
         ModalSheetHelper.installEscapeClose(this, this::dispose);
@@ -167,10 +168,13 @@ public class SettingsDialog extends JDialog {
         g.gridx = 3; g.weightx = 0.25; addCard.add(btnAdd, g);
         panel.add(addCard, BorderLayout.NORTH);
 
-        accountsListPanel = new JPanel();
-        accountsListPanel.setOpaque(false);
+        accountsListPanel = new ViewportWidthPanel();
         accountsListPanel.setLayout(new BoxLayout(accountsListPanel, BoxLayout.Y_AXIS));
-        JScrollPane scroll = new JScrollPane(accountsListPanel);
+        JScrollPane scroll = new JScrollPane(
+                accountsListPanel,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        );
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
         scroll.setBorder(null);
@@ -244,10 +248,14 @@ public class SettingsDialog extends JDialog {
             }
         });
 
-        g.gridx = 0; g.weightx = 0.28; strip.add(cmbFrom, g);
-        g.gridx = 1; g.weightx = 0.34; strip.add(cmbTo, g);
+        cmbFrom.setMinimumSize(new Dimension(90, 32));
+        cmbTo.setMinimumSize(new Dimension(110, 32));
+        txtAmt.setMinimumSize(new Dimension(80, 32));
+
+        g.gridx = 0; g.weightx = 0.25; strip.add(cmbFrom, g);
+        g.gridx = 1; g.weightx = 0.31; strip.add(cmbTo, g);
         g.gridx = 2; g.weightx = 0.16; strip.add(txtAmt, g);
-        g.gridx = 3; g.weightx = 0.22; strip.add(btnTransfer, g);
+        g.gridx = 3; g.weightx = 0.28; strip.add(btnTransfer, g);
         return strip;
     }
 
@@ -290,21 +298,22 @@ public class SettingsDialog extends JDialog {
         for (WalletAccount acc : repository.getAccounts()) {
             GlassCard row = new GlassCard(10);
             row.setCornerRadius(12);
-            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, acc.isCreditCard() ? 72 : 54));
-            row.setLayout(new BorderLayout(10, 4));
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, acc.isCreditCard() ? 70 : 54));
+            row.setLayout(new GridBagLayout());
 
             JPanel leftStack = new JPanel(new GridLayout(acc.isCreditCard() ? 2 : 1, 1, 0, 2));
             leftStack.setOpaque(false);
+            leftStack.setMinimumSize(new Dimension(0, 32));
 
-            JLabel lLeft = new JLabel(acc.getName() + "  •  " + acc.getType()
-                    + (acc.isCreditCard() ? "  •  Kesime " + acc.getDaysUntilStatementCutoff(today) + " gün kaldı" : ""));
+            JLabel lLeft = new JLabel(acc.getName() + " • " + acc.getType()
+                    + (acc.isCreditCard() ? " • Kesime " + acc.getDaysUntilStatementCutoff(today) + "g" : ""));
             lLeft.setFont(Theme.FONT_BODY_BOLD);
             lLeft.setForeground(Theme.TEXT_PRIMARY);
             leftStack.add(lLeft);
 
             if (acc.isCreditCard()) {
                 JLabel lSub = new JLabel(String.format(
-                        "Dönem Borcu: %s / Limit: %s  •  Gelecek Ay Taahhütlü Taksit Yükü: %s",
+                        "Borç: %s / Limit: %s • Taksit Yükü: %s",
                         Theme.displayCurrency(acc.getCardUsedAmount()),
                         Theme.displayCurrency(acc.getLimit()),
                         Theme.displayCurrency(nextInstallmentLoad)
@@ -313,15 +322,6 @@ public class SettingsDialog extends JDialog {
                 lSub.setForeground(acc.getCardUsedAmount() > 0 ? Theme.ACCENT_WARNING : Theme.TEXT_MUTED);
                 leftStack.add(lSub);
             }
-
-            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-            right.setOpaque(false);
-
-            ModernButton btnLedger = new ModernButton("Hareketler", ModernButton.Style.GHOST, VectorIcon.Type.BILLS);
-            btnLedger.setFont(Theme.FONT_SMALL_BOLD);
-            btnLedger.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
-            btnLedger.addActionListener(e -> new AccountLedgerDialog(getOwner(), acc, repository).showModal());
-            right.add(btnLedger);
 
             leftStack.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             leftStack.setToolTipText("Hesap hareketlerini görüntülemek için tıklayın");
@@ -332,17 +332,28 @@ public class SettingsDialog extends JDialog {
                 }
             });
 
-            if (acc.isCreditCard() && acc.getCardUsedAmount() > 0.01) {
-                ModernButton btnPayStmt = new ModernButton("Kart Ekstresi Öde", ModernButton.Style.PRIMARY, VectorIcon.Type.CARD);
-                btnPayStmt.setFont(Theme.FONT_SMALL_BOLD);
-                btnPayStmt.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
-                btnPayStmt.addActionListener(e -> onPayCreditCardStatement(acc));
-                right.add(btnPayStmt);
-            }
+            JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+            right.setOpaque(false);
 
             JLabel lBal = new JLabel(Theme.displayCurrency(acc.getBalance()));
             lBal.setFont(Theme.FONT_HEADER);
             lBal.setForeground(acc.getBalance() >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
+            right.add(lBal);
+
+            ModernButton btnLedger = new ModernButton("Hareketler", ModernButton.Style.GHOST, VectorIcon.Type.BILLS);
+            btnLedger.setFont(Theme.FONT_SMALL_BOLD);
+            btnLedger.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+            btnLedger.addActionListener(e -> new AccountLedgerDialog(getOwner(), acc, repository).showModal());
+            right.add(btnLedger);
+
+            if (acc.isCreditCard() && acc.getCardUsedAmount() > 0.01) {
+                ModernButton btnPayStmt = new ModernButton("Kart Ekstresi", ModernButton.Style.PRIMARY, VectorIcon.Type.CARD);
+                btnPayStmt.setFont(Theme.FONT_SMALL_BOLD);
+                btnPayStmt.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+                btnPayStmt.setToolTipText("Kredi Kartı Ekstresini Öde");
+                btnPayStmt.addActionListener(e -> onPayCreditCardStatement(acc));
+                right.add(btnPayStmt);
+            }
 
             ModernButton btnDel = new ModernButton("Sil", ModernButton.Style.GHOST, VectorIcon.Type.TRASH);
             btnDel.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
@@ -350,11 +361,24 @@ public class SettingsDialog extends JDialog {
                 repository.deleteAccount(acc.getId());
                 refreshAccounts();
             });
-            right.add(lBal);
             right.add(btnDel);
 
-            row.add(leftStack, BorderLayout.CENTER);
-            row.add(right, BorderLayout.EAST);
+            GridBagConstraints rg = new GridBagConstraints();
+            rg.gridy = 0;
+            rg.gridx = 0;
+            rg.weightx = 1.0;
+            rg.fill = GridBagConstraints.HORIZONTAL;
+            rg.anchor = GridBagConstraints.WEST;
+            rg.insets = new Insets(0, 0, 0, 8);
+            row.add(leftStack, rg);
+
+            rg.gridx = 1;
+            rg.weightx = 0.0;
+            rg.fill = GridBagConstraints.NONE;
+            rg.anchor = GridBagConstraints.EAST;
+            rg.insets = new Insets(0, 0, 0, 0);
+            row.add(right, rg);
+
             accountsListPanel.add(row);
             accountsListPanel.add(Box.createVerticalStrut(6));
         }
@@ -455,10 +479,13 @@ public class SettingsDialog extends JDialog {
 
         panel.add(topBackupStack, BorderLayout.NORTH);
 
-        backupsListPanel = new JPanel();
-        backupsListPanel.setOpaque(false);
+        backupsListPanel = new ViewportWidthPanel();
         backupsListPanel.setLayout(new BoxLayout(backupsListPanel, BoxLayout.Y_AXIS));
-        JScrollPane scroll = new JScrollPane(backupsListPanel);
+        JScrollPane scroll = new JScrollPane(
+                backupsListPanel,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        );
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
         scroll.setBorder(null);

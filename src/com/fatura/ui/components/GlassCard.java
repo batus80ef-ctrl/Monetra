@@ -27,13 +27,13 @@ public class GlassCard extends JPanel {
     private Timer hoverTimer;
 
     public GlassCard() {
-        this(16);
+        this(20);
     }
 
     public GlassCard(LayoutManager layout) {
         setOpaque(false);
         setLayout(layout);
-        setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
     }
 
     public GlassCard(int padding) {
@@ -127,78 +127,67 @@ public class GlassCard extends JPanel {
 
         boolean light = Theme.isLightMode();
 
-        // 1. Multi-layer soft ambient drop shadow
-        for (int s = 4; s >= 1; s--) {
-            int alpha = light ? (13 - s * 2) : (34 - s * 6);
-            Color sc = light ? new Color(15, 23, 42, Math.max(2, alpha)) : new Color(2, 6, 16, Math.max(4, alpha));
+        // 1. Multi-layer soft ambient drop shadow beneath floating card
+        for (int s = 5; s >= 1; s--) {
+            int alpha = light ? (11 - s * 2) : (32 - s * 5);
+            Color sc = light ? new Color(15, 23, 42, Math.max(2, alpha)) : new Color(2, 4, 12, Math.max(4, alpha));
             g2.setColor(sc);
-            g2.fillRoundRect(cardX - s / 2, cardY + s, cardW + s, cardH + 1, arc + s, arc + s);
+            g2.fillRoundRect(cardX - s / 2, cardY + s + 1, cardW + s, cardH + 1, arc + s, arc + s);
         }
 
-        // 2. Translucent Frosted Glass surface fill (Alpha-blended over diagonal gradient canvas)
+        // 2. Elevated Matte Slate (#111827) in Dark Mode; Pure Frosted White in Light Mode
         RoundRectangle2D cardShape = new RoundRectangle2D.Double(cardX, cardY, cardW, cardH, arc, arc);
         if (customBackground != null) {
-            Color topTint = VisualKit.interpolate(customBackground, Theme.GLASS_TOP, light ? 0.30 : 0.22);
+            Color topTint = VisualKit.interpolate(customBackground, Theme.CARD_BG, light ? 0.28 : 0.24);
             Color botTint = VisualKit.interpolate(customBackground, Theme.GLASS_BOTTOM, light ? 0.14 : 0.34);
-            int aTop = light ? 226 : 196;
-            int aBot = light ? 212 : 218;
+            int aTop = light ? 236 : 228;
+            int aBot = light ? 228 : 238;
             g2.setPaint(new GradientPaint(
                     0, cardY, VisualKit.withAlpha(topTint, aTop),
                     0, cardY + cardH, VisualKit.withAlpha(botTint, aBot)
             ));
         } else {
-            Color glassTop = light ? new Color(255, 255, 255, 218) : new Color(0x16, 0x22, 0x3E, 178);
-            Color glassBot = light ? new Color(248, 250, 252, 194) : new Color(0x0C, 0x14, 0x26, 206);
+            Color glassTop = light ? new Color(255, 255, 255, 245) : new Color(0x11, 0x18, 0x27, 238);
+            Color glassBot = light ? new Color(250, 251, 253, 240) : new Color(0x0E, 0x14, 0x22, 244);
             if (hoverProgress > 0.0) {
-                Color hovTop = light ? new Color(255, 255, 255, 240) : new Color(0x1E, 0x2E, 0x52, 204);
+                Color hovTop = light ? new Color(255, 255, 255, 252) : new Color(0x15, 0x1E, 0x30, 244);
                 glassTop = VisualKit.interpolate(glassTop, hovTop, hoverProgress);
             }
             g2.setPaint(new GradientPaint(0, cardY, glassTop, 0, cardY + cardH, glassBot));
         }
         g2.fill(cardShape);
 
-        // 3. Bottom glowing aura + subtle inner frosted shimmer + crisp 1px top specular highlight
+        // 3. Ultra-subtle bottom ambient tint + faint 1px top-edge highlight
         Shape prevClip = g2.getClip();
         g2.clip(cardShape);
         if (bottomGlowColor != null) {
             g2.setPaint(new GradientPaint(
-                    0, cardY + cardH * 0.48f, VisualKit.withAlpha(bottomGlowColor, 0),
-                    0, cardY + cardH, VisualKit.withAlpha(bottomGlowColor, light ? 28 : 40)
+                    0, cardY + cardH * 0.56f, VisualKit.withAlpha(bottomGlowColor, 0),
+                    0, cardY + cardH, VisualKit.withAlpha(bottomGlowColor, light ? 14 : 18)
             ));
             g2.fillRect(cardX, cardY, cardW, cardH);
         }
 
-        // Upper glass sheen fading softly downward
-        g2.setPaint(new GradientPaint(
-                0, cardY, new Color(255, 255, 255, light ? 140 : 24),
-                0, cardY + 34, new Color(255, 255, 255, 0)
-        ));
-        g2.fillRect(cardX, cardY, cardW, 34);
-
-        // Inner 1px bright top-edge specular hairline
+        // Inner 1px whisper-quiet top specular hairline
         GradientPaint topHairline = new GradientPaint(
-                cardX + 12f, cardY + 1, new Color(255, 255, 255, light ? 140 : 18),
-                cardX + cardW * 0.5f, cardY + 1, new Color(255, 255, 255, light ? 245 : 88)
+                cardX + 12f, cardY + 1, new Color(255, 255, 255, light ? 120 : 8),
+                cardX + cardW * 0.5f, cardY + 1, new Color(255, 255, 255, light ? 220 : 20)
         );
         g2.setPaint(topHairline);
         g2.setStroke(new BasicStroke(1.0f));
         g2.drawLine(cardX + arc / 2, cardY + 1, cardX + cardW - arc / 2, cardY + 1);
         g2.setClip(prevClip);
 
-        // 4. 1px gradient glass border brightening smoothly on hover
+        // 4. Nearly invisible hairline border: Dark rgba(255,255,255,0.06) | Light rgba(15,23,42,0.08)
         if (borderWidth > 0) {
-            Color rimStart = (borderColor != null)
-                    ? VisualKit.withAlpha(borderColor, 220)
-                    : (light ? new Color(255, 255, 255, 235) : new Color(148, 197, 255, 92));
-            Color rimEnd = (borderColor != null)
-                    ? VisualKit.withAlpha(borderColor, 145)
-                    : (light ? new Color(203, 213, 225, 200) : new Color(56, 189, 248, 36));
-            if (hoverProgress > 0.0) {
-                Color hoverGlow = VisualKit.withAlpha(Theme.PRIMARY_BLUE, light ? 185 : 155);
-                rimStart = VisualKit.interpolate(rimStart, hoverGlow, hoverProgress);
-                rimEnd = VisualKit.interpolate(rimEnd, VisualKit.withAlpha(Theme.PRIMARY_BLUE, 95), hoverProgress);
+            Color rimColor = (borderColor != null)
+                    ? VisualKit.withAlpha(borderColor, Math.min(borderColor.getAlpha(), 95))
+                    : (light ? new Color(15, 23, 42, 20) : new Color(255, 255, 255, 15));
+            if (hoverProgress > 0.0 && borderColor == null) {
+                Color hoverRim = light ? new Color(15, 23, 42, 38) : new Color(255, 255, 255, 34);
+                rimColor = VisualKit.interpolate(rimColor, hoverRim, hoverProgress);
             }
-            g2.setPaint(new GradientPaint(cardX, cardY, rimStart, cardX + cardW, cardY + cardH, rimEnd));
+            g2.setColor(rimColor);
             g2.setStroke(new BasicStroke(borderWidth));
             g2.drawRoundRect(cardX, cardY, cardW, cardH, arc, arc);
         }

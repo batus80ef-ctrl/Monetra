@@ -85,9 +85,11 @@ public final class KnapsackBudgetOptimizer {
             double tryAmt = sub.getTryAmount(fx);
             if (tryAmt < 20.0) continue;
             String low = sub.getTitle().toLowerCase(Theme.TR_LOCALE);
-            if (low.contains("aidat") || sub.getCategory() == Category.KIRA) continue;
+            if (low.contains("aidat") || low.contains("kira") || low.contains("konut")
+                    || low.contains("site yönetim") || sub.getCategory() == Category.KIRA) continue;
 
-            int impact = (low.contains("pro") || low.contains("ai") || low.contains("netflix") || low.contains("spotify"))
+            int impact = (low.contains("pro") || low.contains("netflix") || low.contains("spotify")
+                    || low.matches(".*(?<![a-zçğıöşü])ai(?![a-zçğıöşü]).*"))
                     ? 14 : 28;
             items.add(new TrimCandidate(
                     "SUB-" + sub.getId(),

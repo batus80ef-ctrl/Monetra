@@ -1,6 +1,7 @@
 package com.fatura.ui.components;
 
 import com.fatura.model.Category;
+import com.fatura.ui.CategoryStyle;
 import com.fatura.ui.Theme;
 
 import javax.swing.*;
@@ -37,22 +38,22 @@ public class DonutChartPanel extends ModernCard {
     private final JPanel legendPanel;
 
     public DonutChartPanel() {
-        super(18);
+        super(20);
         setCornerRadius(16);
         setHoverEnabled(true);
-        setLayout(new BorderLayout(10, 0));
-        setMinimumSize(new Dimension(0, 290));
+        setLayout(new BorderLayout(12, 0));
+        setMinimumSize(new Dimension(0, 300));
 
-        // Header Title with VectorIcon
+        // Header Title (13px muted Slate card header)
         JPanel titlePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         titlePanel.setOpaque(false);
-        titlePanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        titlePanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
 
-        titlePanel.add(new VectorIcon(VectorIcon.Type.DASHBOARD, 18, Theme.PRIMARY_BLUE));
+        titlePanel.add(new VectorIcon(VectorIcon.Type.DASHBOARD, 16, Theme.PRIMARY_BLUE));
 
         JLabel titleLabel = new JLabel("Kategori Dağılımı");
-        titleLabel.setFont(Theme.FONT_SUBTITLE);
-        titleLabel.setForeground(Theme.TEXT_PRIMARY);
+        titleLabel.setFont(Theme.FONT_HEADER);
+        titleLabel.setForeground(Theme.TEXT_SECONDARY);
         titlePanel.add(titleLabel);
 
         add(titlePanel, BorderLayout.NORTH);
@@ -143,6 +144,14 @@ public class DonutChartPanel extends ModernCard {
         repaint();
     }
 
+    public double getTotalAmount() {
+        return totalAmount;
+    }
+
+    public boolean containsCategory(Category cat) {
+        return cat != null && data.getOrDefault(cat, 0.0) > 0;
+    }
+
     public void setBudgetLimits(Map<Category, Double> limits) {
         this.budgetLimits = (limits != null) ? new EnumMap<>(limits) : new EnumMap<>(Category.class);
         repaint();
@@ -189,9 +198,10 @@ public class DonutChartPanel extends ModernCard {
                     if (cat == getActiveCategory()) {
                         Graphics2D g2 = (Graphics2D) g.create();
                         VisualKit.applyQualityHints(g2);
-                        g2.setColor(VisualKit.withAlpha(cat.getColor(), 26));
+                        Color catCol = CategoryStyle.colorFor(cat);
+                        g2.setColor(VisualKit.withAlpha(catCol, 26));
                         g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
-                        g2.setColor(VisualKit.withAlpha(cat.getColor(), 95));
+                        g2.setColor(VisualKit.withAlpha(catCol, 95));
                         g2.setStroke(new BasicStroke(1.0f));
                         g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 9, 9);
                         g2.dispose();
@@ -220,7 +230,7 @@ public class DonutChartPanel extends ModernCard {
             nameLabel.setForeground(cat == getActiveCategory() ? Theme.TEXT_PRIMARY : Theme.TEXT_PRIMARY);
 
             String amtDisplay = Theme.displayCurrency(amt);
-            Color amtCol = cat == getActiveCategory() ? cat.getColor() : Theme.TEXT_SECONDARY;
+            Color amtCol = cat == getActiveCategory() ? CategoryStyle.colorFor(cat) : Theme.TEXT_SECONDARY;
             if (diffMode && prevMonthData != null) {
                 double prevVal = prevMonthData.getOrDefault(cat, 0.0);
                 double diffVal = amt - prevVal;
@@ -251,7 +261,8 @@ public class DonutChartPanel extends ModernCard {
                     g2.fillRoundRect(0, 0, bw, bh, bh, bh);
 
                     int fillW = Math.max(4, (int) Math.round((pct / 100.0) * bw));
-                    g2.setPaint(new GradientPaint(0, 0, cat.getColor().brighter(), fillW, 0, cat.getColor()));
+                    Color barCol = CategoryStyle.colorFor(cat);
+                    g2.setPaint(new GradientPaint(0, 0, barCol.brighter(), fillW, 0, barCol));
                     g2.fillRoundRect(0, 0, fillW, bh, bh, bh);
                     g2.dispose();
                 }
@@ -312,7 +323,7 @@ public class DonutChartPanel extends ModernCard {
                             JLabel nameLbl = (JLabel) textLine.getComponent(0);
                             JLabel amtLbl = (JLabel) textLine.getComponent(1);
                             nameLbl.setForeground(matches ? Theme.PRIMARY_BLUE : Theme.TEXT_PRIMARY);
-                            amtLbl.setForeground(matches ? active.getColor() : Theme.TEXT_SECONDARY);
+                            amtLbl.setForeground(matches ? CategoryStyle.colorFor(active) : Theme.TEXT_SECONDARY);
                         }
                     }
                 }
@@ -326,22 +337,28 @@ public class DonutChartPanel extends ModernCard {
 
         int w = chartCanvas.getWidth();
         int h = chartCanvas.getHeight();
-
-        int size = Math.min(w, h) - 24;
-        if (size <= 24) {
+        if (w <= 20 || h <= 20) {
             g2.dispose();
             return;
         }
 
+        int size = Math.min(w, h) - 24;
+        if (size <= 44) {
+            g2.dispose();
+            return;
+        }
+
+        float strokeW = 22.0f;
         int cx = w / 2;
         int cy = h / 2;
-        int radius = size / 2;
-        int holeRadius = (int) (radius * 0.61);
+        double ringR = Math.max(24.0, (size - strokeW) / 2.0);
+        int holeRadius = (int) Math.max(18.0, ringR - strokeW * 0.5);
 
         if (totalAmount <= 0) {
             g2.setColor(Theme.CARD_BORDER);
-            g2.setStroke(new BasicStroke(16));
-            g2.drawOval(cx - (radius - 8), cy - (radius - 8), (radius - 8) * 2, (radius - 8) * 2);
+            g2.setStroke(new BasicStroke(strokeW));
+            g2.drawOval((int) Math.round(cx - ringR), (int) Math.round(cy - ringR),
+                    (int) Math.round(ringR * 2), (int) Math.round(ringR * 2));
 
             g2.setColor(Theme.TEXT_MUTED);
             g2.setFont(Theme.FONT_SMALL_BOLD);
@@ -354,98 +371,92 @@ public class DonutChartPanel extends ModernCard {
 
         List<Map.Entry<Category, Double>> sorted = getSortedPositiveEntries();
         Category active = getActiveCategory();
-        double currentAngle = 90.0;
-        Shape innerCircle = new Ellipse2D.Double(cx - holeRadius, cy - holeRadius, holeRadius * 2, holeRadius * 2);
-
-        // 3D Ambient drop shadow ellipse beneath the donut ring
         boolean light = Theme.isLightMode();
-        for (int s = 5; s >= 1; s--) {
-            Shape shadowRing = new Area(new Ellipse2D.Double(cx - radius + 1 - s / 2.0, cy - radius + 3 + s, radius * 2 + s, radius * 2 + s));
-            ((Area) shadowRing).subtract(new Area(new Ellipse2D.Double(cx - holeRadius + 1, cy - holeRadius + 3 + s * 0.5, holeRadius * 2, holeRadius * 2)));
-            g2.setColor(light ? new Color(15, 23, 42, Math.max(3, 12 - s * 2)) : new Color(0, 0, 0, Math.max(8, 34 - s * 5)));
-            g2.fill(shadowRing);
-        }
 
-        // Draw slices with 3D volumetric RadialGradientPaint shading + glowing segment borders
+        // 1. Subtle inner ambient glow inside the ring hole
+        Color innerGlowCol = (active != null) ? CategoryStyle.colorFor(active) : Theme.PRIMARY_BLUE;
+        RadialGradientPaint innerAmbient = new RadialGradientPaint(
+                new Point2D.Float(cx, cy),
+                Math.max(16f, holeRadius + 10f),
+                new float[]{0.0f, 0.72f, 1.0f},
+                new Color[]{
+                        VisualKit.withAlpha(innerGlowCol, light ? 22 : 34),
+                        VisualKit.withAlpha(innerGlowCol, light ? 8 : 12),
+                        VisualKit.withAlpha(innerGlowCol, 0)
+                }
+        );
+        g2.setPaint(innerAmbient);
+        g2.fill(new Ellipse2D.Double(cx - holeRadius - 8, cy - holeRadius - 8,
+                (holeRadius + 8) * 2.0, (holeRadius + 8) * 2.0));
+
+        // 2. Render slim 22px ring onto transparent ARGB buffer so 3px rounded gaps erase cleanly with zero dark borders
+        java.awt.image.BufferedImage ringImg = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        Graphics2D rg = ringImg.createGraphics();
+        VisualKit.applyQualityHints(rg);
+
+        List<Double> boundaryAngles = new ArrayList<>();
+        double currentAngle = 90.0;
         for (Map.Entry<Category, Double> entry : sorted) {
+            boundaryAngles.add(currentAngle);
             double amt = entry.getValue();
             double sweepAngle = (amt / totalAmount) * 360.0;
             Category cat = entry.getKey();
             boolean isActive = (cat == active);
             double animFrac = sliceExpandFactor.getOrDefault(cat, isActive ? 1.0 : 0.0);
 
-            int expand = (int) Math.round(7.0 * animFrac);
-            int rExt = radius + expand;
-            Shape sliceOuter = new Ellipse2D.Double(cx - rExt, cy - rExt, rExt * 2, rExt * 2);
+            double rMid = ringR + (5.0 * animFrac);
+            Color base = CategoryStyle.colorFor(cat);
+            Color highlight = VisualKit.interpolate(base, Color.WHITE, isActive ? 0.30 : 0.14);
 
-            Arc2D.Double arc = new Arc2D.Double(
-                    cx - rExt, cy - rExt,
-                    rExt * 2, rExt * 2,
-                    currentAngle, -sweepAngle,
-                    Arc2D.PIE
-            );
-
-            Area sliceArea = new Area(arc);
-            sliceArea.intersect(new Area(sliceOuter));
-            sliceArea.subtract(new Area(innerCircle));
-
-            // Glow halo on hovered/selected slice
             if (isActive) {
-                g2.setColor(VisualKit.withAlpha(cat.getColor(), light ? 70 : 95));
-                g2.setStroke(new BasicStroke(6.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.draw(sliceArea);
+                rg.setColor(VisualKit.withAlpha(base, light ? 60 : 75));
+                rg.setStroke(new BasicStroke(strokeW + 6.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                if (sorted.size() == 1) {
+                    rg.draw(new Ellipse2D.Double(cx - rMid, cy - rMid, rMid * 2.0, rMid * 2.0));
+                } else {
+                    rg.draw(new Arc2D.Double(cx - rMid, cy - rMid, rMid * 2.0, rMid * 2.0, currentAngle, -sweepAngle, Arc2D.OPEN));
+                }
             }
 
-            // 3D Volumetric inner-to-mid-to-outer radial shading (ridge highlight + beveled rim)
-            Color base = cat.getColor();
-            Color ridgeTone = VisualKit.interpolate(base, Color.WHITE, isActive ? 0.34 : 0.22);
-            Color innerBevel = VisualKit.interpolate(base, Color.BLACK, 0.16);
-            Color outerBevel = VisualKit.interpolate(base, Color.BLACK, 0.28);
-
-            float innerStop = Math.max(0.15f, Math.min(0.75f, (float) holeRadius / Math.max(1f, rExt)));
-            float ridgeStop = Math.min(0.88f, innerStop + (1.0f - innerStop) * 0.42f);
-            RadialGradientPaint sliceGrad = new RadialGradientPaint(
-                    new Point2D.Float(cx, cy),
-                    Math.max(10f, rExt),
-                    new float[]{0.0f, innerStop, ridgeStop, 0.88f, 1.0f},
-                    new Color[]{innerBevel, innerBevel, ridgeTone, base, outerBevel}
-            );
-            g2.setPaint(sliceGrad);
-            g2.fill(sliceArea);
-
-            // Subtle glowing inner highlight edge + crisp segment separator
-            Shape prevClip = g2.getClip();
-            g2.setClip(sliceArea);
-            g2.setColor(new Color(255, 255, 255, isActive ? 110 : 52));
-            g2.setStroke(new BasicStroke(2.0f));
-            g2.draw(sliceArea);
-            g2.setClip(prevClip);
-
-            if (sorted.size() > 1) {
-                g2.setColor(Theme.CARD_BG);
-                g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.draw(sliceArea);
-            }
-
-            // Illuminated edge accent on active slice
-            if (isActive) {
-                g2.setColor(VisualKit.interpolate(base, Color.WHITE, 0.55));
-                g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2.draw(sliceArea);
+            rg.setPaint(new GradientPaint(
+                    (float) (cx - rMid), (float) (cy - rMid), highlight,
+                    (float) (cx + rMid), (float) (cy + rMid), base
+            ));
+            rg.setStroke(new BasicStroke(strokeW, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+            if (sorted.size() == 1) {
+                rg.draw(new Ellipse2D.Double(cx - rMid, cy - rMid, rMid * 2.0, rMid * 2.0));
+            } else {
+                rg.draw(new Arc2D.Double(cx - rMid, cy - rMid, rMid * 2.0, rMid * 2.0, currentAngle, -sweepAngle, Arc2D.OPEN));
             }
 
             currentAngle -= sweepAngle;
         }
 
-        // Illuminated frosted glass center hole + subtle glowing inner rim
-        g2.setPaint(new GradientPaint(0, cy - holeRadius, Theme.GLASS_TOP, 0, cy + holeRadius, Theme.GLASS_BOTTOM));
-        g2.fill(innerCircle);
+        // Smooth 3px rounded gaps between adjacent slices (zero harsh black outline!)
+        if (sorted.size() > 1) {
+            rg.setComposite(AlphaComposite.Clear);
+            rg.setStroke(new BasicStroke(3.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            double rIn = Math.max(4.0, ringR - strokeW * 0.5 - 2.0);
+            double rOut = ringR + strokeW * 0.5 + 8.0;
+            for (double deg : boundaryAngles) {
+                double rad = Math.toRadians(deg);
+                double cos = Math.cos(rad);
+                double sin = -Math.sin(rad);
+                rg.draw(new java.awt.geom.Line2D.Double(
+                        cx + rIn * cos, cy + rIn * sin,
+                        cx + rOut * cos, cy + rOut * sin
+                ));
+            }
+        }
+        rg.dispose();
 
-        g2.setColor(active != null ? VisualKit.withAlpha(active.getColor(), 200) : VisualKit.withAlpha(Theme.PRIMARY_BLUE, light ? 95 : 115));
-        g2.setStroke(new BasicStroke(1.5f));
-        g2.draw(innerCircle);
+        // Draw subtle ambient drop shadow beneath ring + composite crisp slim ring
+        g2.setColor(light ? new Color(15, 23, 42, 16) : new Color(0, 0, 0, 48));
+        g2.setStroke(new BasicStroke(strokeW));
+        g2.draw(new Ellipse2D.Double(cx - ringR, cy - ringR + 3, ringR * 2.0, ringR * 2.0));
+        g2.drawImage(ringImg, 0, 0, null);
 
-        // Center content: Category icon + name + amount + % OR Total
+        // Minimalist center readout: Category icon + name + amount + % OR Total
         if (active != null) {
             double hAmt = data.getOrDefault(active, 0.0);
             double hPct = (totalAmount > 0) ? (hAmt / totalAmount) * 100.0 : 0.0;
@@ -454,7 +465,7 @@ public class DonutChartPanel extends ModernCard {
             VectorIcons.paintCategoryBadge(g2, active, cx - badgeSize / 2, cy - badgeSize - 10, badgeSize);
 
             g2.setFont(Theme.FONT_SMALL_BOLD);
-            g2.setColor(active.getColor());
+            g2.setColor(CategoryStyle.colorFor(active));
             FontMetrics fmTitle = g2.getFontMetrics();
             String cTitle = active.getDisplayName();
             g2.drawString(cTitle, cx - fmTitle.stringWidth(cTitle) / 2, cy + 4);
@@ -532,11 +543,11 @@ public class DonutChartPanel extends ModernCard {
         g2.setColor(VisualKit.withAlpha(Theme.POPUP_BG, 246));
         g2.fillRoundRect(tipX, tipY, tipW, tipH, 11, 11);
 
-        g2.setColor(cat.getColor());
-        g2.setStroke(new BasicStroke(1.2f));
+        g2.setColor(Theme.POPUP_BORDER);
+        g2.setStroke(new BasicStroke(1.0f));
         g2.drawRoundRect(tipX, tipY, tipW, tipH, 11, 11);
 
-        g2.setColor(cat.getColor());
+        g2.setColor(CategoryStyle.colorFor(cat));
         g2.drawString(line1, tipX + 12, tipY + 16);
 
         g2.setColor(Theme.TEXT_PRIMARY);
@@ -559,11 +570,10 @@ public class DonutChartPanel extends ModernCard {
         int cx = w / 2;
         int cy = h / 2;
         int size = Math.min(w, h) - 24;
-        int radius = size / 2;
-        int holeRadius = (int) (radius * 0.61);
-
+        double strokeW = 22.0;
+        double ringR = Math.max(24.0, (size - strokeW) / 2.0);
         double dist = p.distance(cx, cy);
-        if (dist < holeRadius || dist > radius + 10) {
+        if (dist < (ringR - strokeW * 0.5 - 6) || dist > (ringR + strokeW * 0.5 + 10)) {
             return null;
         }
 

@@ -6,6 +6,7 @@ import com.fatura.model.TurkishNlpParser;
 import com.fatura.model.WalletAccount;
 import com.fatura.storage.CsvRepository;
 import com.fatura.storage.ExchangeRateService;
+import com.fatura.ui.CategoryStyle;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
@@ -298,7 +299,7 @@ public class SpotlightDialog extends JDialog {
         nlpChipPanel.add(lblLive);
 
         // Category chip (click to cycle)
-        nlpChipPanel.add(createEditableChip("Kategori: " + cmd.category.getDisplayName(), cmd.category.getColor(), () -> {
+        nlpChipPanel.add(createEditableChip("Kategori: " + cmd.category.getDisplayName(), CategoryStyle.colorFor(cmd.category), () -> {
             Category[] vals = Category.values();
             cmd.category = vals[(cmd.category.ordinal() + 1) % vals.length];
             cmd.title = cmd.category == Category.KIRA ? "Konut Kirası" : cmd.category.getDisplayName() + " Faturası";

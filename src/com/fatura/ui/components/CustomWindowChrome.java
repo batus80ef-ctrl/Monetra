@@ -140,172 +140,229 @@ public class CustomWindowChrome extends JPanel {
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         add(lblTitle, BorderLayout.CENTER);
 
-        // Right: F11 Demo + Mini-HUD + Theme Switcher + Privacy Eye + Bell + Spotlight + Avatar
-        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 6));
+        // Right: Search Pill + Unified Compact Utility Pill Group (F11 Demo, HUD, Theme, Stealth Eye, Bell) + Avatar
+        JPanel rightBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 6));
         rightBox.setOpaque(false);
-        rightBox.setPreferredSize(new Dimension(500, HEIGHT));
+        rightBox.setPreferredSize(new Dimension(380, HEIGHT));
 
-        // -1. Live Presentation / F11 Demo Mode Pill
-        demoPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+        // 1. Minimalist Spotlight Command Pill (Ctrl+K)
+        JPanel spotlightPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 3)) {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                Color bg = demoActive ? VisualKit.withAlpha(Theme.ACCENT_PURPLE, 48)
-                        : (demoHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
-                Color bd = demoActive ? Theme.ACCENT_PURPLE : (demoHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
-                g2.setColor(bg);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(bd);
+                VisualKit.applyQualityHints(g2);
+                g2.setColor(spotlightHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                g2.setColor(spotlightHovered ? VisualKit.withAlpha(Theme.PRIMARY_BLUE, 95) : Theme.GLASS_BORDER);
                 g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        spotlightPill.setOpaque(false);
+        spotlightPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        spotlightPill.setToolTipText("Komut Paleti & Hızlı Giriş (Ctrl+K)");
+        spotlightPill.add(new VectorIcon(VectorIcon.Type.SEARCH, 12, Theme.TEXT_SECONDARY));
+
+        JLabel lblCmd = new JLabel("Ctrl+K");
+        lblCmd.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 11));
+        lblCmd.setForeground(Theme.TEXT_MUTED);
+        spotlightPill.add(lblCmd);
+
+        spotlightPill.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { spotlightHovered = true; spotlightPill.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { spotlightHovered = false; spotlightPill.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) {
+                if (onSpotlightRequested != null) onSpotlightRequested.run();
+            }
+        });
+        rightBox.add(spotlightPill);
+
+        // 2. Unified Compact Utility Pill Group (Icon-only buttons with hover tooltips)
+        JPanel utilityGroup = new JPanel(new FlowLayout(FlowLayout.CENTER, 2, 2)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
+                g2.setColor(Theme.CHROME_PILL_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 13, 13);
+                g2.setColor(Theme.GLASS_BORDER);
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 13, 13);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        utilityGroup.setOpaque(false);
+
+        // 2a. F11 Demo Mode icon button
+        demoPill = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                VisualKit.applyQualityHints(g2);
+                if (demoActive) {
+                    g2.setColor(VisualKit.withAlpha(Theme.ACCENT_PURPLE, 42));
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                } else if (demoHovered) {
+                    g2.setColor(Theme.POPUP_HOVER);
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                }
                 g2.dispose();
                 super.paintComponent(g);
             }
         };
         demoPill.setOpaque(false);
+        demoPill.setPreferredSize(new Dimension(26, 22));
         demoPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        demoPill.setToolTipText("12 Aylık Sunum / Demo Modu (F11)");
-        lblDemoPill = new JLabel("F11 Demo");
-        lblDemoPill.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
-        lblDemoPill.setForeground(Theme.ACCENT_PURPLE);
-        demoPill.add(lblDemoPill);
+        demoPill.setToolTipText("F11 Demo & Telemetri Modu (F11)");
+        JComponent demoIcon = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.translate((getWidth() - 13) / 2, (getHeight() - 13) / 2);
+                Color c = demoActive ? Theme.ACCENT_GREEN : (demoHovered ? Theme.ACCENT_PURPLE : Theme.TEXT_SECONDARY);
+                VectorIcons.paintIcon(g2, VectorIcon.Type.ANALYTICS, 13, 13, c);
+                g2.dispose();
+            }
+        };
+        demoPill.add(demoIcon, BorderLayout.CENTER);
         demoPill.addMouseListener(new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) { demoHovered = true; demoPill.repaint(); }
             @Override public void mouseExited(MouseEvent e) { demoHovered = false; demoPill.repaint(); }
             @Override public void mouseClicked(MouseEvent e) { if (onDemoToggled != null) onDemoToggled.run(); }
         });
-        rightBox.add(demoPill);
+        utilityGroup.add(demoPill);
 
-        // 0. Floating Mini-HUD Pill
-        JPanel hudPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+        // 2b. Mini-HUD icon button
+        JPanel hudBtn = new JPanel(new BorderLayout()) {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(hudHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(hudHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.dispose();
+                if (hudHovered) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    g2.setColor(Theme.POPUP_HOVER);
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                    g2.dispose();
+                }
                 super.paintComponent(g);
             }
         };
-        hudPill.setOpaque(false);
-        hudPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        hudPill.setToolTipText("Mini-HUD Yüzen Masaüstü Özeti (Ctrl+M)");
-        JLabel lblHud = new JLabel("HUD");
-        lblHud.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
-        lblHud.setForeground(Theme.PRIMARY_BLUE);
-        hudPill.add(lblHud);
-        hudPill.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { hudHovered = true; hudPill.repaint(); }
-            @Override public void mouseExited(MouseEvent e) { hudHovered = false; hudPill.repaint(); }
+        hudBtn.setOpaque(false);
+        hudBtn.setPreferredSize(new Dimension(26, 22));
+        hudBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        hudBtn.setToolTipText("Mini-HUD Yüzen Masaüstü Özeti (Ctrl+M)");
+        JComponent hudIcon = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.translate((getWidth() - 13) / 2, (getHeight() - 13) / 2);
+                VectorIcons.paintIcon(g2, VectorIcon.Type.DASHBOARD, 13, 13, hudHovered ? Theme.PRIMARY_BLUE : Theme.TEXT_SECONDARY);
+                g2.dispose();
+            }
+        };
+        hudBtn.add(hudIcon, BorderLayout.CENTER);
+        hudBtn.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { hudHovered = true; hudBtn.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { hudHovered = false; hudBtn.repaint(); }
             @Override public void mouseClicked(MouseEvent e) { if (onHudToggled != null) onHudToggled.run(); }
         });
-        rightBox.add(hudPill);
+        utilityGroup.add(hudBtn);
 
-        // 1. Light/Dark Theme Switcher Pill
-        JPanel themePill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+        // 2c. Theme Toggle icon button
+        JPanel themeBtn = new JPanel(new BorderLayout()) {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(themeHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(themeHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.dispose();
+                if (themeHovered) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    g2.setColor(Theme.POPUP_HOVER);
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                    g2.dispose();
+                }
                 super.paintComponent(g);
             }
         };
-        themePill.setOpaque(false);
-        themePill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        themePill.setToolTipText(Theme.isLightMode() ? "Koyu Temaya Geç (Dark Mode)" : "Açık Temaya Geç (Light Mode)");
+        themeBtn.setOpaque(false);
+        themeBtn.setPreferredSize(new Dimension(26, 22));
+        themeBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        themeBtn.setToolTipText(Theme.isLightMode() ? "Koyu Temaya Geç (Ctrl+L)" : "Açık Temaya Geç (Ctrl+L)");
         JComponent themeIcon = new JComponent() {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
+                g2.translate((getWidth() - 13) / 2, (getHeight() - 13) / 2);
                 VectorIcon.Type iconType = Theme.isLightMode() ? VectorIcon.Type.MOON : VectorIcon.Type.SUN;
                 Color c = Theme.isLightMode() ? Theme.PRIMARY_BLUE : Theme.ACCENT_WARNING;
                 VectorIcons.paintIcon(g2, iconType, 13, 13, c);
                 g2.dispose();
             }
         };
-        themeIcon.setPreferredSize(new Dimension(13, 13));
-        JLabel lblThemeMode = new JLabel(Theme.isLightMode() ? "Açık" : "Koyu");
-        lblThemeMode.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
-        lblThemeMode.setForeground(Theme.TEXT_SECONDARY);
-        themePill.add(themeIcon);
-        themePill.add(lblThemeMode);
-        themePill.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { themeHovered = true; themePill.repaint(); }
-            @Override public void mouseExited(MouseEvent e) { themeHovered = false; themePill.repaint(); }
-            @Override public void mouseClicked(MouseEvent e) {
-                if (onThemeToggled != null) onThemeToggled.run();
-            }
+        themeBtn.add(themeIcon, BorderLayout.CENTER);
+        themeBtn.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { themeHovered = true; themeBtn.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { themeHovered = false; themeBtn.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) { if (onThemeToggled != null) onThemeToggled.run(); }
         });
-        rightBox.add(themePill);
+        utilityGroup.add(themeBtn);
 
-        // 2. Privacy Eye Pill (Ctrl+H)
-        privacyPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 3)) {
+        // 2d. Stealth Eye icon button (Ctrl+H)
+        privacyPill = new JPanel(new BorderLayout()) {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                boolean priv = Theme.isPrivacyMode();
-                g2.setColor(priv ? VisualKit.withAlpha(Theme.ACCENT_WARNING, 40)
-                        : (privacyHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG));
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(priv ? Theme.ACCENT_WARNING : (privacyHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER));
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
+                VisualKit.applyQualityHints(g2);
+                if (Theme.isPrivacyMode()) {
+                    g2.setColor(VisualKit.withAlpha(Theme.ACCENT_WARNING, 42));
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                } else if (privacyHovered) {
+                    g2.setColor(Theme.POPUP_HOVER);
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                }
                 g2.dispose();
                 super.paintComponent(g);
             }
         };
         privacyPill.setOpaque(false);
+        privacyPill.setPreferredSize(new Dimension(26, 22));
         privacyPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        privacyPill.setToolTipText("Omuz Arkası Gizlilik Modu (Ctrl+H)");
+        privacyPill.setToolTipText("Gizlilik Modu (Tutarları Maskele • Ctrl+H)");
         privacyEyeIcon = new JComponent() {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
+                g2.translate((getWidth() - 14) / 2, (getHeight() - 14) / 2);
                 VectorIcon.Type t = Theme.isPrivacyMode() ? VectorIcon.Type.EYE_OFF : VectorIcon.Type.EYE;
-                Color c = Theme.isPrivacyMode() ? Theme.ACCENT_WARNING : Theme.TEXT_SECONDARY;
+                Color c = Theme.isPrivacyMode() ? Theme.ACCENT_WARNING : (privacyHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
                 VectorIcons.paintIcon(g2, t, 14, 14, c);
                 g2.dispose();
             }
         };
-        privacyEyeIcon.setPreferredSize(new Dimension(14, 14));
-        privacyPill.add(privacyEyeIcon);
+        privacyPill.add(privacyEyeIcon, BorderLayout.CENTER);
         privacyPill.addMouseListener(new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) { privacyHovered = true; privacyPill.repaint(); }
             @Override public void mouseExited(MouseEvent e) { privacyHovered = false; privacyPill.repaint(); }
-            @Override public void mouseClicked(MouseEvent e) {
-                if (onPrivacyToggled != null) onPrivacyToggled.run();
-            }
+            @Override public void mouseClicked(MouseEvent e) { if (onPrivacyToggled != null) onPrivacyToggled.run(); }
         });
-        rightBox.add(privacyPill);
+        utilityGroup.add(privacyPill);
 
-        // 3. Notification Bell Pill
-        bellPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 3)) {
+        // 2e. Notification Bell icon button
+        bellPill = new JPanel(new BorderLayout()) {
             @Override
             protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(bellHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(bellHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.dispose();
+                if (bellHovered) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    VisualKit.applyQualityHints(g2);
+                    g2.setColor(Theme.POPUP_HOVER);
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), 9, 9);
+                    g2.dispose();
+                }
                 super.paintComponent(g);
             }
         };
         bellPill.setOpaque(false);
+        bellPill.setPreferredSize(new Dimension(26, 22));
         bellPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         bellPill.setToolTipText("Bildirimler ve Akıllı Uyarılar");
         bellIconComp = new JComponent() {
@@ -313,70 +370,26 @@ public class CustomWindowChrome extends JPanel {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 VisualKit.applyQualityHints(g2);
-                VectorIcons.paintIcon(g2, VectorIcon.Type.BELL, 14, 14, Theme.TEXT_SECONDARY);
+                int ox = (getWidth() - 14) / 2;
+                int oy = (getHeight() - 14) / 2;
+                g2.translate(ox, oy);
+                VectorIcons.paintIcon(g2, VectorIcon.Type.BELL, 14, 14, bellHovered ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
                 if (alertBadgeCount > 0) {
                     g2.setColor(Theme.ACCENT_DANGER);
-                    g2.fillOval(9, 0, 6, 6);
+                    g2.fillOval(9, 0, 5, 5);
                 }
                 g2.dispose();
             }
         };
-        bellIconComp.setPreferredSize(new Dimension(15, 14));
-        bellPill.add(bellIconComp);
+        bellPill.add(bellIconComp, BorderLayout.CENTER);
         bellPill.addMouseListener(new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) { bellHovered = true; bellPill.repaint(); }
             @Override public void mouseExited(MouseEvent e) { bellHovered = false; bellPill.repaint(); }
-            @Override public void mouseClicked(MouseEvent e) {
-                if (onBellClicked != null) onBellClicked.run();
-            }
+            @Override public void mouseClicked(MouseEvent e) { if (onBellClicked != null) onBellClicked.run(); }
         });
-        rightBox.add(bellPill);
+        utilityGroup.add(bellPill);
 
-        // 4. Spotlight Pill
-        JPanel spotlightPill = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 3)) {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Theme.setupAntiAliasing(g);
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(spotlightHovered ? Theme.POPUP_HOVER : Theme.CHROME_PILL_BG);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.setColor(spotlightHovered ? Theme.PRIMARY_BLUE : Theme.POPUP_BORDER);
-                g2.setStroke(new BasicStroke(1.0f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-                g2.dispose();
-                super.paintComponent(g);
-            }
-        };
-        spotlightPill.setOpaque(false);
-        spotlightPill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        spotlightPill.add(new VectorIcon(VectorIcon.Type.SEARCH, 12, Theme.TEXT_SECONDARY));
-
-        JLabel lblCmd = new JLabel("Hızlı Ara  Ctrl+K");
-        lblCmd.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
-        lblCmd.setForeground(Theme.TEXT_SECONDARY);
-        spotlightPill.add(lblCmd);
-
-        spotlightPill.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                spotlightHovered = true;
-                spotlightPill.repaint();
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                spotlightHovered = false;
-                spotlightPill.repaint();
-            }
-
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (onSpotlightRequested != null) {
-                    onSpotlightRequested.run();
-                }
-            }
-        });
-        rightBox.add(spotlightPill);
+        rightBox.add(utilityGroup);
 
         // 5. Crisp User Profile Avatar Pill
         JComponent avatarBadge = new JComponent() {

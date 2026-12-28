@@ -26,8 +26,15 @@ public class TestRunner {
         assertTrue("%57,8".equals(pctFmt), "Percent format mismatch: " + pctFmt);
         System.out.println("1. Turkce Sayi Bicimi (tr-TR): OK (" + curFmt + " | " + pctFmt + ")");
 
-        // 2. Root repository backward compatibility + backup verification
-        CsvRepository rootRepo = new CsvRepository();
+        // 2. Root repository backward compatibility + backup verification (isolated fallback if user PIN-locked data/)
+        CsvRepository probeRepo = new CsvRepository();
+        File tempRootFallback = null;
+        if (probeRepo.isVaultLocked() || probeRepo.getBills().size() < 11) {
+            tempRootFallback = Files.createTempDirectory("monetra_test_root_").toFile();
+            System.setProperty("monetra.dataDir", tempRootFallback.getAbsolutePath());
+            probeRepo = new CsvRepository();
+        }
+        CsvRepository rootRepo = probeRepo;
         SmartAnalyzer analyzer = new SmartAnalyzer(rootRepo);
         YearMonth latest = analyzer.getCurrentYearMonth();
         double monthTotal = analyzer.getSpendingForPeriod(latest);
@@ -41,13 +48,32 @@ public class TestRunner {
                 + ", Toplam Projeksiyon=" + Theme.formatCurrency(proj.projectedTotal));
         assertTrue(proj.projectedTotal < monthTotal * 1.5, "Projection must NOT inflate rent by 2.5x!");
 
-        // 4. Financial Health Score + 3-bullet summary
+        // 4. Financial Health Score + 3-bullet summary (40% savings + 30% budget + 20% payment + 10% volatility)
         SmartAnalyzer.HealthSummary health = analyzer.evaluateFinancialHealth(latest);
         System.out.println("4. Finansal Saglik Skoru: " + health.score + "/100 (" + health.label + ")");
         for (String b : health.bullets) {
             System.out.println("   - " + b);
         }
         assertTrue(health.bullets.size() == 3, "Health summary must have 3 bullets");
+        assertTrue(health.score >= 70 && ("İyi".equals(health.label) || "Mükemmel".equals(health.label)),
+                "Positive surplus (+46.1% savings) must yield >=70 health score, got: " + health.score + " (" + health.label + ")");
+        double expectedRunway = analyzer.getTotalBankAndCashBalance() / monthTotal;
+        assertTrue(Math.abs(analyzer.getFinancialRunwayMonths(latest) - expectedRunway) < 0.05,
+                "Runway months mismatch: got " + analyzer.getFinancialRunwayMonths(latest) + ", expected " + expectedRunway);
+        for (Category c : Category.values()) {
+            assertTrue(com.fatura.ui.CategoryStyle.colorFor(c).equals(c.getColor()),
+                    "CategoryStyle mismatch for " + c);
+        }
+        com.fatura.model.TurkishNlpParser.ParsedCommand nlpPaid =
+                com.fatura.model.TurkishNlpParser.parse("doğalgaz 1450 ödendi", LocalDate.of(2026, 11, 15));
+        assertTrue(nlpPaid.isValidQuickEntry() && nlpPaid.category == Category.DOGALGAZ
+                && Math.abs(nlpPaid.amount - 1450.0) < 0.01 && Bill.STATUS_PAID.equals(nlpPaid.status),
+                "TurkishNlpParser failed on 'doğalgaz 1450 ödendi'");
+        com.fatura.model.TurkishNlpParser.ParsedCommand nlpSu =
+                com.fatura.model.TurkishNlpParser.parse("su 420", LocalDate.of(2026, 11, 15));
+        assertTrue(nlpSu.isValidQuickEntry() && nlpSu.category == Category.SU
+                && Math.abs(nlpSu.amount - 420.0) < 0.01 && Bill.STATUS_PENDING.equals(nlpSu.status),
+                "TurkishNlpParser failed on 'su 420'");
 
         // 5. Budget statuses: fixed costs <= 100% must be NORMAL, sorted by percentage descending
         List<CategoryBudgetStatus> statuses = analyzer.getCategoryBudgetStatusesForPeriod(latest);
@@ -103,14 +129,14 @@ public class TestRunner {
                     + ", Toplam=" + Theme.formatCurrency(nextProj.projectedTotal));
             assertTrue(nextProj.estimatedRemaining > 0, "Expected 3-month moving average for missing active categories in " + nextMonth);
 
-            // Trigger 7 startups to verify backup pruning <= 5 per type
-            for (int i = 0; i < 6; i++) {
+            // Trigger 12 startups to verify backup pruning <= 10 per type
+            for (int i = 0; i < 12; i++) {
                 Thread.sleep(5);
                 new CsvRepository(tempDir);
             }
             File[] billBackups = new File(tempDir, "backups").listFiles((d, name) -> name.startsWith("faturalar_"));
-            System.out.println("9. Yedekleme Rotasyonu Kontrolu: " + (billBackups != null ? billBackups.length : 0) + " yedek (max 5)");
-            assertTrue(billBackups != null && billBackups.length <= 5, "Backups should be pruned to max 5");
+            System.out.println("9. Yedekleme Rotasyonu Kontrolu: " + (billBackups != null ? billBackups.length : 0) + " yedek (max 10)");
+            assertTrue(billBackups != null && billBackups.length <= 10, "Backups should be pruned to max 10");
         } finally {
             deleteRecursive(tempDir);
         }
@@ -369,6 +395,9 @@ public class TestRunner {
                     "Silent 15% price hike detector must catch FiberNet Pro creep");
             assertTrue(silentIns.stream().anyMatch(i -> i.getTitle().contains("Zombi & Tekrarlayan Abonelik")),
                     "Zombie/recurring subscription detector must surface audit insight");
+            assertTrue(silentIns.stream().noneMatch(i -> i.getTitle().contains("Zombi & Tekrarlayan Abonelik")
+                    && (i.getMessage().contains("Aidatı") || i.getMessage().contains("Konut Kirası"))),
+                    "Fixed housing obligations (Kira / Site Yönetim Aidatı) must never appear in Zombie subscription suggestions");
 
             // Debt Payoff Optimizer (Avalanche vs Snowball)
             java.util.List<com.fatura.analytics.DebtPayoffOptimizer.DebtItem> sampleDebts = java.util.Arrays.asList(
@@ -390,6 +419,9 @@ public class TestRunner {
             String rawEncryptedBills = new String(Files.readAllBytes(new File(undoDir, "faturalar.csv").toPath()), java.nio.charset.StandardCharsets.UTF_8);
             assertTrue(com.fatura.storage.VaultCrypto.isEncryptedPayload(rawEncryptedBills),
                     "faturalar.csv on disk must be AES-256 encrypted when PIN vault is enabled");
+            File vaultBundle = new File(undoDir, "monetra.vault");
+            assertTrue(vaultBundle.exists() && vaultBundle.length() > 64,
+                    "monetra.vault bundle must be created atomically when PIN vault is active");
             com.fatura.storage.VaultCrypto.lockSession();
             uRepo.reloadAllData();
             assertTrue(uRepo.getBills().isEmpty(), "Locked encrypted vault must expose zero decrypted bills");
@@ -400,6 +432,7 @@ public class TestRunner {
             uRepo.getConfig().setPin(null);
             com.fatura.storage.VaultCrypto.lockSession();
             uRepo.persistAllDataFiles();
+            assertTrue(!vaultBundle.exists(), "monetra.vault must be removed cleanly when PIN vault is turned off");
 
             // SankeyFlowPanel offscreen Graphics2D render check
             com.fatura.ui.components.SankeyFlowPanel sankeyCheck = new com.fatura.ui.components.SankeyFlowPanel(uAnalyzer);
@@ -535,6 +568,97 @@ public class TestRunner {
                     "TelemetryRegistry must track Big-O complexities for all 6 active engines");
 
             System.out.println("10i. 0/1 Knapsack DP O(N*W), Nakit Darbogaz Radari O(B+D) & 6-Motor Telemetri: OK");
+
+            // 10j. Hybrid Web+Desktop HTTP REST Server & Static Web Bundle Verification
+            com.fatura.server.MonetraHttpServer testSrv = new com.fatura.server.MonetraHttpServer(uRepo, 18765);
+            testSrv.start();
+            try {
+                String baseUrl = "http://127.0.0.1:18765";
+                String healthJson = httpRequest("GET", baseUrl + "/api/health", null);
+                assertTrue(healthJson.contains("\"unlocked\"") && healthJson.contains("\"fx\""),
+                        "/api/health must return valid JSON");
+
+                String dashJson = httpRequest("GET", baseUrl + "/api/dashboard?period=2026-11", null);
+                assertTrue(dashJson.contains("\"kpis\"") && dashJson.contains("\"donut\"") && dashJson.contains("\"trend\""),
+                        "/api/dashboard must return KPIs, donut & trend");
+
+                String invJson = httpRequest("GET", baseUrl + "/api/invoices?period=2026-11", null);
+                assertTrue(invJson.contains("\"bills\"") && invJson.contains("\"subscriptions\""),
+                        "/api/invoices must return bills & subscriptions");
+
+                String analJson = httpRequest("GET", baseUrl + "/api/analytics?period=2026-11", null);
+                assertTrue(analJson.contains("\"health\"") && analJson.contains("\"sankey\"")
+                        && analJson.contains("\"monteCarlo\"") && analJson.contains("\"knapsack\"")
+                        && analJson.contains("\"bottleneck\""),
+                        "/api/analytics must return complete analytical engine payloads");
+
+                String budJson = httpRequest("GET", baseUrl + "/api/budgets?period=2026-11", null);
+                assertTrue(budJson.contains("\"items\"") && budJson.contains("\"totalBudget\""),
+                        "/api/budgets must return items & totalBudget");
+
+                String rulesJson = httpRequest("GET", baseUrl + "/api/rules", null);
+                assertTrue(rulesJson.contains("\"rules\"") && rulesJson.contains("\"goals\""),
+                        "/api/rules must return rules & goals");
+
+                String setJson = httpRequest("GET", baseUrl + "/api/settings", null);
+                assertTrue(setJson.contains("\"accounts\"") && setJson.contains("\"backups\"") && setJson.contains("\"themeMode\"")
+                        && setJson.contains("\"integrity\""),
+                        "/api/settings must return accounts, backups, themeMode & integrity");
+
+                // Stage 2: StorageEngine, RFC-4180 multi-line CsvCodec & Formula Sanitization, DataIntegrityAuditor, Backup Preview & /api/settings/audit
+                String rfcRaw = "ID;Kategori;Aciklama\r\n"
+                        + "F1;Elektrik;\"Satir 1\nSatir 2; \"\"Alinti\"\"\"\r\n";
+                java.util.List<String[]> parsedRecords = com.fatura.model.CsvCodec.parseRecords(rfcRaw, ';');
+                assertTrue(parsedRecords.size() == 2 && "Satir 1\nSatir 2; \"Alinti\"".equals(parsedRecords.get(1)[2]),
+                        "CsvCodec.parseRecords must preserve multi-line quoted fields and escaped quotes");
+                assertTrue("'=SUM(A1)".equals(com.fatura.model.CsvCodec.sanitizeFormulaCell("=SUM(A1)")),
+                        "CsvCodec.sanitizeFormulaCell must neutralize Excel formula injection");
+
+                com.fatura.storage.DataIntegrityAuditor.AuditReport auditRep = com.fatura.storage.DataIntegrityAuditor.audit(uRepo);
+                assertTrue(auditRep.healthy && auditRep.errorCount == 0
+                        && auditRep.badgeText.contains("Bütünlük Doğrulandı"),
+                        "DataIntegrityAuditor must report healthy workspace with 0 errors");
+
+                uRepo.createBackupSnapshotNow("stage2");
+                java.util.List<File> bkFiles = uRepo.listBillBackupFiles();
+                assertTrue(!bkFiles.isEmpty(), "createBackupSnapshotNow must create a bill backup snapshot");
+                String previewJson = httpRequest("GET", baseUrl + "/api/settings/backups/preview?fileName="
+                        + java.net.URLEncoder.encode(bkFiles.get(0).getName(), "UTF-8"), null);
+                assertTrue(previewJson.contains("\"billCount\"") && previewJson.contains("\"sampleRows\""),
+                        "/api/settings/backups/preview must return snapshot preview");
+
+                String auditJson = httpRequest("POST", baseUrl + "/api/settings/audit", "{}");
+                assertTrue(auditJson.contains("\"healthy\":true") && auditJson.contains("\"errorCount\":0"),
+                        "POST /api/settings/audit must return healthy=true and errorCount=0");
+
+                // v9.0: Heartbeat ping, Telemetry Drawer API & 12-Month Seasonal Sample Generator (Ara 2025 - Kas 2026)
+                String pingJson = httpRequest("GET", baseUrl + "/api/ping", null);
+                assertTrue(pingJson.contains("\"pong\":true"), "/api/ping must return pong=true");
+
+                String telJson = httpRequest("GET", baseUrl + "/api/telemetry?period=2026-11", null);
+                assertTrue(telJson.contains("\"knapsackMatrix\"") && telJson.contains("\"monteCarlo\"")
+                        && telJson.contains("\"zScores\"") && telJson.contains("\"storage\""),
+                        "/api/telemetry must return knapsackMatrix, monteCarlo, zScores & storage telemetry");
+
+                String sampleLoadJson = httpRequest("POST", baseUrl + "/api/settings/load-samples", "{}");
+                assertTrue(sampleLoadJson.contains("\"loaded\":true"), "POST /api/settings/load-samples must succeed");
+                String dash12Json = httpRequest("GET", baseUrl + "/api/dashboard?period=2026-11", null);
+                assertTrue(dash12Json.contains("\"2025-12\"") && dash12Json.contains("\"2026-11\""),
+                        "12-Month Seasonal Dataset must span Dec 2025 through Nov 2026");
+
+                String nlpJson = httpRequest("POST", baseUrl + "/api/invoices/nlp",
+                        "{\"text\":\"doğalgaz 1450 ödendi\",\"save\":false}");
+                assertTrue(nlpJson.contains("1450") && nlpJson.contains("DOGALGAZ"),
+                        "/api/invoices/nlp must parse natural Turkish command");
+
+                String indexHtml = httpRequest("GET", baseUrl + "/", null);
+                assertTrue(indexHtml.contains("Monetra") && indexHtml.contains("<div id=\"root\""),
+                        "HTTP server must serve built React index.html bundle");
+
+                System.out.println("10j. MonetraHttpServer REST API & React Dist Sunumu: OK");
+            } finally {
+                testSrv.stop();
+            }
         } finally {
             deleteRecursive(undoDir);
         }
@@ -693,6 +817,30 @@ public class TestRunner {
                         frame.toggleDemoMode();
                         assertTrue(!frame.isDemoModeActive(), "F11 Demo Mode must restore real repo cleanly");
 
+                        // Synced 'Sabit Kirayı Gizle' Donut + Trend Bar screenshot & math check
+                        frame.setThemeAndRebuild(Theme.Mode.DARK);
+                        frame.navigateToView(com.fatura.ui.SidebarPanel.VIEW_DASHBOARD);
+                        com.fatura.ui.DashboardPanel dashRef = findDashboardPanel(frame.getContentPane());
+                        assertTrue(dashRef != null && dashRef.getChartPanel().getDonutChart().containsCategory(Category.KIRA),
+                                "Donut chart must include Kira before toggling hide-rent");
+                        double fullDonut = dashRef.getChartPanel().getDonutChart().getTotalAmount();
+                        dashRef.getChartPanel().getTrendChart().setHideRentSelected(true);
+                        assertTrue(!dashRef.getChartPanel().getDonutChart().containsCategory(Category.KIRA)
+                                && dashRef.getChartPanel().getDonutChart().getTotalAmount() < fullDonut,
+                                "Toggling 'Sabit Kirayı Gizle' must also remove Kira and recalculate Donut percentages");
+                        for (int pass = 0; pass < 3; pass++) {
+                            invalidateRecursive(frame.getContentPane());
+                            frame.validate();
+                            frame.getContentPane().doLayout();
+                        }
+                        java.awt.image.BufferedImage noRentImg = new java.awt.image.BufferedImage(
+                                frame.getWidth(), frame.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gNr = noRentImg.createGraphics();
+                        frame.getContentPane().paintAll(gNr);
+                        gNr.dispose();
+                        javax.imageio.ImageIO.write(noRentImg, "PNG", new File(shotDir, "dashboard_norent.png"));
+                        dashRef.getChartPanel().getTrendChart().setHideRentSelected(false);
+
                         // Render PaymentCalendarPanel + Heatmap via live BillTablePanel / host dialog
                         javax.swing.JWindow calHost = new javax.swing.JWindow(frame);
                         com.fatura.ui.components.PaymentCalendarPanel calShotPanel =
@@ -738,6 +886,29 @@ public class TestRunner {
 
                 com.fatura.ui.dialog.SettingsDialog setDlg = new com.fatura.ui.dialog.SettingsDialog(frame, rootRepo);
                 assertTrue(setDlg.isUndecorated(), "SettingsDialog must be undecorated");
+                setDlg.setModal(false);
+                setDlg.setVisible(true);
+                for (int pass = 0; pass < 3; pass++) {
+                    invalidateRecursive(setDlg.getContentPane());
+                    setDlg.validate();
+                    setDlg.getContentPane().doLayout();
+                }
+                verifyNoHorizontalOverflow(setDlg.getContentPane());
+                verifyNoClippedAccountButtons(setDlg.getContentPane());
+                if (captureScreenshots) {
+                    try {
+                        java.awt.image.BufferedImage setImg = new java.awt.image.BufferedImage(
+                                setDlg.getWidth(), setDlg.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                        java.awt.Graphics2D gSet = setImg.createGraphics();
+                        gSet.setColor(Theme.BG_DARK);
+                        gSet.fillRect(0, 0, setImg.getWidth(), setImg.getHeight());
+                        setDlg.getContentPane().paintAll(gSet);
+                        gSet.dispose();
+                        javax.imageio.ImageIO.write(setImg, "PNG", new File(shotDir, "settings_accounts.png"));
+                    } catch (Exception ex) {
+                        throw new RuntimeException("Settings screenshot failed", ex);
+                    }
+                }
                 setDlg.dispose();
 
                 com.fatura.ui.dialog.AccountLedgerDialog ald = new com.fatura.ui.dialog.AccountLedgerDialog(
@@ -781,7 +952,41 @@ public class TestRunner {
             System.out.println("11. MainFrame Swing Arayuz Acilis Testi: Headless ortam (atlandi)");
         }
 
-        System.out.println("=== TUM MONETRA v2.2 DOGRULAMA TESTLERI BASARIYLA GECTI ===");
+        if (tempRootFallback != null) {
+            System.clearProperty("monetra.dataDir");
+            deleteRecursive(tempRootFallback);
+        }
+        System.out.println("=== TUM MONETRA v9.0 DOGRULAMA TESTLERI BASARIYLA GECTI ===");
+    }
+
+    private static com.fatura.ui.DashboardPanel findDashboardPanel(java.awt.Container root) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof com.fatura.ui.DashboardPanel) {
+                return (com.fatura.ui.DashboardPanel) c;
+            }
+            if (c instanceof java.awt.Container) {
+                com.fatura.ui.DashboardPanel found = findDashboardPanel((java.awt.Container) c);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void verifyNoClippedAccountButtons(java.awt.Container root) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (c instanceof javax.swing.AbstractButton) {
+                String txt = ((javax.swing.AbstractButton) c).getText();
+                if ("Hareketler".equals(txt) || "Kart Ekstresi".equals(txt)) {
+                    int w = c.getWidth();
+                    int pw = c.getPreferredSize().width;
+                    assertTrue(w == 0 || w >= pw,
+                            "Button '" + txt + "' clipped: width=" + w + " < pref=" + pw);
+                }
+            }
+            if (c instanceof java.awt.Container) {
+                verifyNoClippedAccountButtons((java.awt.Container) c);
+            }
+        }
     }
 
     private static void enableDiffModeInFrame(java.awt.Container root, boolean enabled) {
@@ -852,6 +1057,35 @@ public class TestRunner {
                 verifyNoHorizontalOverflow((java.awt.Container) c);
             }
         }
+    }
+
+    private static String httpRequest(String method, String urlStr, String jsonBody) throws Exception {
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+        conn.setRequestMethod(method);
+        conn.setConnectTimeout(3000);
+        conn.setReadTimeout(3000);
+        if (jsonBody != null) {
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            byte[] out = jsonBody.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            try (java.io.OutputStream os = conn.getOutputStream()) {
+                os.write(out);
+            }
+        }
+        int code = conn.getResponseCode();
+        java.io.InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        String body = "";
+        if (is != null) {
+            byte[] buf = new byte[4096];
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            body = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+            is.close();
+        }
+        conn.disconnect();
+        assertTrue(code >= 200 && code < 300, "HTTP " + method + " " + urlStr + " failed (" + code + "): " + body);
+        return body;
     }
 
     private static void assertTrue(boolean cond, String msg) {

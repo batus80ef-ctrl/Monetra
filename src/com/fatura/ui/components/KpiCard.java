@@ -1,6 +1,7 @@
 package com.fatura.ui.components;
 
 import com.fatura.model.Category;
+import com.fatura.ui.CategoryStyle;
 import com.fatura.ui.Theme;
 
 import javax.swing.*;
@@ -47,19 +48,19 @@ public class KpiCard extends ModernCard {
         this.accentColor = accentColor != null ? accentColor : Theme.PRIMARY_BLUE;
         this.iconType = iconType != null ? iconType : VectorIcon.Type.WALLET;
 
-        setBorder(BorderFactory.createEmptyBorder(12, 16, 10, 16));
+        setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
         setCornerRadius(16);
         setHoverEnabled(true);
         setBottomGlowColor(this.accentColor);
-        setLayout(new BorderLayout(0, 4));
-        setMinimumSize(new Dimension(0, 136));
+        setLayout(new BorderLayout(0, 6));
+        setMinimumSize(new Dimension(0, 158));
 
-        // Top row: Left title + Right 28x28 rounded vector icon badge
+        // Top row: Left title (13px muted) + Right 28x28 rounded vector icon badge
         JPanel topRow = new JPanel(new BorderLayout(8, 0));
         topRow.setOpaque(false);
 
         lblTitle = new JLabel(title);
-        lblTitle.setFont(Theme.FONT_BODY_BOLD);
+        lblTitle.setFont(Theme.FONT_HEADER);
         lblTitle.setForeground(Theme.TEXT_SECONDARY);
         topRow.add(lblTitle, BorderLayout.WEST);
 
@@ -71,10 +72,9 @@ public class KpiCard extends ModernCard {
 
         add(topRow, BorderLayout.NORTH);
 
-        // Center: Big KPI value + concise subtitle
-        JPanel centerStack = new JPanel();
+        // Center: Big 28px KPI value + crisp unclipped subtitle
+        JPanel centerStack = new JPanel(new BorderLayout(0, 2));
         centerStack.setOpaque(false);
-        centerStack.setLayout(new BoxLayout(centerStack, BoxLayout.Y_AXIS));
 
         lblValue = new JLabel(initialValue) {
             @Override
@@ -91,7 +91,7 @@ public class KpiCard extends ModernCard {
                 super.paintComponent(g);
             }
         };
-        lblValue.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 22));
+        lblValue.setFont(Theme.FONT_KPI_NUMBER);
         lblValue.setForeground(Theme.TEXT_PRIMARY);
         lblValue.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -126,15 +126,14 @@ public class KpiCard extends ModernCard {
         subDiffRow.add(lblSubtitle, BorderLayout.CENTER);
         subDiffRow.add(lblDiffPill, BorderLayout.EAST);
 
-        centerStack.add(lblValue);
-        centerStack.add(Box.createVerticalStrut(1));
-        centerStack.add(subDiffRow);
+        centerStack.add(lblValue, BorderLayout.CENTER);
+        centerStack.add(subDiffRow, BorderLayout.SOUTH);
         add(centerStack, BorderLayout.CENTER);
 
         // Bottom: Mini-Sparkline or Glowing Capsule Progress Bar
         bottomPanel = new JPanel(new BorderLayout());
         bottomPanel.setOpaque(false);
-        bottomPanel.setPreferredSize(new Dimension(0, 22));
+        bottomPanel.setPreferredSize(new Dimension(0, 20));
         add(bottomPanel, BorderLayout.SOUTH);
     }
 
@@ -158,7 +157,7 @@ public class KpiCard extends ModernCard {
     public void setCategoryBadge(Category category) {
         this.badgeCategory = category;
         if (category != null) {
-            setBottomGlowColor(category.getColor());
+            setBottomGlowColor(CategoryStyle.colorFor(category));
         }
         rebuildBadge();
     }

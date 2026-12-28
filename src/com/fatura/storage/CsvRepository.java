@@ -29,7 +29,8 @@ public class CsvRepository {
     private static final String AUTOMATION_FILE_NAME = "otomasyon_kurallari.csv";
     private static final String BACKUP_DIR_NAME = "backups";
     private static final String RECEIPTS_DIR_NAME = "dekontlar";
-    private static final int MAX_BACKUPS_PER_TYPE = 5;
+    private static final String VAULT_FILE_NAME = "monetra.vault";
+    private static final int MAX_BACKUPS_PER_TYPE = 10;
     private static final int MAX_UNDO_HISTORY = 25;
 
     private static final String BILLS_HEADER = "ID;Kategori;Baslik;Tutar;SonOdemeTarihi;Durum;Aciklama;OdemeYontemi;TuketimMiktari;ParaBirimi;OrijinalTutar;HesapID;DekontYolu;KisiSayisi";
@@ -79,6 +80,11 @@ public class CsvRepository {
     private final File automationFile;
     private final File backupDir;
     private final File receiptsDir;
+    private final File vaultFile;
+
+    private final StorageEngine storageEngine = new StorageEngine();
+    private volatile DataIntegrityAuditor.AuditReport lastAuditReport;
+    private volatile long lastAutoBackupMs = 0L;
 
     private final AppConfig config;
     private final ExchangeRateService exchangeRates;
@@ -97,7 +103,72 @@ public class CsvRepository {
     private final List<DataChangeListener> listeners = new CopyOnWriteArrayList<>();
 
     public CsvRepository() {
-        this(new File("."));
+        this(resolveDefaultDataDir());
+    }
+
+    /**
+     * Resolves the dedicated data/ directory, transparently migrating legacy
+     * root-level CSV files into data/ for backward compatibility.
+     */
+    public static File resolveDefaultDataDir() {
+        String customProp = System.getProperty("monetra.dataDir");
+        if (customProp != null && !customProp.trim().isEmpty()) {
+            File customDir = new File(customProp.trim());
+            if (!customDir.exists()) customDir.mkdirs();
+            return customDir;
+        }
+        File dataDir = new File("data");
+        if (!dataDir.exists()) {
+            File parentData = new File("../data");
+            File grandParentData = new File("../../data");
+            if (grandParentData.isDirectory()) {
+                dataDir = grandParentData;
+            } else if (parentData.isDirectory()) {
+                dataDir = parentData;
+            } else {
+                dataDir.mkdirs();
+            }
+        }
+        String[] legacyFiles = {
+                BILLS_FILE_NAME, BUDGET_FILE_NAME, INCOME_FILE_NAME, SUBSCRIPTION_FILE_NAME,
+                ACCOUNTS_FILE_NAME, GOALS_FILE_NAME, TRANSACTIONS_FILE_NAME, DEBTS_FILE_NAME,
+                AUTOMATION_FILE_NAME, "config.properties"
+        };
+        for (String name : legacyFiles) {
+            File legacy = new File(name);
+            File target = new File(dataDir, name);
+            if (legacy.exists() && legacy.isFile() && !target.exists()) {
+                try {
+                    Files.copy(legacy.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException ignored) {}
+            }
+        }
+        File legacyAboneler = new File("aboneler.csv");
+        File targetSubs = new File(dataDir, SUBSCRIPTION_FILE_NAME);
+        if (legacyAboneler.exists() && legacyAboneler.isFile() && !targetSubs.exists()) {
+            try {
+                Files.copy(legacyAboneler.toPath(), targetSubs.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException ignored) {}
+        }
+        String[] legacyDirs = { BACKUP_DIR_NAME, RECEIPTS_DIR_NAME };
+        for (String dirName : legacyDirs) {
+            File legacyDir = new File(dirName);
+            File targetDir = new File(dataDir, dirName);
+            if (legacyDir.exists() && legacyDir.isDirectory() && !targetDir.exists()) {
+                targetDir.mkdirs();
+                File[] items = legacyDir.listFiles();
+                if (items != null) {
+                    for (File item : items) {
+                        if (item.isFile()) {
+                            try {
+                                Files.copy(item.toPath(), new File(targetDir, item.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            } catch (IOException ignored) {}
+                        }
+                    }
+                }
+            }
+        }
+        return dataDir;
     }
 
     public CsvRepository(File baseDir) {
@@ -116,6 +187,7 @@ public class CsvRepository {
         this.automationFile = new File(this.baseDir, AUTOMATION_FILE_NAME);
         this.backupDir = new File(this.baseDir, BACKUP_DIR_NAME);
         this.receiptsDir = new File(this.baseDir, RECEIPTS_DIR_NAME);
+        this.vaultFile = new File(this.baseDir, VAULT_FILE_NAME);
 
         this.config = new AppConfig(this.baseDir);
         this.exchangeRates = new ExchangeRateService(this.config);
@@ -169,6 +241,7 @@ public class CsvRepository {
             createDefaultAutomationRulesFile();
         }
         loadAutomationRules();
+        runDataIntegrityAudit();
     }
 
     public synchronized void reloadAllData() {
@@ -182,6 +255,7 @@ public class CsvRepository {
         loadTransactions();
         loadDebtEntries();
         loadAutomationRules();
+        runDataIntegrityAudit();
         notifyListeners();
     }
 
@@ -195,6 +269,84 @@ public class CsvRepository {
         persistTransactions();
         persistDebtEntries();
         persistAutomationRules();
+        syncVaultBundle();
+    }
+
+    public synchronized DataIntegrityAuditor.AuditReport runDataIntegrityAudit() {
+        this.lastAuditReport = DataIntegrityAuditor.audit(this);
+        return this.lastAuditReport;
+    }
+
+    public DataIntegrityAuditor.AuditReport getLastAuditReport() {
+        if (lastAuditReport == null) {
+            return runDataIntegrityAudit();
+        }
+        return lastAuditReport;
+    }
+
+    public StorageEngine getStorageEngine() {
+        return storageEngine;
+    }
+
+    public File getVaultFile() {
+        return vaultFile;
+    }
+
+    public synchronized void syncVaultBundle() {
+        try {
+            if (config.hasPin() && VaultCrypto.isUnlocked()) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("# MONETRA_VAULT_V1\n");
+                sb.append("## BILLS\n").append(BILLS_HEADER).append("\n");
+                for (Bill b : bills) sb.append(b.toCsvLine()).append("\n");
+                sb.append("## BUDGETS\n").append(BUDGET_HEADER).append("\n");
+                for (BudgetLimit bl : budgetLimits.values()) sb.append(bl.toCsvLine()).append("\n");
+                sb.append("## INCOMES\n").append(INCOME_HEADER).append("\n");
+                for (Income inc : incomes) sb.append(inc.toCsvLine()).append("\n");
+                sb.append("## ACCOUNTS\n").append(ACCOUNTS_HEADER).append("\n");
+                for (WalletAccount a : accounts) sb.append(a.toCsvLine()).append("\n");
+                sb.append("## GOALS\n").append(GOALS_HEADER).append("\n");
+                for (SavingsGoal g : goals) sb.append(g.toCsvLine()).append("\n");
+                sb.append("## SUBSCRIPTIONS\n").append(SUBSCRIPTION_HEADER).append("\n");
+                for (Subscription s : subscriptions) sb.append(s.toCsvLine()).append("\n");
+                String encrypted = VaultCrypto.encryptText(sb.toString());
+                storageEngine.writeAtomicUtf8(vaultFile, encrypted);
+            } else if (!config.hasPin() && vaultFile.exists()) {
+                vaultFile.delete();
+            }
+        } catch (Exception e) {
+            System.err.println("Şifreli kasa (monetra.vault) senkronizasyon hatası: " + e.getMessage());
+        }
+    }
+
+    public synchronized void flushAndBackupOnShutdown() {
+        storageEngine.runUnderWriteLock(() -> {
+            if (!isVaultLocked()) {
+                persistAllDataFiles();
+                createBackupSnapshotNow("shutdown");
+            }
+        });
+    }
+
+    public synchronized void createBackupSnapshotNow(String tag) {
+        if (!billsFile.exists() && !budgetFile.exists()) return;
+        if (!backupDir.exists() && !backupDir.mkdirs()) return;
+        String suffix = (tag != null && !tag.trim().isEmpty()) ? ("_" + tag.trim()) : "";
+        String ts = LocalDateTime.now().format(BACKUP_TS) + suffix;
+        if (billsFile.exists()) {
+            backupSingleFile(billsFile, "faturalar_" + ts + ".csv", "faturalar_");
+        }
+        if (budgetFile.exists()) {
+            backupSingleFile(budgetFile, "butce_limitleri_" + ts + ".csv", "butce_limitleri_");
+        }
+        lastAutoBackupMs = System.currentTimeMillis();
+    }
+
+    private void recordWriteBackupThrottled() {
+        long now = System.currentTimeMillis();
+        if (now - lastAutoBackupMs >= 15000L && billsFile.exists()) {
+            createBackupSnapshotNow("auto");
+        }
     }
 
     public boolean isVaultLocked() {
@@ -257,14 +409,31 @@ public class CsvRepository {
         if (backupFile == null || !backupFile.exists()) return false;
         try {
             pushUndoSnapshot("Yedekten geri yükleme (" + backupFile.getName() + ") geri alındı");
-            Files.copy(backupFile.toPath(), billsFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            byte[] snapBytes = storageEngine.readAtomicBytes(backupFile);
+            storageEngine.writeAtomicBytes(billsFile, snapBytes);
             loadBills();
+            runDataIntegrityAudit();
+            syncVaultBundle();
             notifyListeners();
             return true;
         } catch (IOException e) {
             System.err.println("Yedekten geri yükleme hatası: " + e.getMessage());
             return false;
         }
+    }
+
+    public synchronized List<Bill> previewBillsFromBackup(File backupFile) {
+        if (backupFile == null || !backupFile.exists()) return Collections.emptyList();
+        List<Bill> res = new ArrayList<>();
+        try {
+            List<String> lines = readLogicalCsvLines(backupFile);
+            for (String line : lines) {
+                if (line.startsWith("#") || (line.contains("Kategori") && line.contains("Tutar"))) continue;
+                Bill b = Bill.fromCsvLine(line);
+                if (b != null) res.add(b);
+            }
+        } catch (IOException ignored) {}
+        return res;
     }
 
     public synchronized void clearWorkspaceForFreshStart() {
@@ -341,15 +510,9 @@ public class CsvRepository {
         }
     }
 
-    // --- ATOMIC FILE WRITE ---
+    // --- ATOMIC FILE WRITE (Guarded by StorageEngine ReentrantReadWriteLock + FileDescriptor.sync) ---
 
     private void writeLinesAtomically(File targetFile, String header, List<String> lines) throws IOException {
-        File parent = targetFile.getAbsoluteFile().getParentFile();
-        if (parent != null && !parent.exists()) {
-            parent.mkdirs();
-        }
-        File tempFile = new File(parent, targetFile.getName() + ".tmp");
-
         StringBuilder plain = new StringBuilder();
         plain.append(header).append(System.lineSeparator());
         for (String line : lines) {
@@ -360,29 +523,21 @@ public class CsvRepository {
                 ? VaultCrypto.encryptText(plain.toString())
                 : plain.toString();
 
-        try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tempFile), StandardCharsets.UTF_8))) {
-            writer.write("\uFEFF");
-            writer.write(contentToWrite);
-            writer.flush();
-        }
-
-        Path src = tempFile.toPath();
-        Path dest = targetFile.toPath();
-        try {
-            Files.move(src, dest, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException ex) {
-            Files.move(src, dest, StandardCopyOption.REPLACE_EXISTING);
-        }
+        storageEngine.writeAtomicUtf8WithBom(targetFile, contentToWrite);
     }
 
     // --- RFC-4180 MULTI-LINE RECORD READER ---
+
+    public List<String> readLogicalCsvLinesPublic(File file) throws IOException {
+        return readLogicalCsvLines(file);
+    }
 
     private List<String> readLogicalCsvLines(File file) throws IOException {
         List<String> records = new ArrayList<>();
         if (file == null || !file.exists()) {
             return records;
         }
-        byte[] rawBytes = Files.readAllBytes(file.toPath());
+        byte[] rawBytes = storageEngine.readAtomicBytes(file);
         String rawText = new String(rawBytes, StandardCharsets.UTF_8);
         if (rawText.startsWith("\uFEFF")) {
             rawText = rawText.substring(1);
@@ -606,10 +761,22 @@ public class CsvRepository {
     }
 
     public synchronized void loadSampleBills() {
-        pushUndoSnapshot("Örnek fatura yüklemesi geri alındı");
+        replaceWithSeasonalSampleDataset(YearMonth.of(2026, 11), true);
+    }
+
+    public synchronized void replaceWithSeasonalSampleDataset(YearMonth anchorMonth, boolean recordUndo) {
+        if (recordUndo) {
+            pushUndoSnapshot("12 aylık örnek veri yüklemesi geri alındı");
+        }
+        createBackupSnapshotNow("sample");
+        DemoDataFactory.SeasonalDataset ds = DemoDataFactory.build12MonthSeasonalDataset(anchorMonth);
         bills.clear();
-        populateSampleData();
+        bills.addAll(ds.bills);
+        incomes.clear();
+        incomes.addAll(ds.incomes);
         persistBills();
+        persistIncomes();
+        runDataIntegrityAudit();
         notifyListeners();
     }
 
@@ -767,6 +934,8 @@ public class CsvRepository {
         }
         try {
             writeLinesAtomically(billsFile, BILLS_HEADER, lines);
+            recordWriteBackupThrottled();
+            syncVaultBundle();
         } catch (IOException e) {
             System.err.println("Faturalar atomik olarak kaydedilirken hata oluştu: " + e.getMessage());
         }

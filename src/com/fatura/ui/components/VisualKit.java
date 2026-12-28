@@ -21,7 +21,7 @@ public final class VisualKit {
     public static void applyQualityHints(Graphics2D g2) {
         if (g2 == null) return;
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
         g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
@@ -29,8 +29,7 @@ public final class VisualKit {
     }
 
     /**
-     * Paints the macOS dark ambient depth background with subtle sky-blue (top-left)
-     * and indigo (bottom-right) radial glows.
+     * Paints the Linear/macOS obsidian or crystal alabaster ambient depth background.
      */
     public static void paintAmbientBackground(Graphics2D g2, int w, int h) {
         if (w <= 0 || h <= 0) return;
@@ -39,10 +38,10 @@ public final class VisualKit {
 
         boolean light = Theme.isLightMode();
 
-        // Rich multi-stop diagonal canvas gradient
+        // Deep obsidian (#090D16) in Dark Mode; clean alabaster (#F4F6FA -> #F8FAFC) in Light Mode
         Color[] stops = light
-                ? new Color[]{new Color(0xF1, 0xF5, 0xF9), new Color(0xF8, 0xFA, 0xFC), new Color(0xE2, 0xE8, 0xF0)}
-                : new Color[]{new Color(0x0B, 0x12, 0x21), new Color(0x0F, 0x1B, 0x33), new Color(0x09, 0x0E, 0x1A)};
+                ? new Color[]{new Color(0xF4, 0xF6, 0xFA), new Color(0xF8, 0xFA, 0xFC), new Color(0xEC, 0xF0, 0xF7)}
+                : new Color[]{new Color(0x09, 0x0D, 0x16), new Color(0x0B, 0x10, 0x1B), new Color(0x09, 0x0D, 0x16)};
         LinearGradientPaint bgGrad = new LinearGradientPaint(
                 0f, 0f, Math.max(1f, w), Math.max(1f, h),
                 new float[]{0.0f, 0.50f, 1.0f},
@@ -51,38 +50,27 @@ public final class VisualKit {
         g.setPaint(bgGrad);
         g.fillRect(0, 0, w, h);
 
-        // Luminous ambient atmospheric orbs behind translucent frosted glass cards
-        float r1 = Math.max(w, h) * 0.58f;
-        Color c1 = light ? new Color(37, 99, 235, 24) : new Color(0, 210, 255, 26);
+        // Ultra-subtle ambient atmospheric diffusion (minimalist depth without noisy stripes)
+        float r1 = Math.max(w, h) * 0.55f;
+        Color c1 = light ? new Color(37, 99, 235, 14) : new Color(56, 189, 248, 12);
         RadialGradientPaint rg1 = new RadialGradientPaint(
-                new Point2D.Float(w * 0.16f, h * 0.12f),
+                new Point2D.Float(w * 0.14f, h * 0.10f),
                 Math.max(80f, r1),
                 new float[]{0.0f, 0.55f, 1.0f},
-                new Color[]{c1, withAlpha(c1, light ? 8 : 9), withAlpha(c1, 0)}
+                new Color[]{c1, withAlpha(c1, light ? 5 : 4), withAlpha(c1, 0)}
         );
         g.setPaint(rg1);
         g.fillRect(0, 0, w, h);
 
-        float r2 = Math.max(w, h) * 0.60f;
-        Color c2 = light ? new Color(6, 182, 212, 22) : new Color(99, 102, 241, 24);
+        float r2 = Math.max(w, h) * 0.55f;
+        Color c2 = light ? new Color(6, 182, 212, 12) : new Color(99, 102, 241, 11);
         RadialGradientPaint rg2 = new RadialGradientPaint(
-                new Point2D.Float(w * 0.85f, h * 0.82f),
+                new Point2D.Float(w * 0.88f, h * 0.84f),
                 Math.max(80f, r2),
                 new float[]{0.0f, 0.55f, 1.0f},
-                new Color[]{c2, withAlpha(c2, light ? 7 : 8), withAlpha(c2, 0)}
+                new Color[]{c2, withAlpha(c2, light ? 4 : 3), withAlpha(c2, 0)}
         );
         g.setPaint(rg2);
-        g.fillRect(0, 0, w, h);
-
-        float r3 = Math.max(w, h) * 0.45f;
-        Color c3 = light ? new Color(139, 92, 246, 14) : new Color(16, 185, 129, 15);
-        RadialGradientPaint rg3 = new RadialGradientPaint(
-                new Point2D.Float(w * 0.54f, h * 0.42f),
-                Math.max(80f, r3),
-                new float[]{0.0f, 1.0f},
-                new Color[]{c3, withAlpha(c3, 0)}
-        );
-        g.setPaint(rg3);
         g.fillRect(0, 0, w, h);
 
         g.dispose();

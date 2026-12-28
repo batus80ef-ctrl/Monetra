@@ -2,6 +2,7 @@ package com.fatura.ui.components;
 
 import com.fatura.analytics.SmartAnalyzer;
 import com.fatura.model.Category;
+import com.fatura.ui.CategoryStyle;
 import com.fatura.ui.Theme;
 
 import javax.swing.*;
@@ -240,7 +241,7 @@ public class SavingsSimulatorPanel extends ModernCard {
         slider.setOpaque(false);
         slider.setFocusable(false);
         slider.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        slider.setUI(new MacSliderUI(slider, cat.getColor()));
+        slider.setUI(new MacSliderUI(slider, CategoryStyle.colorFor(cat)));
         slider.addChangeListener(e -> recalculate());
         sliderMap.put(cat, slider);
         row.add(slider, BorderLayout.CENTER);

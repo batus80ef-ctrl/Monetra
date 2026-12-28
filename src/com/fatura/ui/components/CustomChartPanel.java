@@ -13,6 +13,7 @@ public class CustomChartPanel extends JPanel {
     private final DonutChartPanel donutChart;
     private final MonthlyTrendBarChartPanel trendChart;
     private final SmartAnalyzer analyzer;
+    private YearMonth activePeriod;
 
     public CustomChartPanel(SmartAnalyzer analyzer) {
         this.analyzer = analyzer;
@@ -21,7 +22,7 @@ public class CustomChartPanel extends JPanel {
 
         donutChart = new DonutChartPanel();
         trendChart = new MonthlyTrendBarChartPanel();
-        trendChart.setOnHideRentChanged(hideRent -> refreshTrendOnly());
+        trendChart.setOnHideRentChanged(hideRent -> refreshForPeriod(activePeriod));
 
         add(donutChart);
         add(trendChart);
@@ -59,14 +60,33 @@ public class CustomChartPanel extends JPanel {
 
     public void refreshForPeriod(YearMonth period) {
         if (analyzer != null) {
+            this.activePeriod = period;
+            boolean hideRent = trendChart.isHideRentSelected();
+
             Map<Category, Double> limits = new EnumMap<>(Category.class);
             for (Category cat : Category.values()) {
                 limits.put(cat, analyzer.getBudgetLimit(cat));
             }
             donutChart.setBudgetLimits(limits);
-            donutChart.setData(analyzer.getCategorySpendingForPeriod(period));
+
+            Map<Category, Double> catSpending = new EnumMap<>(Category.class);
+            catSpending.putAll(analyzer.getCategorySpendingForPeriod(period));
+            if (hideRent) {
+                catSpending.remove(Category.KIRA);
+            }
+            donutChart.setData(catSpending);
+
             YearMonth basePrev = (period != null) ? period.minusMonths(1) : analyzer.getCurrentYearMonth().minusMonths(1);
-            donutChart.setDiffData(diffMode, diffMode ? analyzer.getCategorySpendingForPeriod(basePrev) : null);
+            if (diffMode) {
+                Map<Category, Double> prevSpending = new EnumMap<>(Category.class);
+                prevSpending.putAll(analyzer.getCategorySpendingForPeriod(basePrev));
+                if (hideRent) {
+                    prevSpending.remove(Category.KIRA);
+                }
+                donutChart.setDiffData(true, prevSpending);
+            } else {
+                donutChart.setDiffData(false, null);
+            }
             refreshTrendOnly();
         }
     }

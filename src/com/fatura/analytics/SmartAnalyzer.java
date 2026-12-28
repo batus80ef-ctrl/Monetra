@@ -357,12 +357,16 @@ public class SmartAnalyzer {
     }
 
     /**
-     * Financial Runway (Months) = Liquid Bank+Cash Balances / Average Essential Monthly Expenses.
+     * Financial Runway / Emergency Reserve Coverage (Months) = Liquid Bank+Cash Balances / Monthly Expenses.
      */
     public double getFinancialRunwayMonths() {
+        return getFinancialRunwayMonths(null);
+    }
+
+    public double getFinancialRunwayMonths(YearMonth period) {
         double liquid = getTotalBankAndCashBalance();
         if (liquid <= 0) return 0.0;
-        YearMonth curr = getCurrentYearMonth();
+        YearMonth curr = (period != null) ? period : getCurrentYearMonth();
         double monthCost = getSpendingForPeriod(curr);
         if (monthCost <= 0) {
             ProjectionResult proj = calculateMonthEndProjection(curr);
@@ -373,7 +377,11 @@ public class SmartAnalyzer {
     }
 
     public int getFinancialRunwayDays() {
-        return (int) Math.round(getFinancialRunwayMonths() * 30.0);
+        return getFinancialRunwayDays(null);
+    }
+
+    public int getFinancialRunwayDays(YearMonth period) {
+        return (int) Math.round(getFinancialRunwayMonths(period) * 30.0);
     }
 
     public static class BudgetRuleBreakdown {
@@ -526,16 +534,37 @@ public class SmartAnalyzer {
         }
 
         // B. Zombie / Unreviewed Recurring Subscription Detector
+        // Exclude fixed housing obligations (Kira, Site Yönetim Aidatı, Konut) & core utilities;
+        // restrict strictly to recurring digital/telecom/optional services.
         List<com.fatura.model.Subscription> subs = repository.getSubscriptions();
         double nonEssentialSubMonthly = 0.0;
         List<String> subSummaryNames = new ArrayList<>();
         for (com.fatura.model.Subscription sub : subs) {
             if (!sub.isActive() || sub.getTotalInstallments() > 0) continue;
+            Category subCat = sub.getCategory();
             String lower = sub.getTitle().toLowerCase(Theme.TR_LOCALE);
-            boolean likelyOptionalSub = (sub.getCategory() == Category.DIGER && !lower.contains("aidat"))
-                    || lower.contains("pro") || lower.contains("plus") || lower.contains("netflix")
-                    || lower.contains("spotify") || lower.contains("youtube") || lower.contains("cloud")
-                    || lower.contains("prime") || lower.contains("ai");
+            if (subCat == Category.KIRA
+                    || subCat == Category.ELEKTRIK
+                    || subCat == Category.SU
+                    || subCat == Category.DOGALGAZ
+                    || lower.contains("kira")
+                    || lower.contains("aidat")
+                    || lower.contains("site yönetim")
+                    || lower.contains("apartman")
+                    || lower.contains("konut")) {
+                continue;
+            }
+            boolean isDigitalKeyword = lower.contains("pro") || lower.contains("plus")
+                    || lower.contains("netflix") || lower.contains("spotify")
+                    || lower.contains("youtube") || lower.contains("icloud")
+                    || lower.contains("cloud") || lower.contains("prime")
+                    || lower.contains("exxen") || lower.contains("blutv")
+                    || lower.contains("openai") || lower.contains("chatgpt")
+                    || lower.matches(".*(?<![a-zçğıöşü])ai(?![a-zçğıöşü]).*");
+            boolean isTelecomOrDigitalCat = subCat == Category.DIGER
+                    || subCat == Category.INTERNET
+                    || subCat == Category.TELEFON;
+            boolean likelyOptionalSub = (subCat == Category.DIGER) || (isTelecomOrDigitalCat && isDigitalKeyword);
             if (likelyOptionalSub) {
                 double tryAmt = sub.getTryAmount(fx);
                 nonEssentialSubMonthly += tryAmt;
@@ -650,27 +679,47 @@ public class SmartAnalyzer {
             );
         }
 
-        int score = 100;
-
-        // 1. Budget compliance ratio
+        // Weighted realistic Financial Health Score (0-100):
+        // Savings Rate (40%) + Budget Adherence (30%) + On-Time Bill Payment (20%) + Spending Volatility (10%)
+        YearMonth targetPeriod = (period != null) ? period : getCurrentYearMonth();
+        double income = getIncomeForPeriod(targetPeriod);
+        double spent = getSpendingForPeriod(targetPeriod);
+        double savingsRate = getSavingsRateForPeriod(targetPeriod);
         double usagePct = getBudgetUsagePercentage(period);
         List<CategoryBudgetStatus> statuses = getCategoryBudgetStatusesForPeriod(period);
         long dangerCount = statuses.stream().filter(s -> s.getLevel() == CategoryBudgetStatus.Level.DANGER).count();
         long warningCount = statuses.stream().filter(s -> s.getLevel() == CategoryBudgetStatus.Level.WARNING).count();
 
-        if (usagePct > 100.0) {
-            score -= Math.min(30, (int) Math.round((usagePct - 100.0) * 1.2));
-        } else if (usagePct > 90.0) {
-            score -= 5;
+        // 1. Savings Rate Component (40 pts max)
+        double savingsPts;
+        if (income <= 0) {
+            savingsPts = (spent <= 0) ? 20.0 : 12.0;
+        } else if (savingsRate >= 35.0) {
+            savingsPts = 40.0;
+        } else if (savingsRate >= 20.0) {
+            savingsPts = 30.0 + ((savingsRate - 20.0) / 15.0) * 10.0;
+        } else if (savingsRate >= 0.0) {
+            savingsPts = 14.0 + (savingsRate / 20.0) * 16.0;
+        } else {
+            savingsPts = Math.max(0.0, 14.0 + savingsRate * 0.35);
         }
-        score -= (int) Math.min(24, dangerCount * 8 + warningCount * 3);
 
-        // 2. Overdue bills count
+        // 2. Budget Adherence Component (30 pts max)
+        double budgetPts = 30.0;
+        if (usagePct > 100.0) {
+            budgetPts -= Math.min(18.0, (usagePct - 100.0) * 0.55);
+        } else if (usagePct > 92.0) {
+            budgetPts -= 2.0;
+        }
+        budgetPts -= Math.min(14.0, dangerCount * 4.5 + warningCount * 1.5);
+        budgetPts = Math.max(0.0, Math.min(30.0, budgetPts));
+
+        // 3. On-Time Bill Payment Component (20 pts max)
         int overdueCount = getOverdueBillsCount();
         double overdueTotal = getOverdueBillsTotal();
-        score -= Math.min(30, overdueCount * 10);
+        double paymentPts = Math.max(0.0, 20.0 - Math.min(20.0, overdueCount * 6.5));
 
-        // 3. Monthly spending volatility (category jumps >= 25% + variable month-over-month swing)
+        // 4. Spending Volatility Component (10 pts max)
         double maxAnomalyPct = 0.0;
         Category maxAnomalyCat = null;
         int anomalyCount = 0;
@@ -692,20 +741,21 @@ public class SmartAnalyzer {
                 }
             }
         }
-        score -= Math.min(20, anomalyCount * 7);
+        double volatilityPts = Math.max(0.0, 10.0 - Math.min(10.0, anomalyCount * 2.5));
 
+        int score = (int) Math.round(savingsPts + budgetPts + paymentPts + volatilityPts);
         score = Math.max(10, Math.min(100, score));
         String label = getHealthScoreLabel(score);
         Color color = getHealthScoreColor(score);
 
         // Build 3 concise summary bullets
         String bullet1;
-        if (dangerCount > 0) {
+        if (income > 0) {
+            bullet1 = String.format("Tasarruf & Bütçe (70%% ağırlık): %s tasarruf (%s) • %d kategori limit aşımında",
+                    Theme.formatPercent(savingsRate), Theme.formatPercent(usagePct) + " bütçe", dangerCount);
+        } else if (dangerCount > 0) {
             bullet1 = String.format("Bütçe Uyumu: %s toplam kullanım • %d kategori limit aşımında",
                     Theme.formatPercent(usagePct), dangerCount);
-        } else if (warningCount > 0) {
-            bullet1 = String.format("Bütçe Uyumu: %s kullanım • %d değişken kalem eşikte",
-                    Theme.formatPercent(usagePct), warningCount);
         } else {
             bullet1 = String.format("Bütçe Uyumu: %s kullanım • Tüm kategoriler limit dahilinde",
                     Theme.formatPercent(usagePct));
@@ -713,21 +763,21 @@ public class SmartAnalyzer {
 
         String bullet2;
         if (overdueCount > 0) {
-            bullet2 = String.format("Ödeme Durumu: %d gecikmiş fatura (%s)",
+            bullet2 = String.format("Ödeme Disiplini (20%% ağırlık): %d gecikmiş fatura (%s)",
                     overdueCount, Theme.formatCurrency(overdueTotal));
         } else {
             int pending = getPendingBillsCountForPeriod(period);
             bullet2 = pending > 0
-                    ? String.format("Ödeme Durumu: Gecikme yok • %d bekleyen fatura", pending)
-                    : "Ödeme Durumu: Tüm faturalar zamanında ödendi";
+                    ? String.format("Ödeme Disiplini (20%% ağırlık): Gecikme yok • %d bekleyen fatura", pending)
+                    : "Ödeme Disiplini (20%% ağırlık): Tüm faturalar zamanında ödendi";
         }
 
         String bullet3;
         if (maxAnomalyCat != null) {
-            bullet3 = String.format("Harcama Oynaklığı: Yüksek (%s %s sıçrama)",
-                    maxAnomalyCat.getDisplayName(), Theme.formatSignedPercent(maxAnomalyPct));
+            bullet3 = String.format("Harcama Oynaklığı (10%% ağırlık): %s %s sıçrama (%d anomali)",
+                    maxAnomalyCat.getDisplayName(), Theme.formatSignedPercent(maxAnomalyPct), anomalyCount);
         } else {
-            bullet3 = "Harcama Oynaklığı: Düşük • Önceki aylarla dengeli";
+            bullet3 = "Harcama Oynaklığı (10% ağırlık): Düşük • Önceki aylarla dengeli";
         }
 
         return new HealthSummary(score, label, color, Arrays.asList(bullet1, bullet2, bullet3));
@@ -820,13 +870,9 @@ public class SmartAnalyzer {
                 double pctIncrease = (diff / prevAvg) * 100.0;
 
                 if (pctIncrease >= 25.0) {
-                    double zScore = computeZScore(latestBill.getAmount(), priorBills);
                     String title = String.format("Anormal Artış: %s (%s)",
                             cat.getDisplayName(), Theme.formatSignedPercent(pctIncrease));
                     String specificAdvice = buildDynamicAnomalyAdvice(cat, immediatePrev, latestBill, prevAvg, pctIncrease);
-                    if (zScore >= 1.5) {
-                        specificAdvice += String.format(Theme.TR_LOCALE, " [Z-Skor: %.2fσ]", zScore);
-                    }
                     anomalyList.add(new AbstractMap.SimpleEntry<>(
                             pctIncrease,
                             new Insight(Insight.Type.ANOMALY, Insight.Severity.DANGER, title, specificAdvice, cat)

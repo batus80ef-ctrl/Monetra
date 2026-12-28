@@ -29,13 +29,13 @@ public class MonteCarloFanChartPanel extends GlassCard {
     private final JLabel lblP50End;
 
     public MonteCarloFanChartPanel(SmartAnalyzer analyzer) {
-        super(16);
+        super(20);
         this.analyzer = analyzer;
         setCornerRadius(16);
         setHoverEnabled(true);
-        setLayout(new BorderLayout(0, 8));
-        setPreferredSize(new Dimension(0, 322));
-        setMinimumSize(new Dimension(320, 300));
+        setLayout(new BorderLayout(0, 10));
+        setPreferredSize(new Dimension(0, 336));
+        setMinimumSize(new Dimension(320, 310));
 
         // Header (2 clean tiers so title never collides with stats at 1366px)
         JPanel topRow = new JPanel(new BorderLayout(10, 4));
@@ -220,26 +220,22 @@ public class MonteCarloFanChartPanel extends GlassCard {
             y90[m] = topPad + plotH - ((result.p90[m] - minV) / span) * plotH;
         }
 
-        // Shaded Confidence Cone Polygon (P90 -> P10)
-        Path2D cone = new Path2D.Double();
-        cone.moveTo(xs[0], y90[0]);
-        for (int m = 1; m <= MonteCarloSimulator.HORIZON_MONTHS; m++) cone.lineTo(xs[m], y90[m]);
-        for (int m = MonteCarloSimulator.HORIZON_MONTHS; m >= 0; m--) cone.lineTo(xs[m], y10[m]);
-        cone.closePath();
+        // Smooth Anti-Aliased Bezier Confidence Cone Polygon (P90 -> P10)
+        Path2D cone = buildSmoothConePath(xs, y90, y10);
 
         g2.setPaint(new GradientPaint(
-                leftPad, topPad, VisualKit.withAlpha(Theme.ACCENT_GREEN, Theme.isLightMode() ? 42 : 52),
-                leftPad, topPad + plotH, VisualKit.withAlpha(Theme.PRIMARY_BLUE, Theme.isLightMode() ? 22 : 34)
+                leftPad, topPad, new Color(56, 189, 248, Theme.isLightMode() ? 46 : 36),
+                leftPad, topPad + plotH, new Color(56, 189, 248, Theme.isLightMode() ? 10 : 8)
         ));
         g2.fill(cone);
 
-        // Draw P90 Optimistic (dashed emerald), P10 Stress (dashed coral), P50 Expected (solid glowing blue)
-        drawCurve(g2, xs, y90, Theme.ACCENT_GREEN, 1.8f, new float[]{5f, 4f});
-        drawCurve(g2, xs, y10, Theme.ACCENT_DANGER, 1.8f, new float[]{4f, 4f});
+        // Draw smooth Bezier P90 Optimistic (dashed emerald), P10 Stress (dashed coral), P50 Expected (glowing blue)
+        drawSmoothBezierCurve(g2, xs, y90, Theme.ACCENT_GREEN, 1.8f, new float[]{5f, 4f});
+        drawSmoothBezierCurve(g2, xs, y10, Theme.ACCENT_DANGER, 1.8f, new float[]{4f, 4f});
 
-        // Glow pass under P50
-        drawCurve(g2, xs, y50, VisualKit.withAlpha(Theme.PRIMARY_BLUE, 65), 6.0f, null);
-        drawCurve(g2, xs, y50, Theme.PRIMARY_BLUE, 2.5f, null);
+        // Subtle ambient glow under P50
+        drawSmoothBezierCurve(g2, xs, y50, VisualKit.withAlpha(Theme.PRIMARY_BLUE, 48), 5.5f, null);
+        drawSmoothBezierCurve(g2, xs, y50, Theme.PRIMARY_BLUE, 2.4f, null);
 
         // Legend pills top-left inside chart
         drawLegendPill(g2, leftPad + 10, topPad - 2, "P90 İyimser", Theme.ACCENT_GREEN);
@@ -281,8 +277,8 @@ public class MonteCarloFanChartPanel extends GlassCard {
 
             g2.setColor(VisualKit.withAlpha(Theme.POPUP_BG, 245));
             g2.fillRoundRect(tx, ty, bw, bh, 11, 11);
-            g2.setColor(Theme.PRIMARY_BLUE);
-            g2.setStroke(new BasicStroke(1.1f));
+            g2.setColor(Theme.POPUP_BORDER);
+            g2.setStroke(new BasicStroke(1.0f));
             g2.drawRoundRect(tx, ty, bw - 1, bh - 1, 11, 11);
 
             g2.setColor(Theme.TEXT_PRIMARY);
@@ -298,11 +294,45 @@ public class MonteCarloFanChartPanel extends GlassCard {
         g2.dispose();
     }
 
-    private void drawCurve(Graphics2D g2, double[] xs, double[] ys, Color color, float strokeW, float[] dash) {
+    private Path2D buildSmoothConePath(double[] xs, double[] yTop, double[] yBot) {
+        int n = xs.length;
+        Path2D cone = new Path2D.Double();
+        cone.moveTo(xs[0], yTop[0]);
+        for (int i = 0; i < n - 1; i++) {
+            int i0 = Math.max(0, i - 1);
+            int i2 = Math.min(n - 1, i + 2);
+            double cp1x = xs[i] + (xs[i + 1] - xs[i0]) / 6.0;
+            double cp1y = yTop[i] + (yTop[i + 1] - yTop[i0]) / 6.0;
+            double cp2x = xs[i + 1] - (xs[i2] - xs[i]) / 6.0;
+            double cp2y = yTop[i + 1] - (yTop[i2] - yTop[i]) / 6.0;
+            cone.curveTo(cp1x, cp1y, cp2x, cp2y, xs[i + 1], yTop[i + 1]);
+        }
+        cone.lineTo(xs[n - 1], yBot[n - 1]);
+        for (int i = n - 1; i > 0; i--) {
+            int i0 = Math.min(n - 1, i + 1);
+            int i2 = Math.max(0, i - 2);
+            double cp1x = xs[i] + (xs[i - 1] - xs[i0]) / 6.0;
+            double cp1y = yBot[i] + (yBot[i - 1] - yBot[i0]) / 6.0;
+            double cp2x = xs[i - 1] - (xs[i2] - xs[i]) / 6.0;
+            double cp2y = yBot[i - 1] - (yBot[i2] - yBot[i]) / 6.0;
+            cone.curveTo(cp1x, cp1y, cp2x, cp2y, xs[i - 1], yBot[i - 1]);
+        }
+        cone.closePath();
+        return cone;
+    }
+
+    private void drawSmoothBezierCurve(Graphics2D g2, double[] xs, double[] ys, Color color, float strokeW, float[] dash) {
+        int n = xs.length;
         Path2D p = new Path2D.Double();
         p.moveTo(xs[0], ys[0]);
-        for (int m = 1; m < xs.length; m++) {
-            p.lineTo(xs[m], ys[m]);
+        for (int i = 0; i < n - 1; i++) {
+            int i0 = Math.max(0, i - 1);
+            int i2 = Math.min(n - 1, i + 2);
+            double cp1x = xs[i] + (xs[i + 1] - xs[i0]) / 6.0;
+            double cp1y = ys[i] + (ys[i + 1] - ys[i0]) / 6.0;
+            double cp2x = xs[i + 1] - (xs[i2] - xs[i]) / 6.0;
+            double cp2y = ys[i + 1] - (ys[i2] - ys[i]) / 6.0;
+            p.curveTo(cp1x, cp1y, cp2x, cp2y, xs[i + 1], ys[i + 1]);
         }
         g2.setColor(color);
         if (dash != null) {

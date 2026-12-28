@@ -390,10 +390,11 @@ public final class BankStatementImporter {
     }
 
     private static String extractMerchantDescription(String line) {
-        String[] cols = line.split("[,;\\t|]+");
+        char delim = line.indexOf(';') >= 0 ? ';' : (line.indexOf('\t') >= 0 ? '\t' : ',');
+        String[] cols = CsvCodec.parseLine(line, delim);
         if (cols.length >= 2) {
             for (String col : cols) {
-                String c = col.trim().replace("\"", "");
+                String c = col.trim();
                 if (c.length() >= 3 && !c.matches("\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}")
                         && !c.matches("[+-]?[\\d.,\\s]+(?:TL|₺)?")) {
                     return c.length() > 42 ? c.substring(0, 42) : c;

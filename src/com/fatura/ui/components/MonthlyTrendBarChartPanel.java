@@ -37,24 +37,24 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
     private boolean diffMode = false;
 
     public MonthlyTrendBarChartPanel() {
-        super(18);
+        super(20);
         setCornerRadius(16);
         setHoverEnabled(true);
         setLayout(new BorderLayout());
-        setMinimumSize(new Dimension(0, 290));
+        setMinimumSize(new Dimension(0, 300));
 
-        // Header Row: Left Title + Right macOS Toggle Switch
+        // Header Row: Left 13px muted Header + Right macOS Toggle Switch
         JPanel headerRow = new JPanel(new BorderLayout(8, 0));
         headerRow.setOpaque(false);
-        headerRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        headerRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
 
         JPanel titlePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         titlePanel.setOpaque(false);
-        titlePanel.add(new VectorIcon(VectorIcon.Type.ANALYTICS, 18, Theme.PRIMARY_BLUE));
+        titlePanel.add(new VectorIcon(VectorIcon.Type.ANALYTICS, 16, Theme.PRIMARY_BLUE));
 
         JLabel titleLabel = new JLabel("Aylık Harcama Trendi");
-        titleLabel.setFont(Theme.FONT_SUBTITLE);
-        titleLabel.setForeground(Theme.TEXT_PRIMARY);
+        titleLabel.setFont(Theme.FONT_HEADER);
+        titleLabel.setForeground(Theme.TEXT_SECONDARY);
         titlePanel.add(titleLabel);
 
         headerRow.add(titlePanel, BorderLayout.WEST);
@@ -105,6 +105,12 @@ public class MonthlyTrendBarChartPanel extends ModernCard {
 
     public boolean isHideRentSelected() {
         return toggleHideRent.isSelected();
+    }
+
+    public void setHideRentSelected(boolean selected) {
+        if (toggleHideRent.isSelected() != selected) {
+            toggleHideRent.doClick();
+        }
     }
 
     public void setDiffMode(boolean enabled) {

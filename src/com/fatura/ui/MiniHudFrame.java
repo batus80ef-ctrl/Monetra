@@ -47,10 +47,10 @@ public class MiniHudFrame extends JWindow {
         setBackground(new Color(0, 0, 0, 0));
         setLayout(new BorderLayout());
 
-        GlassCard card = new GlassCard(12);
+        GlassCard card = new GlassCard(16);
         card.setCornerRadius(16);
-        card.setCardBackground(VisualKit.withAlpha(Theme.MODAL_BG, Theme.isLightMode() ? 242 : 232));
-        card.setCardBorderColor(Theme.PRIMARY_BLUE);
+        card.setCardBackground(VisualKit.withAlpha(Theme.MODAL_BG, Theme.isLightMode() ? 245 : 238));
+        card.setCardBorderColor(Theme.GLASS_BORDER);
         card.setBorderWidth(1);
         card.setBottomGlowColor(Theme.PRIMARY_BLUE);
         card.setLayout(new BorderLayout(0, 8));

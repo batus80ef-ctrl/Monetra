@@ -79,8 +79,8 @@ public class BillTablePanel extends JPanel {
         this.ownerFrame = ownerFrame;
 
         setOpaque(false);
-        setLayout(new BorderLayout(0, 14));
-        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        setLayout(new BorderLayout(0, 16));
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
         initUI();
         initPeriods(null);

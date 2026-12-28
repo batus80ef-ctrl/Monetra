@@ -220,8 +220,8 @@ public class ModernComboBox<E> extends JComboBox<E> {
         g2.setColor(Theme.INPUT_BG);
         g2.fillRoundRect(0, 0, width - 1, height - 1, CORNER_RADIUS, CORNER_RADIUS);
 
-        g2.setColor((hovered || hasFocus()) ? Theme.PRIMARY_BLUE : Theme.INPUT_BORDER);
-        g2.setStroke(new BasicStroke(1.1f));
+        g2.setColor((hovered || hasFocus()) ? VisualKit.withAlpha(Theme.PRIMARY_BLUE, 125) : Theme.INPUT_BORDER);
+        g2.setStroke(new BasicStroke(1.0f));
         g2.drawRoundRect(0, 0, width - 1, height - 1, CORNER_RADIUS, CORNER_RADIUS);
 
         g2.dispose();

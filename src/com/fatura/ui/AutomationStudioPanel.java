@@ -35,8 +35,8 @@ public class AutomationStudioPanel extends JPanel {
         this.ownerFrame = ownerFrame;
 
         setOpaque(false);
-        setLayout(new BorderLayout(0, 14));
-        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        setLayout(new BorderLayout(0, 16));
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
         // Top Header
         JPanel headerPanel = new JPanel(new BorderLayout(12, 0));
@@ -69,10 +69,10 @@ public class AutomationStudioPanel extends JPanel {
         add(headerPanel, BorderLayout.NORTH);
 
         // Body: No-Code Builder Card (NORTH) + Rules Cards List (CENTER)
-        JPanel body = new JPanel(new BorderLayout(0, 12));
+        JPanel body = new JPanel(new BorderLayout(0, 16));
         body.setOpaque(false);
 
-        GlassCard builder = new GlassCard(14);
+        GlassCard builder = new GlassCard(20);
         builder.setCornerRadius(16);
         builder.setHoverEnabled(true);
         builder.setLayout(new GridBagLayout());

@@ -49,8 +49,8 @@ public class DashboardPanel extends JPanel {
         this.ownerFrame = ownerFrame;
 
         setOpaque(false);
-        setLayout(new BorderLayout(0, 14));
-        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        setLayout(new BorderLayout(0, 16));
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
         initUI();
         initPeriods(null);
@@ -77,53 +77,16 @@ public class DashboardPanel extends JPanel {
         titleBlock.add(lblSub);
         headerPanel.add(titleBlock, BorderLayout.WEST);
 
-        JPanel actionBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
+        JPanel actionBox = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actionBox.setOpaque(false);
 
-        JLabel lblPeriodIcon = new JLabel();
-        lblPeriodIcon.setIcon(new Icon() {
-            @Override
-            public void paintIcon(Component c, Graphics g, int x, int y) {
-                VectorIcon.paintIcon((Graphics2D) g, VectorIcon.Type.CALENDAR, 16, 16, Theme.PRIMARY_BLUE);
-            }
-            @Override
-            public int getIconWidth() { return 16; }
-            @Override
-            public int getIconHeight() { return 16; }
-        });
-        actionBox.add(lblPeriodIcon);
-
         cmbPeriod = new ModernComboBox<>();
-        cmbPeriod.setPreferredSize(new Dimension(134, 34));
-        cmbPeriod.setMinimumSize(new Dimension(130, 34));
+        cmbPeriod.setPreferredSize(new Dimension(138, 36));
+        cmbPeriod.setMinimumSize(new Dimension(130, 36));
         cmbPeriod.addActionListener(e -> onPeriodSelected());
         actionBox.add(cmbPeriod);
 
-        toggleDiff = new MacToggleSwitch("Karşılaştır");
-        toggleDiff.setToolTipText("Seçili dönemi bir önceki ayla (Diff Mode) karşılaştır");
-        toggleDiff.addActionListener(e -> {
-            chartPanel.setDiffMode(toggleDiff.isSelected());
-            refresh();
-        });
-        actionBox.add(toggleDiff);
-
-        btnFxRates = new ModernButton("USD ₺34,80 • EUR ₺37,40", ModernButton.Style.GHOST);
-        btnFxRates.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
-        btnFxRates.setForeground(Theme.TEXT_SECONDARY);
-        btnFxRates.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        btnFxRates.addActionListener(e -> {
-            btnFxRates.setText("Kur Güncelleniyor...");
-            repository.getExchangeRateService().refreshAsync(() -> {
-                repository.recalculateForeignCurrencyBills();
-                refresh();
-                ToastManager.show(this, "Kurlar Güncellendi",
-                        repository.getExchangeRateService().getStatusLabel(),
-                        ToastManager.ToastType.INFO);
-            });
-        });
-        actionBox.add(btnFxRates);
-
-        ModernButton btnAddIncome = new ModernButton("Gelir Ekle", ModernButton.Style.SECONDARY, VectorIcon.Type.WALLET);
+        ModernButton btnAddIncome = new ModernButton("+ Gelir", ModernButton.Style.SECONDARY, VectorIcon.Type.WALLET);
         btnAddIncome.addActionListener(e -> openIncomeDialog());
         actionBox.add(btnAddIncome);
 
@@ -147,12 +110,12 @@ public class DashboardPanel extends JPanel {
         ViewportWidthPanel contentContainer = new ViewportWidthPanel();
         contentContainer.setLayout(new BoxLayout(contentContainer, BoxLayout.Y_AXIS));
 
-        // 1. KPI Cards Row (4 equal columns constrained to viewport width)
-        JPanel kpiRow = new JPanel(new GridLayout(1, 4, 12, 0));
+        // 1. KPI Cards Row (4 equal columns with generous 16px gaps)
+        JPanel kpiRow = new JPanel(new GridLayout(1, 4, 16, 0));
         kpiRow.setOpaque(false);
         kpiRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 128));
-        kpiRow.setPreferredSize(new Dimension(0, 128));
+        kpiRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 160));
+        kpiRow.setPreferredSize(new Dimension(0, 158));
 
         kpiTotalSpent = new KpiCard("Toplam Harcama", Theme.formatCurrency(0.0), "Seçili dönem toplamı", Theme.PRIMARY_BLUE, VectorIcon.Type.WALLET);
         kpiHighestCategory = new KpiCard("En Yüksek Kategori", "-", "En fazla harcanan kalem", Theme.ACCENT_PURPLE, VectorIcon.Type.ANALYTICS);
@@ -165,14 +128,14 @@ public class DashboardPanel extends JPanel {
         kpiRow.add(kpiPendingBills);
 
         contentContainer.add(kpiRow);
-        contentContainer.add(Box.createVerticalStrut(8));
+        contentContainer.add(Box.createVerticalStrut(16));
 
-        // 1b. Income, Net Cash Flow, Safe-to-Spend Daily, Runway, Wallet Assets & Credit Card 6 Frosted Mini-Glass Pills
-        JPanel cashflowStrip = new JPanel(new GridLayout(1, 6, 8, 0));
+        // 1b. Income, Net Cash Flow, Safe-to-Spend Daily, Runway, Wallet Assets & Credit Card 6 Elevated Pills
+        JPanel cashflowStrip = new JPanel(new GridLayout(1, 6, 12, 0));
         cashflowStrip.setOpaque(false);
         cashflowStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
-        cashflowStrip.setPreferredSize(new Dimension(0, 56));
+        cashflowStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
+        cashflowStrip.setPreferredSize(new Dimension(0, 60));
 
         lblMonthlyIncomeVal = new JLabel(Theme.displayCurrency(0.0));
         lblNetCashVal = new JLabel(Theme.displayCurrency(0.0));
@@ -189,20 +152,53 @@ public class DashboardPanel extends JPanel {
         cashflowStrip.add(buildCashflowCell("Kart Borcu", lblCardUsageVal, Theme.ACCENT_WARNING, VectorIcon.Type.CARD));
 
         contentContainer.add(cashflowStrip);
-        contentContainer.add(Box.createVerticalStrut(8));
+        contentContainer.add(Box.createVerticalStrut(16));
 
         // 2. Alert & Anomaly Notification Banner
         alertBannerPanel = new JPanel(new BorderLayout());
         alertBannerPanel.setOpaque(false);
         alertBannerPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         contentContainer.add(alertBannerPanel);
-        contentContainer.add(Box.createVerticalStrut(8));
+        contentContainer.add(Box.createVerticalStrut(16));
+
+        // 2b. Subtle Charts Utility Strip (FX Ticker left + Karşılaştır toggle right, keeping main header minimal)
+        JPanel subStrip = new JPanel(new BorderLayout());
+        subStrip.setOpaque(false);
+        subStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
+        subStrip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+
+        btnFxRates = new ModernButton("USD ₺34,80 • EUR ₺37,40", ModernButton.Style.GHOST);
+        btnFxRates.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 11));
+        btnFxRates.setForeground(Theme.TEXT_MUTED);
+        btnFxRates.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));
+        btnFxRates.addActionListener(e -> {
+            btnFxRates.setText("Kur Güncelleniyor...");
+            repository.getExchangeRateService().refreshAsync(() -> {
+                repository.recalculateForeignCurrencyBills();
+                refresh();
+                ToastManager.show(this, "Kurlar Güncellendi",
+                        repository.getExchangeRateService().getStatusLabel(),
+                        ToastManager.ToastType.INFO);
+            });
+        });
+        subStrip.add(btnFxRates, BorderLayout.WEST);
+
+        toggleDiff = new MacToggleSwitch("Önceki Ayla Karşılaştır");
+        toggleDiff.setToolTipText("Seçili dönemi bir önceki ayla (Diff Mode) karşılaştır (D)");
+        toggleDiff.addActionListener(e -> {
+            chartPanel.setDiffMode(toggleDiff.isSelected());
+            refresh();
+        });
+        subStrip.add(toggleDiff, BorderLayout.EAST);
+
+        contentContainer.add(subStrip);
+        contentContainer.add(Box.createVerticalStrut(10));
 
         // 3. Charts Area (Donut Chart + Monthly Trend Bar Chart)
         chartPanel = new CustomChartPanel(analyzer);
         chartPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        chartPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 310));
-        chartPanel.setPreferredSize(new Dimension(0, 286));
+        chartPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 330));
+        chartPanel.setPreferredSize(new Dimension(0, 310));
         contentContainer.add(chartPanel);
 
         JScrollPane scrollPane = new JScrollPane(
@@ -297,7 +293,7 @@ public class DashboardPanel extends JPanel {
                 YearMonth ym = baseYm.minusMonths(4 - i);
                 catSeries[i] = analyzer.getCategorySpendingForPeriod(ym).getOrDefault(topCat, 0.0);
             }
-            kpiHighestCategory.setSparkline(catSeries, topCat.getColor());
+            kpiHighestCategory.setSparkline(catSeries, CategoryStyle.colorFor(topCat));
         } else {
             kpiHighestCategory.setValue("Veri Yok");
             kpiHighestCategory.setSubtitle("Henüz harcama yok");
@@ -344,14 +340,23 @@ public class DashboardPanel extends JPanel {
         lblSafeDailyVal.setText(Theme.displayCurrency(safeDaily));
         lblSafeDailyVal.setForeground(safeDaily > 0 ? Theme.PRIMARY_BLUE : Theme.ACCENT_DANGER);
 
-        double runwayMonths = analyzer.getFinancialRunwayMonths();
-        int runwayDays = analyzer.getFinancialRunwayDays();
+        double runwayMonths = analyzer.getFinancialRunwayMonths(selectedPeriod);
+        int runwayDays = analyzer.getFinancialRunwayDays(selectedPeriod);
         SmartAnalyzer.BudgetRuleBreakdown rule = analyzer.getBudgetRuleBreakdown(selectedPeriod);
         lblRunwayVal.setText(String.format(Theme.TR_LOCALE, "%.1f Ay (%d g)", runwayMonths, runwayDays));
-        lblRunwayVal.setForeground(runwayMonths >= 2.0 ? Theme.ACCENT_GREEN : (runwayMonths >= 1.0 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER));
-        lblRunwayVal.setToolTipText(String.format(Theme.TR_LOCALE,
-                "50/30/20 Dengesi — İhtiyaç: %%%.0f | İstek: %%%.0f | Tasarruf: %%%.0f",
-                rule.needsPct, rule.wantsPct, rule.savingsPct));
+        if (netCash >= 0) {
+            updateCashflowCellTitle(lblRunwayVal, "Acil Rezerv (Runway)");
+            lblRunwayVal.setForeground(runwayMonths >= 1.5 ? Theme.ACCENT_GREEN : Theme.PRIMARY_BLUE);
+            lblRunwayVal.setToolTipText(String.format(Theme.TR_LOCALE,
+                    "Pozitif nakit akışı (+%s) mevcut. Hesap Varlığı / Aylık Gider = %.1f Ay (%d g) Acil Rezerv • 50/30/20 Dengesi: İhtiyaç %%%.0f | İstek %%%.0f | Tasarruf %%%.0f",
+                    Theme.formatCurrency(netCash), runwayMonths, runwayDays, rule.needsPct, rule.wantsPct, rule.savingsPct));
+        } else {
+            updateCashflowCellTitle(lblRunwayVal, "Nakit Dayanma (Runway)");
+            lblRunwayVal.setForeground(runwayMonths >= 2.0 ? Theme.ACCENT_WARNING : Theme.ACCENT_DANGER);
+            lblRunwayVal.setToolTipText(String.format(Theme.TR_LOCALE,
+                    "Negatif nakit akışı uyarısı: Hesap Varlığı mevcut gider hızında %.1f Ay (%d g) dayanır • 50/30/20 Dengesi: İhtiyaç %%%.0f | İstek %%%.0f | Tasarruf %%%.0f",
+                    runwayMonths, runwayDays, rule.needsPct, rule.wantsPct, rule.savingsPct));
+        }
 
         lblTotalAssetsVal.setText(Theme.displayCurrency(bankAssets));
         lblTotalAssetsVal.setForeground(bankAssets >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER);
@@ -433,6 +438,10 @@ public class DashboardPanel extends JPanel {
 
     public void setOnNavigateToInsights(Runnable onNavigateToInsights) {
         this.onNavigateToInsights = onNavigateToInsights;
+    }
+
+    public CustomChartPanel getChartPanel() {
+        return chartPanel;
     }
 
     public void openIncomeDialog() {

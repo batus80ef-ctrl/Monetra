@@ -469,6 +469,9 @@ public class MainFrame extends JFrame {
             windowChrome.refreshPrivacyState();
         }
         refreshAllPanels();
+        if (miniHudFrame != null) {
+            miniHudFrame.refresh();
+        }
         ToastManager.show(this,
                 masked ? "Gizlilik Modu Açık (Ctrl+H)" : "Gizlilik Modu Kapalı",
                 masked ? "Tüm finansal tutarlar omuz arkası koruması için maskelendi." : "Finansal tutarlar yeniden görünür yapıldı.",

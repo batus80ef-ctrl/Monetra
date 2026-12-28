@@ -223,19 +223,19 @@ public class ModernButton extends JButton {
                             topColor = Color.WHITE;
                             botColor = new Color(0xF8, 0xFA, 0xFC);
                         }
-                        border = isHovered ? Theme.PRIMARY_BLUE : Theme.INPUT_BORDER;
+                        border = isHovered ? VisualKit.withAlpha(Theme.PRIMARY_BLUE, 120) : Theme.INPUT_BORDER;
                     } else {
                         if (isPressed) {
                             topColor = new Color(0x28, 0x35, 0x4B);
                             botColor = new Color(0x1E, 0x29, 0x3B);
                         } else if (isHovered) {
-                            topColor = new Color(0x33, 0x42, 0x5B);
-                            botColor = new Color(0x24, 0x31, 0x46);
+                            topColor = new Color(0x22, 0x2E, 0x45);
+                            botColor = new Color(0x1A, 0x24, 0x38);
                         } else {
-                            topColor = new Color(0x27, 0x34, 0x49);
-                            botColor = new Color(0x1C, 0x26, 0x38);
+                            topColor = new Color(0x1B, 0x24, 0x36);
+                            botColor = new Color(0x15, 0x1D, 0x2C);
                         }
-                        border = isHovered ? new Color(56, 189, 248, 95) : new Color(0x33, 0x41, 0x55);
+                        border = isHovered ? new Color(255, 255, 255, 42) : new Color(255, 255, 255, 18);
                     }
                     break;
                 case GHOST:
@@ -248,22 +248,22 @@ public class ModernButton extends JButton {
                             topColor = new Color(0xEF, 0xF6, 0xFF);
                             botColor = new Color(0xEB, 0xF2, 0xFE);
                         } else {
-                            topColor = new Color(0xFF, 0xFF, 0xFF, 210);
-                            botColor = new Color(0xF8, 0xFA, 0xFC, 210);
+                            topColor = new Color(0xFF, 0xFF, 0xFF, 200);
+                            botColor = new Color(0xF8, 0xFA, 0xFC, 200);
                         }
-                        border = isHovered ? Theme.PRIMARY_BLUE : Theme.CARD_BORDER;
+                        border = isHovered ? VisualKit.withAlpha(Theme.PRIMARY_BLUE, 100) : Theme.CARD_BORDER;
                     } else {
                         if (isPressed) {
-                            topColor = new Color(0x22, 0x2E, 0x44, 200);
-                            botColor = new Color(0x18, 0x22, 0x34, 200);
+                            topColor = new Color(0x22, 0x2E, 0x44, 190);
+                            botColor = new Color(0x18, 0x22, 0x34, 190);
                         } else if (isHovered) {
-                            topColor = new Color(0x1E, 0x29, 0x3B, 175);
-                            botColor = new Color(0x14, 0x1D, 0x2E, 175);
+                            topColor = new Color(255, 255, 255, 22);
+                            botColor = new Color(255, 255, 255, 14);
                         } else {
-                            topColor = new Color(0x14, 0x1C, 0x2D, 90);
-                            botColor = new Color(0x0E, 0x15, 0x24, 90);
+                            topColor = new Color(255, 255, 255, 8);
+                            botColor = new Color(255, 255, 255, 4);
                         }
-                        border = isHovered ? new Color(56, 189, 248, 95) : new Color(0x2A, 0x36, 0x4F);
+                        border = isHovered ? new Color(255, 255, 255, 34) : new Color(255, 255, 255, 15);
                     }
                     break;
             }
@@ -271,19 +271,24 @@ public class ModernButton extends JButton {
 
         int width = getWidth();
         int height = getHeight();
-        RoundRectangle2D rect = new RoundRectangle2D.Double(0, 0, width - 1, height - 1, cornerRadius, cornerRadius);
+        int rad = (style == Style.PRIMARY) ? Math.min(height - 1, 22) : cornerRadius;
+        RoundRectangle2D rect = new RoundRectangle2D.Double(0, 0, width - 1, height - 1, rad, rad);
 
-        if (light && isEnabled() && (style == Style.PRIMARY || style == Style.SECONDARY)) {
-            g2.setColor(new Color(15, 23, 42, 12));
-            g2.fillRoundRect(1, 2, width - 2, height - 1, cornerRadius, cornerRadius);
+        if (isEnabled() && style == Style.PRIMARY) {
+            Color glowC = light ? new Color(37, 99, 235, isHovered ? 52 : 34) : new Color(56, 189, 248, isHovered ? 56 : 36);
+            g2.setColor(glowC);
+            g2.fillRoundRect(1, 2, width - 2, height, rad + 2, rad + 2);
+        } else if (light && isEnabled() && style == Style.SECONDARY) {
+            g2.setColor(new Color(15, 23, 42, 10));
+            g2.fillRoundRect(1, 2, width - 2, height - 1, rad, rad);
         }
 
         g2.setPaint(new GradientPaint(0, 0, topColor, 0, height, botColor));
         g2.fill(rect);
 
         if (isEnabled() && style != Style.GHOST) {
-            g2.setColor(new Color(255, 255, 255, light ? 75 : 36));
-            g2.drawLine(6, 1, width - 7, 1);
+            g2.setColor(new Color(255, 255, 255, light ? 75 : 28));
+            g2.drawLine(rad / 2 + 2, 1, width - rad / 2 - 3, 1);
         }
 
         if (border != null) {

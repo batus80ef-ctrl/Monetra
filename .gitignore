@@ -1,12 +1,17 @@
-# Build & IDE artifacts
+# Build, Data & IDE artifacts
 bin/
+Monetra-App/
+data/
 backups/
 dekontlar/
-config.properties
+*.jar
 *.class
 *.tmp
+*.lnk
 sources.txt
-Launcher.cs
+config.properties
+web/node_modules/
+web/dist/
 .idea/
 .vscode/
 .DS_Store

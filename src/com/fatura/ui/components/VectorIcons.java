@@ -1,6 +1,7 @@
 package com.fatura.ui.components;
 
 import com.fatura.model.Category;
+import com.fatura.ui.CategoryStyle;
 import com.fatura.ui.Theme;
 
 import javax.swing.*;
@@ -24,7 +25,7 @@ public final class VectorIcons {
         Graphics2D g = (Graphics2D) g2.create();
         VisualKit.applyQualityHints(g);
 
-        Color base = cat.getColor();
+        Color base = CategoryStyle.colorFor(cat);
         int arc = Math.max(8, Math.round(size * 0.34f));
 
         // Translucent glass fill

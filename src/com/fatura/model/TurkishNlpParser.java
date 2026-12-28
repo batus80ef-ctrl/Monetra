@@ -105,7 +105,7 @@ public final class TurkishNlpParser {
             cmd.categoryExplicit = true;
             if (lower.contains("enerjisa")) customBrand = "Enerjisa Elektrik";
             else if (lower.contains("boğaziçi") || lower.contains("ck ")) customBrand = "CK Boğaziçi Elektrik";
-        } else if (containsAny(lower, "iski", "aski", "suya", "su ", "suyu", "su faturası", "izsu", "buski")) {
+        } else if (containsAny(lower, "iski", "aski", "suya", "su ", "suyu", "su faturası", "izsu", "buski") || containsWord(lower, "su")) {
             cmd.category = Category.SU;
             cmd.categoryExplicit = true;
             if (lower.contains("iski") || lower.contains("İski")) customBrand = "İSKİ Su Faturası";

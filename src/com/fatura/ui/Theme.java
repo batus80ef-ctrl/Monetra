@@ -79,18 +79,21 @@ public class Theme {
     public static Color BADGE_RED_BG = new Color(0x45, 0x1A, 0x1A);
     public static Color BADGE_RED_FG = new Color(0xF8, 0x71, 0x71);
 
-    // --- FONTS (Segoe UI -> Inter -> SansSerif fallback) ---
+    // --- FONTS (Inter -> Plus Jakarta Sans -> Segoe UI Variable -> Segoe UI -> SansSerif) ---
     public static final String FONT_FAMILY = resolveFontFamily();
-    public static final Font FONT_TITLE = new Font(FONT_FAMILY, Font.BOLD, 24);
-    public static final Font FONT_SUBTITLE = new Font(FONT_FAMILY, Font.BOLD, 16);
-    public static final Font FONT_HEADER = new Font(FONT_FAMILY, Font.BOLD, 14);
+    public static final String FONT_FAMILY_SEMIBOLD = resolveSemiboldFontFamily();
+    public static final Font FONT_TITLE = new Font(FONT_FAMILY_SEMIBOLD, Font.BOLD, 22);
+    public static final Font FONT_SUBTITLE = new Font(FONT_FAMILY_SEMIBOLD, Font.BOLD, 15);
+    public static final Font FONT_HEADER = new Font(FONT_FAMILY_SEMIBOLD, Font.BOLD, 13);
     public static final Font FONT_BODY = new Font(FONT_FAMILY, Font.PLAIN, 13);
-    public static final Font FONT_BODY_BOLD = new Font(FONT_FAMILY, Font.BOLD, 13);
+    public static final Font FONT_BODY_BOLD = new Font(FONT_FAMILY_SEMIBOLD, Font.BOLD, 13);
     public static final Font FONT_SMALL = new Font(FONT_FAMILY, Font.PLAIN, 12);
-    public static final Font FONT_SMALL_BOLD = new Font(FONT_FAMILY, Font.BOLD, 12);
-    public static final Font FONT_KPI_NUMBER = new Font(FONT_FAMILY, Font.BOLD, 26);
+    public static final Font FONT_SMALL_BOLD = new Font(FONT_FAMILY_SEMIBOLD, Font.BOLD, 12);
+    public static final Font FONT_KPI_NUMBER = new Font(FONT_FAMILY, Font.BOLD, 28);
 
     static {
+        System.setProperty("awt.useSystemAAFontSettings", "on");
+        System.setProperty("swing.aatext", "true");
         setThemeMode(Mode.DARK);
     }
 
@@ -115,46 +118,46 @@ public class Theme {
     public static synchronized void setThemeMode(Mode mode) {
         currentMode = (mode != null) ? mode : Mode.DARK;
         if (currentMode == Mode.LIGHT) {
-            BG_DARK = new Color(0xF8, 0xFA, 0xFC);          // Alabaster #F8FAFC
-            TITLEBAR_BG = new Color(0xFF, 0xFF, 0xFF);      // Crisp White #FFFFFF
-            CARD_BG = new Color(0xFF, 0xFF, 0xFF);
-            CARD_BORDER = new Color(0xE2, 0xE8, 0xF0);      // Refined Slate #E2E8F0
-            GLASS_BORDER = new Color(0xCB, 0xD5, 0xE1);     // #CBD5E1
+            BG_DARK = new Color(0xF4, 0xF6, 0xFA);          // Clean Alabaster #F4F6FA
+            TITLEBAR_BG = new Color(0xFA, 0xFB, 0xFD);      // Translucent White #FAFBFD
+            CARD_BG = new Color(0xFF, 0xFF, 0xFF);          // Pure Elevated White #FFFFFF
+            CARD_BORDER = new Color(15, 23, 42, 20);        // Subtle 8% border rgba(15,23,42,0.08)
+            GLASS_BORDER = new Color(15, 23, 42, 20);       // Subtle 8% hairline
             CARD_HOVER = new Color(0xF1, 0xF5, 0xF9);
             SIDEBAR_BG = new Color(0xF8, 0xFA, 0xFC);
-            SIDEBAR_HOVER = new Color(0xEE, 0xF2, 0xFF);    // Soft Indigo Tint #EEF2FF
-            SIDEBAR_ACTIVE = new Color(0xEF, 0xF6, 0xFF);   // Soft Royal Blue #EFF6FF
-            SIDEBAR_BORDER = new Color(0xE2, 0xE8, 0xF0);
+            SIDEBAR_HOVER = new Color(0xEE, 0xF2, 0xFF);
+            SIDEBAR_ACTIVE = new Color(0xEF, 0xF6, 0xFF);
+            SIDEBAR_BORDER = new Color(15, 23, 42, 18);
 
             GLASS_TOP = new Color(0xFF, 0xFF, 0xFF);
-            GLASS_BOTTOM = new Color(0xF8, 0xFA, 0xFC);
+            GLASS_BOTTOM = new Color(0xFA, 0xFB, 0xFC);
             GLASS_HOVER_TOP = new Color(0xFF, 0xFF, 0xFF);
-            SURFACE_SUB = new Color(0xF1, 0xF5, 0xF9);
+            SURFACE_SUB = new Color(0xF4, 0xF6, 0xFA);
             TRACK_BG = new Color(0xE2, 0xE8, 0xF0);
-            TRACK_BORDER = new Color(0xCB, 0xD5, 0xE1);
-            TABLE_HEADER_BG = new Color(0xF1, 0xF5, 0xF9);
-            TABLE_ALT_ROW = new Color(0xF8, 0xFA, 0xFC);
-            TABLE_SELECT_BG = new Color(0xDB, 0xEA, 0xFE);
-            CHROME_PILL_BG = new Color(0xF1, 0xF5, 0xF9);
+            TRACK_BORDER = new Color(15, 23, 42, 16);
+            TABLE_HEADER_BG = new Color(0xF8, 0xFA, 0xFC);
+            TABLE_ALT_ROW = new Color(0xFA, 0xFB, 0xFC);
+            TABLE_SELECT_BG = new Color(0xEB, 0xF3, 0xFE);
+            CHROME_PILL_BG = new Color(15, 23, 42, 10);
 
             POPUP_BG = new Color(0xFF, 0xFF, 0xFF);
-            POPUP_BORDER = new Color(0xCB, 0xD5, 0xE1);
+            POPUP_BORDER = new Color(15, 23, 42, 24);
             POPUP_HOVER = new Color(0xEF, 0xF6, 0xFF);
             MODAL_BG = new Color(0xFF, 0xFF, 0xFF);
             DIM_OVERLAY = new Color(15, 23, 42, 95);
 
-            PRIMARY_BLUE = new Color(0x25, 0x63, 0xEB);     // Electric Royal Blue #2563EB
+            PRIMARY_BLUE = new Color(0x25, 0x63, 0xEB);
             PRIMARY_BLUE_HOVER = new Color(0x1D, 0x4E, 0xD8);
             ACCENT_GREEN = new Color(0x10, 0xB9, 0x81);
             ACCENT_WARNING = new Color(0xF5, 0x9E, 0x0B);
             ACCENT_DANGER = new Color(0xEF, 0x44, 0x44);
             ACCENT_PURPLE = new Color(0x8B, 0x5C, 0xF6);
 
-            TEXT_PRIMARY = new Color(0x0F, 0x17, 0x2A);     // Deep Navy #0F172A
-            TEXT_SECONDARY = new Color(0x33, 0x41, 0x55);   // #334155
-            TEXT_MUTED = new Color(0x64, 0x74, 0x8B);       // #64748B
+            TEXT_PRIMARY = new Color(0x0F, 0x17, 0x2A);
+            TEXT_SECONDARY = new Color(0x47, 0x55, 0x69);
+            TEXT_MUTED = new Color(0x64, 0x74, 0x8B);
             INPUT_BG = new Color(0xFF, 0xFF, 0xFF);
-            INPUT_BORDER = new Color(0xCB, 0xD5, 0xE1);
+            INPUT_BORDER = new Color(15, 23, 42, 26);
 
             BADGE_GREEN_BG = new Color(0xEC, 0xFD, 0xF5);
             BADGE_GREEN_FG = new Color(0x05, 0x96, 0x69);
@@ -165,35 +168,35 @@ public class Theme {
             BADGE_RED_BG = new Color(0xFE, 0xF2, 0xF2);
             BADGE_RED_FG = new Color(0xDC, 0x26, 0x26);
         } else {
-            BG_DARK = new Color(0x0A, 0x0E, 0x1A);          // Rich Navy-Slate #0A0E1A
+            BG_DARK = new Color(0x09, 0x0D, 0x16);          // Deep Obsidian Canvas #090D16
             TITLEBAR_BG = new Color(0x0A, 0x0E, 0x17);
-            CARD_BG = new Color(0x11, 0x18, 0x27);
-            CARD_BORDER = new Color(0x22, 0x30, 0x4A);
-            GLASS_BORDER = new Color(0x26, 0x32, 0x48);
-            CARD_HOVER = new Color(0x1F, 0x2D, 0x46);
+            CARD_BG = new Color(0x11, 0x18, 0x27);          // Elevated Matte Slate #111827
+            CARD_BORDER = new Color(255, 255, 255, 15);     // Nearly invisible rgba(255,255,255,0.06)
+            GLASS_BORDER = new Color(255, 255, 255, 15);
+            CARD_HOVER = new Color(0x17, 0x20, 0x33);
             SIDEBAR_BG = new Color(0x09, 0x0D, 0x16);
-            SIDEBAR_HOVER = new Color(0x16, 0x1F, 0x30);
-            SIDEBAR_ACTIVE = new Color(0x1E, 0x29, 0x3B);
-            SIDEBAR_BORDER = new Color(0x1B, 0x25, 0x3B);
+            SIDEBAR_HOVER = new Color(255, 255, 255, 12);
+            SIDEBAR_ACTIVE = new Color(0x16, 0x20, 0x33);
+            SIDEBAR_BORDER = new Color(255, 255, 255, 14);
 
-            GLASS_TOP = new Color(0x14, 0x1D, 0x32);
-            GLASS_BOTTOM = new Color(0x0D, 0x14, 0x24);
-            GLASS_HOVER_TOP = new Color(0x19, 0x25, 0x3F);
-            SURFACE_SUB = new Color(0x0B, 0x11, 0x20);
-            TRACK_BG = new Color(0x0A, 0x10, 0x1E);
-            TRACK_BORDER = new Color(0x23, 0x31, 0x4B);
-            TABLE_HEADER_BG = new Color(0x0B, 0x13, 0x22);
-            TABLE_ALT_ROW = new Color(0x15, 0x1F, 0x32);
-            TABLE_SELECT_BG = new Color(0x1E, 0x3A, 0x5F);
-            CHROME_PILL_BG = new Color(0x16, 0x1E, 0x2E);
+            GLASS_TOP = new Color(0x13, 0x1B, 0x2C);
+            GLASS_BOTTOM = new Color(0x0E, 0x14, 0x22);
+            GLASS_HOVER_TOP = new Color(0x17, 0x21, 0x36);
+            SURFACE_SUB = new Color(0x0D, 0x13, 0x20);
+            TRACK_BG = new Color(255, 255, 255, 14);
+            TRACK_BORDER = new Color(255, 255, 255, 12);
+            TABLE_HEADER_BG = new Color(0x0D, 0x13, 0x21);
+            TABLE_ALT_ROW = new Color(0x13, 0x1B, 0x2B);
+            TABLE_SELECT_BG = new Color(56, 189, 248, 30);
+            CHROME_PILL_BG = new Color(255, 255, 255, 10);
 
-            POPUP_BG = new Color(0x16, 0x1E, 0x2E);
-            POPUP_BORDER = new Color(0x2A, 0x36, 0x4F);
-            POPUP_HOVER = new Color(0x22, 0x2D, 0x42);
-            MODAL_BG = new Color(0x14, 0x1C, 0x2B);
-            DIM_OVERLAY = new Color(4, 7, 14, 173);
+            POPUP_BG = new Color(0x15, 0x1D, 0x2E);
+            POPUP_BORDER = new Color(255, 255, 255, 22);
+            POPUP_HOVER = new Color(255, 255, 255, 18);
+            MODAL_BG = new Color(0x11, 0x18, 0x27);
+            DIM_OVERLAY = new Color(4, 7, 14, 178);
 
-            PRIMARY_BLUE = new Color(0x38, 0xBD, 0xF8);     // Electric Sky Cyan #38BDF8
+            PRIMARY_BLUE = new Color(0x38, 0xBD, 0xF8);
             PRIMARY_BLUE_HOVER = new Color(0x02, 0x84, 0xC7);
             ACCENT_GREEN = new Color(0x10, 0xB9, 0x81);
             ACCENT_WARNING = new Color(0xF5, 0x9E, 0x0B);
@@ -203,8 +206,8 @@ public class Theme {
             TEXT_PRIMARY = new Color(0xF8, 0xFA, 0xFC);
             TEXT_SECONDARY = new Color(0x94, 0xA3, 0xB8);
             TEXT_MUTED = new Color(0x64, 0x74, 0x8B);
-            INPUT_BG = new Color(0x0B, 0x13, 0x22);
-            INPUT_BORDER = new Color(0x33, 0x41, 0x55);
+            INPUT_BG = new Color(0x0B, 0x11, 0x1E);
+            INPUT_BORDER = new Color(255, 255, 255, 20);
 
             BADGE_GREEN_BG = new Color(0x06, 0x4E, 0x3B);
             BADGE_GREEN_FG = new Color(0x34, 0xD3, 0x99);
@@ -242,17 +245,33 @@ public class Theme {
                 default: return new Color(0xBF, 0xDB, 0xFE);
             }
         }
-        return sev.getAccentColor();
+        return VisualKit.withAlpha(sev.getAccentColor(), 58);
     }
 
     private static String resolveFontFamily() {
         try {
             String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
             Set<String> set = new HashSet<>(Arrays.asList(available));
-            if (set.contains("Segoe UI")) return "Segoe UI";
             if (set.contains("Inter")) return "Inter";
+            if (set.contains("Plus Jakarta Sans")) return "Plus Jakarta Sans";
+            if (set.contains("Segoe UI Variable Text")) return "Segoe UI Variable Text";
+            if (set.contains("Segoe UI")) return "Segoe UI";
         } catch (Throwable ignored) {}
         return Font.SANS_SERIF;
+    }
+
+    private static String resolveSemiboldFontFamily() {
+        try {
+            String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+            Set<String> set = new HashSet<>(Arrays.asList(available));
+            if (set.contains("Inter")) return "Inter";
+            if (set.contains("Plus Jakarta Sans")) return "Plus Jakarta Sans";
+            if (set.contains("Segoe UI Variable Text Semibold")) return "Segoe UI Variable Text Semibold";
+            if (set.contains("Segoe UI Semibold")) return "Segoe UI Semibold";
+            if (set.contains("Segoe UI Variable Text")) return "Segoe UI Variable Text";
+            if (set.contains("Segoe UI")) return "Segoe UI";
+        } catch (Throwable ignored) {}
+        return FONT_FAMILY;
     }
 
     // --- FORMATTERS (Standardized tr-TR) ---

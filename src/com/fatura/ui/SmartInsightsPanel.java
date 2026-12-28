@@ -32,8 +32,8 @@ public class SmartInsightsPanel extends JPanel {
     public SmartInsightsPanel(SmartAnalyzer analyzer) {
         this.analyzer = analyzer;
         setOpaque(false);
-        setLayout(new BorderLayout(0, 14));
-        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        setLayout(new BorderLayout(0, 16));
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
         // Header Title
         JPanel headerPanel = new JPanel(new GridLayout(2, 1, 0, 2));
@@ -109,12 +109,12 @@ public class SmartInsightsPanel extends JPanel {
         gbc.weighty = 1.0;
 
         // Left Card: Finansal Sağlık Skoru (0-100) + 3-bullet summary
-        ModernCard healthCard = new ModernCard(14);
+        ModernCard healthCard = new ModernCard(20);
         healthCard.setCornerRadius(16);
         healthCard.setHoverEnabled(true);
-        healthCard.setLayout(new BorderLayout(0, 6));
-        healthCard.setMinimumSize(new Dimension(0, 352));
-        healthCard.setPreferredSize(new Dimension(0, 358));
+        healthCard.setLayout(new BorderLayout(0, 8));
+        healthCard.setMinimumSize(new Dimension(0, 360));
+        healthCard.setPreferredSize(new Dimension(0, 364));
 
         JPanel healthHeader = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         healthHeader.setOpaque(false);
@@ -182,13 +182,13 @@ public class SmartInsightsPanel extends JPanel {
         gbc.insets = new Insets(0, 8, 0, 0);
         topTwoCol.add(simulatorPanel, gbc);
 
-        addRowComponent(topTwoCol, 10);
+        addRowComponent(topTwoCol, 16);
 
         // 2. COMPACT SINGLE-ROW CATEGORY-BASED MONTH-END PROJECTION STRIP (Visible alongside top 2 cards!)
-        GlassCard projStrip = new GlassCard(12);
+        GlassCard projStrip = new GlassCard(20);
         projStrip.setCornerRadius(16);
         projStrip.setHoverEnabled(true);
-        projStrip.setLayout(new BorderLayout(12, 4));
+        projStrip.setLayout(new BorderLayout(14, 6));
 
         JPanel projTop = new JPanel(new BorderLayout(8, 0));
         projTop.setOpaque(false);
@@ -221,23 +221,23 @@ public class SmartInsightsPanel extends JPanel {
                 (netBudgetDiff >= 0 ? "+" + Theme.displayCurrency(netBudgetDiff) : "-" + Theme.displayCurrency(-netBudgetDiff)),
                 netBudgetDiff >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER));
         projStrip.add(projGrid, BorderLayout.CENTER);
-        addRowComponent(projStrip, 10);
+        addRowComponent(projStrip, 16);
 
         // 3. GRAPHICS2D SANKEY CASH-FLOW DIAGRAM
         SankeyFlowPanel sankeyPanel = new SankeyFlowPanel(analyzer);
         sankeyPanel.setActivePeriod(currentMonth);
-        addRowComponent(sankeyPanel, 10);
+        addRowComponent(sankeyPanel, 16);
 
         // 3b. MONTE CARLO FINANCIAL DIGITAL TWIN (12-Month Probability Cone)
         MonteCarloFanChartPanel mcPanel = new MonteCarloFanChartPanel(analyzer);
-        addRowComponent(mcPanel, 10);
+        addRowComponent(mcPanel, 16);
 
         // 3c. CASH-FLOW BOTTLENECK RADAR & 0/1 KNAPSACK BUDGET OPTIMIZER
         CashFlowBottleneckPanel bottleneckPanel = new CashFlowBottleneckPanel(analyzer);
         bottleneckPanel.refreshForPeriod(currentMonth);
-        addRowComponent(bottleneckPanel, 10);
+        addRowComponent(bottleneckPanel, 16);
 
-        addRowComponent(createKnapsackOptimizerCard(currentMonth), 10);
+        addRowComponent(createKnapsackOptimizerCard(currentMonth), 16);
 
         // 4. GOALS TIME MACHINE (hedefler.csv) & SUBSCRIPTION LEAK / PERSONAL INFLATION ROW
         GoalTimeMachineCard goalCard = new GoalTimeMachineCard(currentMonth);
@@ -526,7 +526,7 @@ public class SmartInsightsPanel extends JPanel {
                     GlassCard row = new GlassCard(10);
                     row.setCornerRadius(12);
                     row.setCardBackground(Theme.SURFACE_SUB);
-                    row.setCardBorderColor(VisualKit.withAlpha(tc.category.getColor(), 105));
+                    row.setCardBorderColor(VisualKit.withAlpha(CategoryStyle.colorFor(tc.category), 105));
                     row.setLayout(new BorderLayout(8, 2));
 
                     JPanel rTop = new JPanel(new BorderLayout(6, 0));

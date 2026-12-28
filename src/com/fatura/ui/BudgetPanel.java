@@ -40,8 +40,8 @@ public class BudgetPanel extends JPanel {
         this.ownerFrame = ownerFrame;
 
         setOpaque(false);
-        setLayout(new BorderLayout(0, 14));
-        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        setLayout(new BorderLayout(0, 16));
+        setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
 
         // TOP: Header Title + Period Selector + "+ Yeni Kategori Limiti" Button
         JPanel headerPanel = new JPanel(new BorderLayout(12, 0));
@@ -92,13 +92,13 @@ public class BudgetPanel extends JPanel {
         add(headerPanel, BorderLayout.NORTH);
 
         // Center container
-        JPanel centerContainer = new JPanel(new BorderLayout(0, 12));
+        JPanel centerContainer = new JPanel(new BorderLayout(0, 16));
         centerContainer.setOpaque(false);
 
-        ModernCard summaryCard = new ModernCard(14);
+        ModernCard summaryCard = new ModernCard(20);
         summaryCard.setCornerRadius(16);
-        summaryCard.setLayout(new BorderLayout(10, 0));
-        summaryCard.setPreferredSize(new Dimension(0, 52));
+        summaryCard.setLayout(new BorderLayout(12, 0));
+        summaryCard.setPreferredSize(new Dimension(0, 62));
 
         lblTotalSummary = new JLabel("Toplam Bütçe Özeti Yükleniyor...");
         lblTotalSummary.setFont(Theme.FONT_BODY_BOLD);
@@ -107,8 +107,8 @@ public class BudgetPanel extends JPanel {
 
         centerContainer.add(summaryCard, BorderLayout.NORTH);
 
-        // 2-Column Compact macOS Glass Grid
-        cardsGrid = new ViewportWidthPanel(new GridLayout(0, 2, 12, 10));
+        // 2-Column Minimalist Bento Grid (16px gaps)
+        cardsGrid = new ViewportWidthPanel(new GridLayout(0, 2, 16, 16));
 
         ViewportWidthPanel scrollContentWrapper = new ViewportWidthPanel(new BorderLayout());
         scrollContentWrapper.add(cardsGrid, BorderLayout.NORTH);
@@ -213,13 +213,13 @@ public class BudgetPanel extends JPanel {
     }
 
     private ModernCard createCashProtectionSummaryCard(List<CategoryBudgetStatus> statuses, double totalBudget) {
-        ModernCard card = new ModernCard(12);
+        ModernCard card = new ModernCard(20);
         card.setCornerRadius(16);
         card.setHoverEnabled(true);
-        card.setCardBorderColor(VisualKit.withAlpha(Theme.PRIMARY_BLUE, 125));
-        card.setPreferredSize(new Dimension(0, 96));
-        card.setMinimumSize(new Dimension(0, 92));
-        card.setLayout(new BorderLayout(0, 5));
+        card.setBottomGlowColor(Theme.PRIMARY_BLUE);
+        card.setPreferredSize(new Dimension(0, 130));
+        card.setMinimumSize(new Dimension(0, 126));
+        card.setLayout(new BorderLayout(0, 8));
 
         double totalIncome = analyzer.getIncomeForPeriod(selectedPeriod);
         double unallocatedCash = totalIncome - totalBudget;
@@ -246,11 +246,11 @@ public class BudgetPanel extends JPanel {
         topRow.add(btnDetails, BorderLayout.EAST);
         card.add(topRow, BorderLayout.NORTH);
 
-        JPanel midGrid = new JPanel(new GridLayout(1, 3, 8, 0));
+        JPanel midGrid = new JPanel(new GridLayout(1, 3, 10, 0));
         midGrid.setOpaque(false);
         midGrid.add(buildCompactStat("Toplam Gelir", Theme.displayCurrency(totalIncome), Theme.PRIMARY_BLUE));
         midGrid.add(buildCompactStat("Bütçe Tavanı", Theme.displayCurrency(totalBudget), Theme.TEXT_PRIMARY));
-        midGrid.add(buildCompactStat("Bütçe Dışı Kalan Pay", Theme.displayCurrency(unallocatedCash),
+        midGrid.add(buildCompactStat("Bütçe Dışı Pay", Theme.displayCurrency(unallocatedCash),
                 unallocatedCash >= 0 ? Theme.ACCENT_GREEN : Theme.ACCENT_DANGER));
         card.add(midGrid, BorderLayout.CENTER);
 
@@ -275,25 +275,25 @@ public class BudgetPanel extends JPanel {
     }
 
     private JPanel buildCompactStat(String title, String val, Color color) {
-        JPanel p = new JPanel(new GridLayout(2, 1, 0, 1));
+        JPanel p = new JPanel(new BorderLayout(0, 2));
         p.setOpaque(false);
         JLabel l1 = new JLabel(title);
-        l1.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 10));
+        l1.setFont(new Font(Theme.FONT_FAMILY, Font.PLAIN, 11));
         l1.setForeground(Theme.TEXT_MUTED);
         JLabel l2 = new JLabel(val);
         l2.setFont(Theme.FONT_SMALL_BOLD);
         l2.setForeground(color);
-        p.add(l1);
-        p.add(l2);
+        p.add(l1, BorderLayout.NORTH);
+        p.add(l2, BorderLayout.CENTER);
         return p;
     }
 
     private ModernCard createCompactBudgetCard(CategoryBudgetStatus st) {
-        ModernCard card = new ModernCard(12);
+        ModernCard card = new ModernCard(20);
         card.setCornerRadius(16);
         card.setHoverEnabled(true);
-        card.setPreferredSize(new Dimension(0, 96));
-        card.setMinimumSize(new Dimension(0, 92));
+        card.setPreferredSize(new Dimension(0, 130));
+        card.setMinimumSize(new Dimension(0, 126));
 
         Color statusColor;
         String statusText;
@@ -302,12 +302,14 @@ public class BudgetPanel extends JPanel {
         if (st.getLevel() == CategoryBudgetStatus.Level.DANGER) {
             statusColor = Theme.ACCENT_DANGER;
             statusText = "AŞILDI (" + pctStr + ")";
-            card.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_DANGER, 180));
+            card.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_DANGER, 64));
+            card.setBottomGlowColor(Theme.ACCENT_DANGER);
             card.setBorderWidth(1);
         } else if (st.getLevel() == CategoryBudgetStatus.Level.WARNING) {
             statusColor = Theme.ACCENT_WARNING;
             statusText = "UYARI (" + pctStr + ")";
-            card.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_WARNING, 165));
+            card.setCardBorderColor(VisualKit.withAlpha(Theme.ACCENT_WARNING, 56));
+            card.setBottomGlowColor(Theme.ACCENT_WARNING);
             card.setBorderWidth(1);
         } else {
             statusColor = Theme.ACCENT_GREEN;

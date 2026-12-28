@@ -6,6 +6,7 @@ import com.fatura.model.SmartBillParser;
 import com.fatura.model.WalletAccount;
 import com.fatura.storage.CsvRepository;
 import com.fatura.storage.ExchangeRateService;
+import com.fatura.ui.CategoryStyle;
 import com.fatura.ui.Theme;
 import com.fatura.ui.components.*;
 
@@ -535,7 +536,7 @@ public class BillDialog extends JDialog {
     }
 
     private JPanel createVendorChip(String vendorName, Category category) {
-        return createClickableChip(vendorName, category.getColor(), () -> {
+        return createClickableChip(vendorName, CategoryStyle.colorFor(category), () -> {
             cmbCategory.setSelectedItem(category);
             txtTitle.setText(vendorName);
             txtAmount.requestFocus();

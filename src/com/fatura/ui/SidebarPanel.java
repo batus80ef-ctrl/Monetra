@@ -45,13 +45,13 @@ public class SidebarPanel extends JPanel {
         int h = getHeight();
         boolean light = Theme.isLightMode();
 
-        Color topC = light ? new Color(0xFF, 0xFF, 0xFF) : new Color(0x0B, 0x11, 0x22);
-        Color botC = light ? new Color(0xF1, 0xF5, 0xF9) : new Color(0x07, 0x0B, 0x15);
+        Color topC = light ? new Color(0xFA, 0xFB, 0xFD) : new Color(0x09, 0x0D, 0x16);
+        Color botC = light ? new Color(0xF4, 0xF6, 0xFA) : new Color(0x08, 0x0B, 0x13);
         g2.setPaint(new GradientPaint(0, 0, topC, 0, h, botC));
         g2.fillRect(0, 0, w, h);
 
-        // Subtle atmospheric radial glow behind Monetra brand logo
-        Color glowC = light ? new Color(37, 99, 235, 18) : new Color(56, 189, 248, 22);
+        // Subtle atmospheric diffusion behind Monetra brand logo
+        Color glowC = light ? new Color(37, 99, 235, 12) : new Color(56, 189, 248, 12);
         g2.setPaint(new RadialGradientPaint(w * 0.35f, 52f, Math.max(80f, w * 0.85f),
                 new float[]{0f, 1f}, new Color[]{glowC, VisualKit.withAlpha(glowC, 0)}));
         g2.fillRect(0, 0, w, 160);
@@ -96,7 +96,7 @@ public class SidebarPanel extends JPanel {
         lblBrand.setFont(Theme.FONT_SUBTITLE);
         lblBrand.setForeground(Theme.TEXT_PRIMARY);
 
-        JLabel lblTag = new JLabel("v5.0 Apex • Komuta");
+        JLabel lblTag = new JLabel("v3.0 • Yerel Finans Motoru");
         lblTag.setFont(new Font(Theme.FONT_FAMILY, Font.BOLD, 11));
         lblTag.setForeground(Theme.PRIMARY_BLUE);
 
@@ -262,47 +262,28 @@ public class SidebarPanel extends JPanel {
             boolean light = Theme.isLightMode();
             if (isActive) {
                 if (light) {
-                    // Soft ambient shadow under active frosted blue pill
-                    g2.setColor(new Color(37, 99, 235, 22));
-                    g2.fillRoundRect(2, 3, w - 3, h - 1, 13, 13);
+                    g2.setColor(new Color(15, 23, 42, 8));
+                    g2.fillRoundRect(1, 2, w - 2, h - 1, 12, 12);
 
-                    g2.setPaint(new GradientPaint(0, 0, new Color(0xDB, 0xEA, 0xFE), w, h, new Color(0xEF, 0xF6, 0xFF)));
-                    g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
+                    g2.setPaint(new GradientPaint(0, 0, new Color(0xEB, 0xF3, 0xFE), w, h, new Color(0xF5, 0xF8, 0xFF)));
+                    g2.fillRoundRect(0, 0, w - 1, h - 1, 11, 11);
 
-                    g2.setPaint(new GradientPaint(0, 0, new Color(0x93, 0xC5, 0xFD), w, h, new Color(0xBF, 0xDB, 0xFE)));
-                    g2.setStroke(new BasicStroke(1.1f));
-                    g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+                    g2.setColor(new Color(37, 99, 235, 42));
+                    g2.setStroke(new BasicStroke(1.0f));
+                    g2.drawRoundRect(0, 0, w - 1, h - 1, 11, 11);
 
-                    // Glowing Royal Blue left accent bar
-                    g2.setColor(new Color(37, 99, 235, 58));
-                    g2.fillRoundRect(1, 7, 7, h - 14, 5, 5);
                     g2.setColor(Theme.PRIMARY_BLUE);
-                    g2.fillRoundRect(3, 9, 4, h - 18, 4, 4);
+                    g2.fillRoundRect(3, 10, 3, h - 20, 3, 3);
                 } else {
-                    // Luminous cyan-royal glass gradient pill (#1D4ED8 -> #0284C7 tint)
-                    g2.setColor(new Color(2, 132, 199, 32));
-                    g2.fillRoundRect(1, 2, w - 2, h - 1, 13, 13);
+                    g2.setColor(new Color(255, 255, 255, 12));
+                    g2.fillRoundRect(0, 0, w - 1, h - 1, 11, 11);
 
-                    g2.setPaint(new GradientPaint(
-                            0, 0, new Color(0x1D, 0x4E, 0xD8, 135),
-                            w, h, new Color(0x02, 0x84, 0xC7, 68)
-                    ));
-                    g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
+                    g2.setColor(new Color(255, 255, 255, 18));
+                    g2.setStroke(new BasicStroke(1.0f));
+                    g2.drawRoundRect(0, 0, w - 1, h - 1, 11, 11);
 
-                    // Specular upper glass edge
-                    g2.setColor(new Color(255, 255, 255, 48));
-                    g2.drawLine(10, 1, w - 10, 1);
-
-                    // Gradient border
-                    g2.setPaint(new GradientPaint(0, 0, new Color(56, 189, 248, 155), w, h, new Color(59, 130, 246, 55)));
-                    g2.setStroke(new BasicStroke(1.1f));
-                    g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
-
-                    // Glowing electric cyan left accent bar
-                    g2.setColor(new Color(0, 242, 254, 75));
-                    g2.fillRoundRect(1, 7, 7, h - 14, 6, 6);
-                    g2.setPaint(new GradientPaint(0, 9, new Color(0x00, 0xF2, 0xFE), 0, h - 9, Theme.PRIMARY_BLUE));
-                    g2.fillRoundRect(2, 9, 4, h - 18, 4, 4);
+                    g2.setPaint(new GradientPaint(0, 10, Theme.PRIMARY_BLUE, 0, h - 10, new Color(0x06, 0xB6, 0xD4)));
+                    g2.fillRoundRect(3, 10, 3, h - 20, 3, 3);
                 }
             } else if (isHovered) {
                 g2.setColor(Theme.SIDEBAR_HOVER);
